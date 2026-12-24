@@ -28,6 +28,15 @@ function call<T>(fn: string, ...args: unknown[]): Promise<T> {
 }
 
 export const loadCatalog = () => call<void>('load');
+/** Waits for the catalogue; if fetching it has failed, tries once more. */
+export function catalogReady(): Promise<void> {
+  if (useCatalog.getState().state === 'failed') { useCatalog.setState({ state: 'opening' }, true); void loadCatalog(); }
+  return new Promise((ok, no) => {
+    const look = (s: Status) => { if (s.state !== 'ready' && s.state !== 'failed') return false; if (s.state === 'ready') ok(); else no(new Error(s.reason)); return true; };
+    if (look(useCatalog.getState())) return;
+    const stop = useCatalog.subscribe((s) => { if (look(s)) stop(); });
+  });
+}
 export const search = (text: string, prefer: string) => call<Found>('search', text, prefer);
 export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
 export const card = (o: number) => call<Card | null>('card', o);

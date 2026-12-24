@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { homography, project } from '../../scanner/image.ts';
 import type { Quad } from '../../scanner/image.ts';
-import { scanIndex } from '../data/client.ts';
+import { catalogReady, scanIndex } from '../data/client.ts';
 import type { Seen, ToScanner } from '../data/scanWorker.ts';
 import { Steady } from '../domain/steady.ts';
 
@@ -80,7 +80,8 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     await v.play().catch(() => undefined);
     if (!worker.current) {
       setState('loading');
-      const ix = await scanIndex().catch(() => null);
+      // On a first visit the catalogue may still be on its way.
+      const ix = await catalogReady().then(scanIndex).catch(() => null);
       if (!alive.current) return;
       if (!ix) { s.getTracks().forEach((x) => x.stop()); return fail('scanNoIndex'); }
       cards.current = new Int32Array(ix.cards);

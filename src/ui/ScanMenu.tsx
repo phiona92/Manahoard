@@ -29,7 +29,7 @@ export function ScanMenu({ cam, onCamera, onClose, onClear, count }: { cam: { li
 
 function Photos() {
   const on = usePrefs((s) => s.scan.photos);
-  const [n, setN] = useState(0);
+  const [n, setN] = useState<number | null>(null);
   const [sure, setSure] = useState(false);
   const [file, setFile] = useState<Blob | 'busy' | 'failed' | null>(null);
   const count = () => void db.shots.count().then(setN);
@@ -52,8 +52,9 @@ function Photos() {
     <section className="panel"><h3>{t('testPhotos')}</h3>
       <label className="check"><input type="checkbox" checked={on} onChange={(e) => setScan({ photos: e.target.checked })} />{t('keepPhotos')}</label>
       <p className="soft">{t('photosHint')}</p>
-      {file instanceof Blob ? <><p><b>{t('packed', { n: num(n), m: (file.size / 1e6).toLocaleString(locale(), { maximumFractionDigits: 1 }) })}</b> {t('packHint')}</p><button className="btn primary" onClick={() => void saveFile(`manahoard-scans-${new Date().toISOString().slice(0, 10)}.zip`, file, 'application/zip')}>{t('saveZip')}</button></>
-        : n > 0 && <div className="wrap"><button className="btn" disabled={file === 'busy'} onClick={() => void pack()}>{file === 'busy' ? t('packing') : `${t('exportShots')} (${num(n)})`}</button><button className="btn danger" onBlur={() => setSure(false)} onClick={() => { if (!sure) return setSure(true); void db.shots.clear().then(count); setSure(false); }}>{t(sure ? 'reallyDelete' : 'deleteShots')}</button></div>}
+      {file instanceof Blob ? <><p><b>{t('packed', { n: num(n ?? 0), m: (file.size / 1e6).toLocaleString(locale(), { maximumFractionDigits: 1 }) })}</b> {t('packHint')}</p><button className="btn primary" onClick={() => void saveFile(`manahoard-scans-${new Date().toISOString().slice(0, 10)}.zip`, file, 'application/zip')}>{t('saveZip')}</button></>
+        : !!n && <div className="wrap"><button className="btn" disabled={file === 'busy'} onClick={() => void pack()}>{file === 'busy' ? t('packing') : `${t('exportShots')} (${num(n)})`}</button><button className="btn danger" onBlur={() => setSure(false)} onClick={() => { if (!sure) return setSure(true); void db.shots.clear().then(count); setSure(false); }}>{t(sure ? 'reallyDelete' : 'deleteShots')}</button></div>}
+      {n === 0 && <p><b>{t('noPhotos')}</b> {t(on ? 'noPhotosHint' : 'noPhotosOff')}</p>}
       {file === 'failed' && <p className="hint warn flat">{t('packFailed')}</p>}
     </section>
   );
