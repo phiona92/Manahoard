@@ -36,7 +36,7 @@ self.onmessage = ({ data }: MessageEvent<ToScanner>) => {
       if (!read?.sure) { const old = readCopyright(g, perCard, data.old, margin); if (old && (isOldRead(old) || old.score >= 0.5)) read = { ...old, sure: isOldRead(old) }; }
     } catch { /* then the user has to look */ }
     let tongue: string[] | null = null;
-    if (!read?.lang) try { const k = data.strip.kind, r = readTongue(toGray(k.rgba, k.w, k.h), k.perCard, data.is, data.langs); if (r && isClear(r)) tongue = r.ranked[0]!.langs; } catch { /* the setting decides */ }
+    if (!read?.lang) try { const k = data.strip.kind, r = readTongue(toGray(k.rgba, k.w, k.h), k.perCard, data.is, data.langs); if (r && isClear(r, data.langs.length)) tongue = r.ranked[0]!.langs; } catch { /* the setting decides */ }
     return self.postMessage({ type: 'read', id: data.id, read, tongue } satisfies Answer);
   }
   if (!index) return;

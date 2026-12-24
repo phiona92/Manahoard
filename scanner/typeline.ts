@@ -15,8 +15,8 @@ export const TYPE_WIDE = 560;
 const HIGH = 30, CAPS = 16;
 
 export interface Tongue { /** Best first; languages that say the same share an entry. */ ranked: { langs: string[]; score: number }[]; score: number; lead: number }
-/** Measured on scans in six languages and on photos, see docs/DECISIONS.md. */
-export const isClear = (t: Tongue) => t.score >= 0.6 && t.lead >= 0.09;
+/** Measured on scans in six languages and on photos, see docs/DECISIONS.md. More languages mean more words that look alike. */
+export const isClear = (t: Tongue, langs = 2) => t.score >= 0.6 && t.lead >= (langs > 2 ? 0.09 : 0.06);
 
 const kept = new Map<string, { adv: number; w: number; d: Float32Array }>();
 function letter(face: number, c: string) {
