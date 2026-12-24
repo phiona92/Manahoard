@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import init from '@sqlite.org/sqlite-wasm';
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import { RECIPE } from '../../scanner/hash.ts';
 import type { Lookup } from '../domain/import.ts';
 import { Catalog } from './catalog.ts';
 import type { OwnedTile, Sort } from './catalog.ts';
@@ -120,7 +121,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   /** The scanner's file belongs to one catalogue, so both are handed out together. */
   scanIndex: async () => {
     const f = current?.scan;
-    if (!f) return null;
+    if (f?.recipe !== RECIPE) return null;
     const store = await caches.open(STORE);
     let blob = await (await store.match(base + f.name))?.blob();
     if (!blob) {

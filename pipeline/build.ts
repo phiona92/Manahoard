@@ -16,7 +16,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { SCHEMA, packPrices, packScan, unpackScan } from '../src/data/schema.ts';
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
-import { WORDS } from '../scanner/hash.ts';
+import { RECIPE, WORDS } from '../scanner/hash.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
 import { fingerprints } from './scan.ts';
 import type { SfCard } from './convert.ts';
@@ -24,6 +24,7 @@ import type { SfCard } from './convert.ts';
 const headers = { 'User-Agent': 'manahoard-catalog/1.0', Accept: 'application/json;q=0.9,*/*;q=0.8' };
 const OUT = 'public/data';
 const TMP = '.cache';
+const SCAN_CACHE = `${TMP}/scan-${RECIPE}.bin`;
 const argv = process.argv.slice(2);
 const reuse = argv.includes('--reuse') ? argv[argv.indexOf('--reuse') + 1] : undefined;
 const langs = argv.filter((a) => /^[a-z]{2,3}$/.test(a));
@@ -85,12 +86,12 @@ async function published(site: string): Promise<Manifest | null> {
 async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
   const out = new Map<string, Uint32Array>();
   const take = (b: Uint8Array) => { const { sids, hashes } = unpackScan(b); sids().forEach((s, i) => out.set(s, hashes.subarray(i * WORDS, (i + 1) * WORDS))); };
-  if (existsSync(`${TMP}/scan.bin`)) take(readFileSync(`${TMP}/scan.bin`));
+  if (existsSync(SCAN_CACHE)) take(readFileSync(SCAN_CACHE));
   else if (reuse) {
     try {
       const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
       const m = (await (await fetch(new URL('manifest.json', base), { headers })).json()) as Manifest;
-      if (m.scan) take(gunzipSync(Buffer.from(await (await fetch(new URL(m.scan.name, base), { headers })).arrayBuffer())));
+      if (m.scan?.recipe === RECIPE) take(gunzipSync(Buffer.from(await (await fetch(new URL(m.scan.name, base), { headers })).arrayBuffer())));
     } catch { /* first build, or an older format */ }
   }
   return out;
@@ -143,8 +144,8 @@ for await (const c of lines(cards.path)) {
 if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a price; something is wrong with the source`);
 const hashes = await fingerprints(looks, known, headers);
 const scan = packScan(looks, hashes);
-writeFileSync(`${TMP}/scan.bin`, scan);
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: publish('scan', scan) };
+writeFileSync(SCAN_CACHE, scan);
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE } };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
 for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

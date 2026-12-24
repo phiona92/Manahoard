@@ -6,6 +6,8 @@
 import { blur, shrink, warp } from './image.ts';
 import type { Gray, Quad } from './image.ts';
 
+/** Raise this when fingerprints of the same picture come out differently; stored ones are then made anew. */
+export const RECIPE = 2;
 export const CARD_W = 160, CARD_H = 224;
 const N = 32, LOW = 12;
 export const WORDS = 12;
@@ -53,7 +55,8 @@ export function hashPhoto(photo: Gray, q: Quad, poses = SHIFTS.length): Uint32Ar
   return out;
 }
 
-function ones(v: number) {
+/** Number of set bits. */
+export function ones(v: number) {
   v -= (v >>> 1) & 0x55555555;
   v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
   return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;

@@ -52,7 +52,7 @@ export const FLAG = { nonfoil: 1, foil: 2, etched: 4, promo: 8, fullart: 16, res
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
-export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile }
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number } }
 
 /**
  * Scanner file: number of looks, then for each the 16 bytes of the print whose picture it was made from,
@@ -68,7 +68,8 @@ export function packScan(sids: string[], hashes: Uint32Array): Uint8Array {
 export function unpackScan(b: Uint8Array): { sids: () => string[]; hashes: Uint32Array } {
   const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true);
   return {
-    hashes: new Uint32Array(b.slice(4 + n * 16).buffer),
+    // Copied by hand: `slice` of a Node Buffer is no copy, and its `buffer` starts somewhere else.
+    hashes: new Uint32Array(new Uint8Array(b.subarray(4 + n * 16)).buffer),
     sids: () => Array.from({ length: n }, (_, i) => { const x = Array.from(b.subarray(4 + i * 16, 20 + i * 16), (v) => v.toString(16).padStart(2, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`; }),
   };
 }

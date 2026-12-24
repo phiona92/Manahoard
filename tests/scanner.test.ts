@@ -70,6 +70,11 @@ describe('recognition', () => {
     const x = unpackScan(packScan([sid, sid], hashes.slice(0, 2 * WORDS)));
     expect(x.sids()).toEqual([sid, sid]);
     expect([...x.hashes]).toEqual([...hashes.slice(0, 2 * WORDS)]);
+    // Node hands out pieces of a larger buffer; the build once read those from the wrong place.
+    const packed = packScan([sid, sid], hashes.slice(0, 2 * WORDS));
+    const piece = Buffer.concat([Buffer.from('xyz'), packed]).subarray(3);
+    expect([...unpackScan(piece).hashes]).toEqual([...hashes.slice(0, 2 * WORDS)]);
+    expect(unpackScan(piece).sids()).toEqual([sid, sid]);
   });
 });
 
