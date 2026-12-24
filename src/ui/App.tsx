@@ -4,6 +4,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
 import type { Found, OwnedFound, Sort } from '../data/catalog.ts';
 import { openCollection, useCollection } from '../data/db.ts';
+import { startSync } from '../data/sync.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
 import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
@@ -23,6 +24,7 @@ import { CatalogGrid, OwnedGrid } from './Grid.tsx';
 import { ImportDialog } from './Import.tsx';
 import { Nav } from './Nav.tsx';
 import { Settings } from './Settings.tsx';
+import { SyncDialog } from './Sync.tsx';
 
 function useTheme() {
   const theme = usePrefs((s) => s.theme);
@@ -72,7 +74,7 @@ export function App() {
   const place = view.kind === 'place' ? view.id : null;
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  useEffect(() => { void loadCatalog(); void openCollection(); }, []);
+  useEffect(() => { void loadCatalog(); void openCollection().then(startSync).catch(() => undefined); }, []);
 
   useEffect(() => {
     if (!version || !catalog) return;
@@ -190,6 +192,7 @@ export function App() {
       {d?.type === 'add' && <AddDialog text={d.text} deck={d.deck} />}
       {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
+      {d?.type === 'sync' && <SyncDialog />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
       {d?.type === 'places' && <Modal title={t('folders')} onClose={close}><Nav sheet /><div className="foot"><button className="btn" onClick={() => open({ type: 'import' })}>{t('importIt')}</button></div></Modal>}
       {d?.type === 'location' && <LocationDialog id={d.id} kind={d.kind} />}

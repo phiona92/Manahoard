@@ -15,10 +15,10 @@ const anyMove = fc.record({ qty: fc.integer({ min: 1, max: 9 }), from: fc.option
 
 describe('journal', () => {
   it('keeps every property of a card in its key', () => {
-    fc.assert(fc.property(anyCopy, (c) => { expect(copyOf(keyOf(c))).toEqual(c); }));
+    return fc.assert(fc.property(anyCopy, (c) => { expect(copyOf(keyOf(c))).toEqual(c); }));
   });
   it('gives the same stock in any order and however often a move arrives', () => {
-    fc.assert(fc.property(fc.array(anyMove, { maxLength: 30 }), fc.integer({ min: 0, max: 29 }), (d, cut) => {
+    return fc.assert(fc.property(fc.array(anyMove, { maxLength: 30 }), fc.integer({ min: 0, max: 29 }), (d, cut) => {
       const m = moves(...d);
       const union = (...lists: Move[][]) => [...new Map(lists.flat().map((x) => [x.id, x])).values()];
       const qty = (x: Move[]) => Object.fromEntries([...stockOf(x)].map(([k, s]) => [k, s.qty]).sort());
@@ -28,10 +28,10 @@ describe('journal', () => {
     }));
   });
   it('never creates or loses cards by moving them', () => {
-    fc.assert(fc.property(fc.array(anyMove.filter((x) => !!x.from && !!x.to), { maxLength: 30 }), (d) => { expect(total(moves(put(5), ...d))).toBe(5); }));
+    return fc.assert(fc.property(fc.array(anyMove.filter((x) => !!x.from && !!x.to), { maxLength: 30 }), (d) => { expect(total(moves(put(5), ...d))).toBe(5); }));
   });
   it('is back to where it was after taking everything back', () => {
-    fc.assert(fc.property(fc.array(anyMove, { maxLength: 20 }), (d) => { const m = moves(...d); expect(stockOf([...m, ...moves(...inverse(m))]).size).toBe(0); }));
+    return fc.assert(fc.property(fc.array(anyMove, { maxLength: 20 }), (d) => { const m = moves(...d); expect(stockOf([...m, ...moves(...inverse(m))]).size).toBe(0); }));
   });
   it('shows a card moved on two devices as a question, not as two cards', () => {
     const start = moves(put(1));

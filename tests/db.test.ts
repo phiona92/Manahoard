@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { slot } from '../src/domain/decks.ts';
-import { applyPlan, commit, db, deleteCollection, deleteLocation, openCollection, readSnapshot, redo, restore, saveLocation, snapshot, undo, useCollection } from '../src/data/db.ts';
+import { absorb, adopt, applyPlan, commit, db, deleteCollection, deleteLocation, openCollection, readSnapshot, redo, restore, saveLocation, snapshot, undo, useCollection } from '../src/data/db.ts';
 
 const key = (loc = 'unsorted', cn = '1') => `aaa|${cn}|en|nonfoil|NM||${loc}`;
 const cards = () => [...useCollection.getState().stock.values()].map((s) => `${s.qty} ${s.key}`).sort();
@@ -10,7 +10,7 @@ const add = (qty: number, loc?: string, cn?: string) => commit('add', 'Fox', [{ 
 
 beforeEach(async () => {
   await openCollection();
-  await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.slots.clear(), db.backups.clear()]);
+  await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.slots.clear(), db.backups.clear(), db.meta.delete('resetAt')]);
   await until([]);
 });
 
@@ -58,6 +58,35 @@ describe('stored collection', () => {
     await deleteCollection(); await see([]);
     await restore(saved); await see(['1 Owl', '3 Fox']);
     await deleteLocation(useCollection.getState().places.get(deck)!, 'keep'); await see([]);
+  });
+  it('takes over what another device did, without offering to undo it', async () => {
+    const box = await saveLocation({ kind: 'box', name: 'Red' });
+    await add(2, box);
+    await until([`2 ${key(box)}`]);
+    const at = `zzzzzzzz0-0000-other`;
+    const there = { ...await snapshot(), slots: [] };
+    there.batches.push({ id: 'b', at, kind: 'add', label: 'Theirs' });
+    there.moves.push({ id: 'b/0', batch: 'b', at, qty: 1, from: null, to: key(box) });
+    there.locations = [{ ...there.locations[0]!, at, deleted: true }];
+    expect(await absorb(there)).toBe(true);
+    expect(await absorb(there)).toBe(false);
+    await until([`3 ${key(box)}`]);
+    expect(useCollection.getState().places.get(box)!.name).toBe('Red');
+    expect(useCollection.getState().undo!.label).toBe('Fox');
+    // The clock has moved on past the other device.
+    await add(1, box);
+    expect(useCollection.getState().newest > at || (await vi.waitFor(() => { expect(useCollection.getState().newest > at).toBe(true); return true; }))).toBe(true);
+  });
+  it('restores and deletes for other devices, too', async () => {
+    await add(2); await until([`2 ${key()}`]);
+    const old = await snapshot();
+    await add(5, 'unsorted', '2'); await until([`2 ${key()}`, `5 ${key('unsorted', '2')}`].sort());
+    const other = { ...await snapshot(), slots: [] };
+    await restore(old); await until([`2 ${key()}`]);
+    await absorb(other); await until([`2 ${key()}`]);
+    await deleteCollection(); await until([]);
+    await absorb(other); await until([]);
+    await adopt(other); await until([`2 ${key()}`, `5 ${key('unsorted', '2')}`].sort());
   });
   it('can bring a deleted collection back from its backup', async () => {
     const deck = await saveLocation({ kind: 'deck', name: 'Elves' });

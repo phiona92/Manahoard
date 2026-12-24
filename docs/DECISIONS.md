@@ -92,6 +92,12 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Abgleich über eine Datei im Cloud-Ordner statt über Anmeldungen.** Ein Weg deckt alle Dienste ab, die App braucht keine Zugangsdaten. Chromium nimmt die Ordner von iCloud und anderen Diensten auf dem Mac ausdrücklich von seiner Sperrliste aus.
+- **Eine gemeinsame Datei statt einer je Gerät,** abweichend vom ersten Plan. Am Handy muss man die Datei von Hand auswählen, und eine ist leichter zu finden als die richtige von dreien. Kopien, die ein Dienst bei Konflikten anlegt („Manahoard (1).json“), liest die App mit und lässt sie liegen.
+- **Unlesbare Datei:** Die App ändert dann nichts, auch nicht die Datei.
+- **Rückgängig gilt nur für das eigene Gerät.** Sonst nähme es zurück, was gerade jemand anders getan hat.
+- **Löschen und Wiederherstellen gelten für alle Geräte.** Beides setzt einen Zeitpunkt, vor dem nichts mehr zählt. Später Hinzugefügtes bleibt.
+- **Gelöschter Ordner, in den ein anderes Gerät noch Karten gelegt hat,** bleibt sichtbar, bis er leer ist.
 - **Decklisten merken sich Kartennamen,** nicht Auflagen. Nennt eine Liste eine Auflage, ist das ein Wunsch, und jede andere Fassung zählt auch.
 - **Zuteilung in drei Schritten:** Was im Deck liegt, gehört dem Deck. Freie Karten gehen in der Reihenfolge der Decks weg, ebenso Karten, die in einem anderen Deck liegen, dort aber nicht auf der Liste stehen. Der Rest ist anderswo gebraucht oder fehlt. Gespeichert wird davon nichts.
 - **Decks ohne Liste** werden nicht als Quelle angeboten, sonst würde die App vorschlagen, sie zu plündern. Beim Import neu angelegte Decks bekommen ihre Liste automatisch aus dem Inhalt.
@@ -108,8 +114,6 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab. Dann bleiben die Preise stehen, bis jemand den Ablauf wieder einschaltet. Die App zeigt deshalb das Datum der Preise.
 - Safari und Chrome auf dem iPhone: Start, Speicher, Installation (sobald die App online ist)
 - Zuverlässigkeit des Foil-Sterns in der Sammlerzeile (Phase 0b)
-- OneDrive mit privaten Konten, Laufzeit der Anmeldung, Dropbox (vor Phase 4)
-- Ordnerauswahl auf Android mit Cloud-Ordnern (vor Phase 4)
+- Ordnerauswahl auf Android mit Cloud-Ordnern
+- Abgleich mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist er bisher mit einem simulierten Ordner
 - Bilderkennung mit echten Fotos (Phase 0b)
-- Link-Import von Archidekt und Moxfield (vor Phase 3)
-- Google Drive: Dauer der Anmeldung ohne Server (vor Phase 4)

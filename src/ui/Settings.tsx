@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { forgetCatalog, loadCatalog, printInfo, useCatalog } from '../data/client.ts';
+import { useSync } from '../data/sync.ts';
 import { db, deleteCollection, deleteEverything, readSnapshot, restore, snapshot, useCollection } from '../data/db.ts';
 import type { Backup, Snapshot } from '../data/db.ts';
 import { toList, toManaBox } from '../domain/export.ts';
-import { close, locale, show, toast, usePrefs } from '../store.ts';
+import { close, locale, open, show, toast, usePrefs } from '../store.ts';
 import type { Lang, Prefs, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { isUninstalledIos, saveFile } from './actions.ts';
@@ -39,6 +40,7 @@ export function Settings() {
 
 function Data() {
   const { stock, places } = useCollection();
+  const linked = useSync((s) => s.mode !== 'off');
   const [safe, setSafe] = useState<boolean | null>(null);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [ask, setAsk] = useState<{ d: Snapshot; label: string } | null>(null);
@@ -62,6 +64,7 @@ function Data() {
   return (
     <section className="panel">
       <h3>{t('data')}</h3>
+      <button className="btn" onClick={() => open({ type: 'sync' })}>{t('syncTitle')}</button>
       {isUninstalledIos() && <p className="hint warn flat">{t('iosHint')}</p>}
       <dl>{safe !== null && <div><dt>{t('storage')}</dt><dd>{t(safe ? 'persistent' : 'notPersistent')}</dd></div>}
         <div><dt>{t('lastBackup')}</dt><dd>{backups[0] ? when(backups[0].at) : t('never')}</dd></div></dl>
@@ -75,7 +78,7 @@ function Data() {
         <label className="btn file"><input type="file" accept=".json,application/json" onChange={(e) => void file(e.target.files?.[0])} />{t('restoreFile')}</label>
       </details>
       {bad && <p className="hint warn flat" role="alert">{t('badBackup')}</p>}
-      {ask && <div className="hint flat"><p>{t('restoreAsk')}</p><p><b>{ask.label}</b></p><div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button>
+      {ask && <div className="hint flat"><p>{t('restoreAsk')} {linked && t('delSynced')}</p><p><b>{ask.label}</b></p><div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button>
         <button className="btn primary" onClick={() => void restore(ask.d).then(() => { close(); show({ kind: 'all' }); toast(t('restored')); })}>{t('restoreIt')}</button></div></div>}
     </section>
   );
@@ -83,6 +86,7 @@ function Data() {
 
 function Danger() {
   const stock = useCollection((s) => s.stock);
+  const linked = useSync((s) => s.mode !== 'off');
   const [ask, setAsk] = useState<'cards' | 'all' | null>(null);
   const n = [...stock.values()].reduce((a, s) => a + s.qty, 0);
   const go = async () => {
@@ -97,7 +101,7 @@ function Danger() {
         <button className="btn danger" disabled={!stock.size} aria-pressed={ask === 'cards'} onClick={() => setAsk('cards')}>{t('delCollection')}</button>
         <button className="btn danger" aria-pressed={ask === 'all'} onClick={() => setAsk('all')}>{t('delAll')}</button>
       </div>
-      {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')}</p>
+      {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')} {linked && t(ask === 'cards' ? 'delSynced' : 'delAllSynced')}</p>
         <div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button><button className="btn solid-danger" onClick={() => void go()}>{ask === 'cards' ? t('sure', { n: num(n) }) : t('sureAll')}</button></div></div>}
     </section>
   );

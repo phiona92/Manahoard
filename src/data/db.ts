@@ -5,13 +5,15 @@ import { usePrefs } from '../store.ts';
 import { Clock, hash } from '../domain/clock.ts';
 import { allocate } from '../domain/decks.ts';
 import type { Allocation, Slot, SlotDraft } from '../domain/decks.ts';
+import { PARTS, merge, newest, same } from '../domain/sync.ts';
+import type { State } from '../domain/sync.ts';
 import { deckCode, deckColor } from '../domain/import.ts';
 import type { Plan } from '../domain/import.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, change, history, inverse, stockOf, tilesOf } from '../domain/stock.ts';
 import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
 
-export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[]; /** Missing in files from before there were decklists. */ slots?: Slot[] }
+export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[]; /** Missing in files from before there were decklists. */ slots?: Slot[]; resetAt?: string }
 export interface Backup { id?: number; day: string; at: number; cards: number; data: Snapshot }
 
 /** One photo of the scanner test, with what was recognised and what it really was. */
@@ -23,7 +25,7 @@ class Store extends Dexie {
   batches!: Table<Batch, string>;
   locations!: Table<Location, string>;
   backups!: Table<Backup, number>;
-  meta!: Table<{ key: string; value: string }, string>;
+  meta!: Table<{ key: string; value: string; /** The folder used for sync. */ handle?: FileSystemDirectoryHandle }, string>;
   shots!: Table<Shot, number>;
   slots!: Table<Slot, string>;
   scans!: Table<ScanItem, number>;
@@ -41,15 +43,20 @@ export interface Collection {
   stock: Map<StackKey, Stack>; tiles: Tile[]; places: Map<string, Location>;
   undo: Batch | null; redo: Batch | null;
   slots: Slot[]; decks: Allocation;
+  /** Time of the latest change, here or on another device. */ newest: string;
 }
-const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() } });
+const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '' });
 export const useCollection = create<Collection>(() => ({ ready: false, failed: false, ...nothing() }));
 
-export function derive(moves: Move[], batches: Batch[], locations: Location[], all: Slot[]): Omit<Collection, 'ready' | 'failed'> {
-  const places = new Map([[UNSORTED.id, UNSORTED], ...locations.filter((l) => !l.deleted).map((l) => [l.id, l] as const)]);
+export function derive({ moves, batches, locations, slots: all, resetAt }: State, device: string): Omit<Collection, 'ready' | 'failed'> {
   const stock = stockOf(moves);
+  // One device deleted the folder while another put cards into it: it stays until it is empty.
+  const used = new Set([...stock.values()].map((s) => s.loc));
+  const places = new Map([[UNSORTED.id, UNSORTED], ...locations.filter((l) => !l.deleted || used.has(l.id)).map((l) => [l.id, l] as const)]);
   const slots = all.filter((s) => !s.deleted && s.qty > 0);
-  return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), ...history(batches) };
+  return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), newest: newest({ moves, batches, locations, slots: all, resetAt }),
+    // Undo takes back what was done on this device, not what someone else just did on another.
+    ...history(batches.filter((b) => b.at.endsWith(`-${device}`))) };
 }
 
 let clock = new Clock('0000');
@@ -62,11 +69,13 @@ export function openCollection(): Promise<void> {
       let device = (await db.meta.get('device'))?.value;
       if (!device) await db.meta.put({ key: 'device', value: device = Math.random().toString(36).slice(2, 8).padEnd(6, '0') });
       clock = new Clock(device);
-      await new Promise<void>((ok, no) => liveQuery(() => db.transaction('r', db.moves, db.batches, db.locations, db.slots, () => Promise.all([db.moves.toArray(), db.batches.toArray(), db.locations.toArray(), db.slots.toArray()])))
+      const me = device;
+      await new Promise<void>((ok, no) => liveQuery(current)
         .subscribe({
-          next: ([moves, batches, locations, slots]) => {
-            for (const x of [batches, locations, slots] as { at: string }[][]) for (const b of x) clock.see(b.at);
-            useCollection.setState({ ready: true, ...derive(moves, batches, locations, slots) });
+          next: (s) => {
+            const c = derive(s, me);
+            clock.see(c.newest);
+            useCollection.setState({ ready: true, ...c });
             ok();
           },
           error: no,
@@ -78,6 +87,12 @@ export function openCollection(): Promise<void> {
     }
   })());
 }
+
+const TABLES = [db.moves, db.batches, db.locations, db.slots, db.meta];
+const current = (): Promise<State> => db.transaction('r', TABLES, async () => {
+  const [moves, batches, locations, slots, reset] = await Promise.all([db.moves.toArray(), db.batches.toArray(), db.locations.toArray(), db.slots.toArray(), db.meta.get('resetAt')]);
+  return { moves, batches, locations, slots, ...(reset ? { resetAt: reset.value } : {}) };
+});
 
 const id = () => crypto.randomUUID();
 
@@ -149,9 +164,7 @@ export async function rankDecks(ids: string[]) {
 
 const KEPT = 10;
 export async function snapshot(): Promise<Snapshot> {
-  return db.transaction('r', db.moves, db.batches, db.locations, db.slots, async () => ({
-    app: 'manahoard', v: 1, at: new Date().toISOString(), moves: await db.moves.toArray(), batches: await db.batches.toArray(), locations: await db.locations.toArray(), slots: await db.slots.toArray(),
-  }));
+  return { app: 'manahoard', v: 1, at: new Date().toISOString(), ...await current() };
 }
 export async function backup(day: string) {
   const data = await snapshot();
@@ -185,16 +198,45 @@ export function readSnapshot(text: string): Snapshot {
 /** Puts a saved state in place of the current one, which is itself saved first. */
 export async function restore(d: Snapshot) {
   await backup('before');
-  // New times in the old order: what comes back is the latest word, also for devices that saw it deleted.
+  // New times in the old order, after a reset: other devices drop what they have and take this instead.
+  const resetAt = clock.next();
   const stamps = new Map([...new Set([...d.batches, ...d.locations, ...d.moves, ...(d.slots ?? [])].map((x) => x.at))].sort().map((at) => [at, clock.next()]));
   const fresh = <T extends { at: string }>(x: T[]) => x.map((y) => ({ ...y, at: stamps.get(y.at)! }));
-  await db.transaction('rw', db.moves, db.batches, db.locations, db.slots, async () => {
-    await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.slots.clear()]);
-    await db.slots.bulkAdd(fresh(d.slots ?? []));
-    await db.moves.bulkAdd(fresh(d.moves));
-    await db.batches.bulkAdd(fresh(d.batches));
-    await db.locations.bulkAdd(fresh(d.locations));
+  await put({ moves: fresh(d.moves), batches: fresh(d.batches), locations: fresh(d.locations), slots: fresh(d.slots ?? []), resetAt });
+}
+const put = (s: State) => db.transaction('rw', TABLES, async () => {
+  await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.slots.clear(), db.meta.delete('resetAt')]);
+  await Promise.all([db.moves.bulkAdd(s.moves), db.batches.bulkAdd(s.batches), db.locations.bulkAdd(s.locations), db.slots.bulkAdd(s.slots), s.resetAt && db.meta.put({ key: 'resetAt', value: s.resetAt })]);
+});
+
+/* ---------- other devices ---------- */
+
+/** Adds what another device knows. Returns whether that changed anything here. */
+export async function absorb(there: State): Promise<boolean> {
+  const first = await current();
+  const after = merge(first, there);
+  if (same(first, after)) return false;
+  // Cards disappearing because of another device are worth a way back.
+  if (after.moves.length < first.moves.length) await backup('before');
+  clock.see(newest(there));
+  return db.transaction('rw', TABLES, async () => {
+    const here = await current(), all = merge(here, there);
+    for (const k of PARTS) {
+      const table = db[k] as unknown as Table<{ id: string; at: string }, string>, old = new Map((here[k] as { id: string; at: string }[]).map((x) => [x.id, x.at])), now = all[k] as { id: string; at: string }[];
+      await table.bulkPut(now.filter((x) => old.get(x.id) !== x.at));
+      for (const x of now) old.delete(x.id);
+      await table.bulkDelete([...old.keys()]);
+    }
+    if (all.resetAt) await db.meta.put({ key: 'resetAt', value: all.resetAt });
+    changed = true;
+    return true;
   });
+}
+/** Forgets what is here in favour of the other state. */
+export async function adopt(there: State) {
+  await backup('before');
+  clock.see(newest(there));
+  await put(there);
 }
 
 /* ---------- deleting ---------- */

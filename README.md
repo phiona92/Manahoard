@@ -9,12 +9,13 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Card search in English and German
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
 - Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
+- Sync between devices through a file in your own OneDrive, Google Drive or iCloud Drive: by itself in Chrome and Edge on computers, by hand on iPhones
 - Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
 - Export to ManaBox CSV or text, and full backups
 - Current Cardmarket prices, updated daily
 - A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It does not read the collector number yet, so some printings have to be picked by hand
 
-Sync between devices follows; see [docs/PLAN.md](docs/PLAN.md) (German).
+The plan is in [docs/PLAN.md](docs/PLAN.md) (German).
 
 ## Run it
 

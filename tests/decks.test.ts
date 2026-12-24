@@ -61,7 +61,7 @@ describe('who gets which card', () => {
   });
   it('never hands out more than there is, and always adds up', () => {
     const name = fc.constantFrom('Ring', 'Bolt', 'Crane'), loc = fc.constantFrom('A', 'B', 'C', 'box', 'unsorted', 'kim');
-    fc.assert(fc.property(fc.array(fc.tuple(name, loc, fc.integer({ min: 1, max: 4 })), { maxLength: 12 }), fc.array(fc.tuple(fc.constantFrom('A', 'B', 'C'), name, fc.integer({ min: 1, max: 4 })), { maxLength: 8 }), (c, w) => {
+    return fc.assert(fc.property(fc.array(fc.tuple(name, loc, fc.integer({ min: 1, max: 4 })), { maxLength: 12 }), fc.array(fc.tuple(fc.constantFrom('A', 'B', 'C'), name, fc.integer({ min: 1, max: 4 })), { maxLength: 8 }), (c, w) => {
       const stock = own(...c), slots = [...new Map(w.map(([d, n, q]) => [`${d}${n}`, list(d, [n, q])[0]!])).values()];
       const a = run(slots, stock, places(deck('A'), deck('B'), deck('C')));
       const used = new Map<string, number>();

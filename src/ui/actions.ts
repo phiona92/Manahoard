@@ -76,16 +76,17 @@ export async function redo() {
 }
 
 /** iPhones offer "Save to Files" in the share sheet; everything else downloads. */
-export async function saveFile(name: string, content: string | Blob, type: string) {
+export async function saveFile(name: string, content: string | Blob, type: string): Promise<boolean> {
   const file = new File([content], name, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return true;
 }
 export const isUninstalledIos = () =>
   (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !matchMedia('(display-mode: standalone)').matches;

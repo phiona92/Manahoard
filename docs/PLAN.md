@@ -77,12 +77,12 @@ interface Move {              // unveränderlich
 - Zustand ändern, Foil setzen und Verleihen sind ebenfalls Bewegungen. Teilen und Verschmelzen von Stapeln ergeben sich von selbst.
 - **Rückgängig** ist die Gegenbewegung zum ganzen `batchId`, auch bei Importen und nach einem Sync.
 - **Negativer Bestand bleibt in den Daten** und erscheint als Hinweis: „Laut Laptop in Deck A, laut Handy in Deck B. Wo liegt sie?“ Die Antwort ist eine normale Bewegung.
-- **Sync:** Jedes Gerät schreibt nur seine eigene Datei. Zusammenführen heißt, je Gerät die neueste Datei zu nehmen und alles zu vereinigen. Alte Bewegungen fasst jedes Gerät in der eigenen Datei zu Summen zusammen, Importe bleiben über ihre `batchId` erkennbar.
+- **Sync:** Alle Geräte teilen sich eine Datei `Manahoard.json`, und jedes Gerät hält den ganzen Stand. Zusammenführen heißt vereinigen. Überschreibt ein Gerät die Datei mit einem älteren Stand, ergänzt das nächste, was fehlt.
 - Ordner und Decks aus Importen bekommen eine ID aus Quelle, Art und Name.
-- Orte, Decks und Deckplätze bleiben wie im Auftrag: letzter Schreiber gewinnt je Feld, Löschungen als Tombstones.
+- Orte, Decks und Deckplätze: Der letzte Schreiber gewinnt je Eintrag, Löschungen bleiben als Vermerk stehen.
 - Eine Geräte-ID lebt und stirbt mit ihrem Speicher. Nach einer Neuinstallation gibt es eine neue, sonst würde ein leeres Gerät seinen alten Stand überschreiben.
 
-Grenze: Importieren zwei Geräte vor dem ersten Sync **verschiedene** Exporte, kann die App das nicht von echten Zugängen unterscheiden. Sie warnt beim Import, wenn ein eingerichtetes Sync-Ziel noch nicht gelesen wurde.
+Grenze: Importieren zwei Geräte vor dem ersten Sync **verschiedene** Exporte, kann die App das nicht von echten Zugängen unterscheiden. Haben Datei und Gerät beim ersten Abgleich nichts gemeinsam, fragt sie deshalb, ob die Datei gilt oder beide zusammengezählt werden.
 
 ## 5. Scanner
 
@@ -136,10 +136,10 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 
 **Preise** kommen von Cardmarket über die Scryfall-Exporte. Eine GitHub Action baut daraus täglich eine eigene Datei von rund 0,3 MB, die App lädt nur diese. Kein Nutzer fragt Scryfall einzeln ab. Einen Preisverlauf gibt es wie im Auftrag nicht.
 
-**Cloud:** Auf dem iPhone nutzt auch Chrome Apples WebKit und bietet keine Ordnerauswahl. Dort braucht es den direkten Zugang.
-1. **OneDrive** zuerst, weil es private Konten und einen eigenen App-Ordner unterstützt.
-2. **Google Drive** danach über dieselbe Schnittstelle. Die Anmeldung dürfte ohne Server öfter erneuert werden müssen.
-3. **iCloud** nur über den Ordner auf Mac oder PC und als Sicherungsdatei über „In Dateien sichern“. Für den direkten Zugriff verlangt Apple ein kostenpflichtiges Entwicklerkonto.
+**Cloud:** OneDrive, Google Drive und iCloud Drive laufen über denselben Weg, ohne Konto in der App und ohne Registrierung.
+1. **Computer mit Chrome oder Edge, Android ab Chrome 132:** Ordner auswählen, danach gleicht die App von selbst ab, solange sie offen ist.
+2. **iPhone, iPad, Firefox, Safari:** Kein Browser darf dort Ordner öffnen. Die Datei wird über „Dateien“ geöffnet und gesichert.
+3. **Direkter Zugang** wäre der einzige Weg ohne Handgriffe am iPhone. Er ist nicht gebaut: Microsoft verlangt seit Juni 2024 ein eigenes Verzeichnis (Azure-Konto), Google gibt reinen Webseiten nur kurzlebige Zugänge, die ein Tipp erneuern muss, und Apple verlangt ein bezahltes Entwicklerkonto.
 
 ## 8. Phasen
 
@@ -150,7 +150,7 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 | 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
 | 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
 | 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
-| 4 | Sync über Ordner, dann OneDrive | Zwei Geräte offline geändert, danach identisch, die drei Fälle aus Abschnitt 4 als Test |
+| 4 ✓ | Abgleich über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
 | 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, offen sind Sammlernummer, Deck per Scan prüfen und Einsortier-Modus | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe, Feinschliff, Barrierefreiheit, README | Deck öffnet sich in Overboard |
 

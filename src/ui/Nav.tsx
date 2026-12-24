@@ -6,6 +6,7 @@ import type { Location } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
 import { open, show, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
+import { SyncItem } from './Sync.tsx';
 
 export function DeckMark({ l }: { l: Location }) {
   return <span className="mark" style={{ background: l.color }} aria-hidden>{l.code}</span>;
@@ -40,7 +41,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       <ul>{of('deck').map(item)}</ul>
       {[...places.values()].some((l) => l.kind === 'deck') && <>{head(t('lists'))}<ul><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul></>}
       {lent.length > 0 && <>{head(t('lentOut'))}<ul>{lent.map(item)}</ul></>}
-      {!sheet && <ul className="nav-end"><li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li></ul>}
+      <ul className={sheet ? 'nav-sync' : 'nav-end'}><li><SyncItem /></li>{!sheet && <li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li>}</ul>
     </nav>
   );
 }

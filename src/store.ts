@@ -27,7 +27,7 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog' } | { kind: 'scan' } | { kind: 'lists' };
 export type Dialog =
-  | { type: 'settings' } | { type: 'import'; file?: File } | { type: 'places' }
+  | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent' } | { type: 'edit' }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean }
   | { type: 'add'; text?: string; /** Goes on this deck's list instead of into the collection. */ deck?: string }
