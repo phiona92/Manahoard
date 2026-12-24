@@ -1,12 +1,17 @@
-import { ArrowLeft, FilterX, FolderOpen, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Coins, FilterX, FolderOpen, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { loadCatalog, search, searchOwned, setOwned, setPrints, useCatalog } from '../data/client.ts';
-import type { Found, OwnedFound, Sort } from '../data/catalog.ts';
+import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
+import type { CatalogSort, Found, OwnedFound, Sort } from '../data/catalog.ts';
 import { openCollection, useCollection } from '../data/db.ts';
 import { startSync } from '../data/sync.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
-import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
+import { close, locale, open, show, toast as toastNow, usePrefs, useUi } from '../store.ts';
+import { recordValue } from '../data/history.ts';
+import { wantsIn } from '../domain/trade.ts';
+import { TradeDialog } from './Trade.tsx';
+import { useWishes } from './useWishes.ts';
+import { WishesPage } from './Wishes.tsx';
 import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
 import { UNSORTED, mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
@@ -32,7 +37,7 @@ import { Nav } from './Nav.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
 import { SetsPage } from './Sets.tsx';
-import { useSets } from './useSets.ts';
+import { useSets, useSizes } from './useSets.ts';
 import { SyncDialog } from './Sync.tsx';
 
 function useTheme() {
@@ -60,6 +65,7 @@ function useMedia(q: string) {
 // Loaded when first opened: most visits never scan.
 const Scan = lazy(() => import('./Scan.tsx'));
 
+const CAT_SORTS: CatalogSort[] = ['popular', 'name', 'price', 'cheap', 'mv', 'rarity', 'new', 'number'];
 const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['added', 'sAdded'], ['name', 'sName'], ['value', 'sValue'], ['set', 'sSet'], ['qty', 'sQty']];
 
 export function App() {
@@ -83,21 +89,32 @@ export function App() {
   const setNames = useSets();
   const sort = ownSet ? sortOf.set : sortOf.all, setSort = (v: Sort) => setSortOf({ ...sortOf, [ownSet ? 'set' : 'all']: v });
   const scanning = view.kind === 'scan';
-  const typed = useDebounced(`${text} ${toQuery(filters, !catalog)}`.trim(), 90);
-  const query = [typed, (ownSet ?? inSet) && `set:${ownSet ?? inSet}`].filter(Boolean).join(' ');
+  const [tokens, setTokens] = useState(false);
+  useEffect(() => setTokens(false), [ownSet, inSet]);
+  const { each } = usePrefs(), alone = inSet ? each.set : each.all;
+  const [catSortOf, setCatSortOf] = useState<{ all: CatalogSort; set: CatalogSort }>({ all: 'popular', set: 'number' }), catSort = inSet ? catSortOf.set : catSortOf.all;
+  const now = `${text} ${toQuery(filters, !catalog)}`.trim(), late = useDebounced(now, 90);
+  // Waiting only helps while someone types; an emptied field counts at once.
+  const typed = text ? late : now;
+  const query = [typed, ownSet && `set:${tokens ? 't' : ''}${ownSet}`].filter(Boolean).join(' ');
   const set = active(filters, !catalog);
   const place = view.kind === 'place' ? view.id : null;
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  // A friend's code opened as a link. It leaves the address, so reloading does not bring it back.
+  useEffect(() => { const hear = () => { const code = wantsIn(location.hash); if (!code) return; history.replaceState(null, '', location.pathname + location.search); open({ type: 'trade', code }); }; hear(); addEventListener('hashchange', hear); return () => removeEventListener('hashchange', hear); }, []);
+  const priced = status.state === 'ready' ? status.prices : null, cheap = useWishes().filter((x) => x.cheap);
+  useEffect(() => { if (priced && mine.ready) recordValue(); }, [priced, mine.ready, mine.tiles]);
+  // Said once per day of prices; the number stays in the navigation.
+  useEffect(() => { if (!priced || !cheap.length || localStorage.getItem('manahoard.told') === priced) return; localStorage.setItem('manahoard.told', priced); toastNow(t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })); }, [priced, cheap.length]);
   useEffect(() => { void loadCatalog(); void openCollection().then(startSync).catch(() => undefined); }, []);
 
   useEffect(() => {
     if (!version || !catalog || shelf) return;
     let live = true;
-    // A set without further conditions is shown in the order of its numbers, with all its versions.
-    void (inSet && !typed ? setPrints(inSet) : search(query, cards)).then((f) => { if (live) setFound(f); });
+void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alone, sort: catSort }).then((f) => { if (live) setFound(f); });
     return () => { live = false; };
-  }, [query, typed, cards, version, catalog, shelf, inSet]);
+  }, [query, cards, version, catalog, shelf, inSet, tokens, alone, catSort]);
 
   // The worker keeps a copy of the tiles, so one search language works for both lists.
   const { tiles, places, decks: { planned } } = mine;
@@ -133,17 +150,17 @@ export function App() {
 
   const byName = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.name) m.set(x.name, (m.get(x.name) ?? 0) + x.qty); return m; }, [tiles]);
   // Among all cards any printing counts, within a set only its own.
-  const inThis = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.set === inSet) m.set(x.cn, (m.get(x.cn) ?? 0) + x.qty); return m; }, [tiles, inSet]);
-  const ownedOf = (r: { name: string; cn: string }) => (inSet ? inThis.get(r.cn) : byName.get(r.name)) ?? 0;
+  const inThis = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.set === inSet || x.set === `t${inSet}`) m.set(`${x.set}/${x.cn}`, (m.get(`${x.set}/${x.cn}`) ?? 0) + x.qty); return m; }, [tiles, inSet]);
+  const ownedOf = (r: { name: string; set: string; cn: string }, cns?: string) => (inSet ? (cns ?? r.cn).split('|').reduce((n, c) => n + (inThis.get(`${r.set}/${c}`) ?? 0), 0) : byName.get(r.name)) ?? 0;
   const [only, setOnly] = useState<'all' | 'have' | 'lack'>('all');
   const wanted = useMemo((): Found | null => {
     if (!found?.cns || only === 'all') return found;
-    const mine = new Set(tiles.filter((x) => x.set === inSet).map((x) => x.cn)), at = found.cns.flatMap((c, i) => (mine.has(c) === (only === 'have') ? [i] : []));
+    const mine = new Set(tiles.filter((x) => x.set === inSet || x.set === `t${inSet}`).map((x) => x.cn)), at = found.cns.flatMap((c, i) => (c.split('|').some((x) => mine.has(x)) === (only === 'have') ? [i] : []));
     return { ...found, ids: at.map((i) => found.ids[i]!), prints: at.map((i) => found.prints[i]!), cns: at.map((i) => found.cns![i]!) };
   }, [found, only, tiles, inSet]);
   const shown = useDeferredValue(wanted);
   const setTitle = (c: string) => `${c.toUpperCase()} – ${setNames.get(c)?.name ?? ''}`;
-  const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t('catalog') : place ? placeName(places.get(place)) : t('collection');
+  const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t(phone ? 'catalogTab' : 'catalog') : place ? placeName(places.get(place)) : t('collection');
   const unknown = catalog ? shown?.unknown : own?.f.unknown;
   const count = shelf ? '' : catalog ? (shown ? (shown.ids.length === 1 ? t('hit') : t('hits', { n: num(shown.ids.length) })) : '')
     : own ? [cardsText(own.f.cards), prices && own.f.value > 0 && t('worth', { v: euro(own.f.value) })].filter(Boolean).join(', ') : '';
@@ -155,7 +172,10 @@ export function App() {
     if (s && listing && !deck) show({ kind: 'all' });
     useUi.setState(s && deck && deckTab === 'list' ? { text: s, deckTab: 'cards' } : { text: s });
   };
-  const listing = view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || (!!deck && deckTab === 'list');
+  const sizes = useSizes(!!inSet), size = sizes.find((x) => x.code === inSet), ownTokens = !!ownSet && tiles.some((x) => x.set === `t${ownSet}`);
+  // Someone may own nothing of a set but its tokens.
+  useEffect(() => { if (ownSet && ownTokens && !tiles.some((x) => x.set === ownSet)) setTokens(true); }, [ownSet, ownTokens, tiles]);
+  const listing = view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || view.kind === 'wishes' || (!!deck && deckTab === 'list');
   const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
   const filterButtons = <>
@@ -196,6 +216,9 @@ export function App() {
             <div className="heading">{!deck && <h2 className="title" title={title}>{title}</h2>}{count && !(collectionEmpty && !catalog) && <p className="count" role="status">{count}</p>}</div>
             <span className="gap" />
             {catalog && !inSet && <div className="switch" role="tablist" aria-label={t('catalog')}>{([false, true] as const).map((x) => <button key={String(x)} role="tab" aria-selected={bySet === x} onClick={() => { usePrefs.setState({ bySet: x }); setText(''); }}>{t(x ? 'setsTab' : 'cardsTab')}</button>)}</div>}
+            {catalog && !shelf && <>
+              <button className="btn icon" aria-pressed={!alone} onClick={() => usePrefs.setState({ each: { ...each, [inSet ? 'set' : 'all']: !alone } })} aria-label={t('oneEach')} title={t('oneEach')}><Layers aria-hidden /></button>
+              <select className="pill" aria-label={t('sort')} value={catSort} onChange={(e) => setCatSortOf({ ...catSortOf, [inSet ? 'set' : 'all']: e.target.value })}>{CAT_SORTS.map((x) => <option key={x} value={x}>{t(`cs_${x}`)}</option>)}</select></>}
             {!catalog && !phone && place && <button className="btn pill" onClick={addHere}><Plus aria-hidden />{t('addCards')}</button>}
             {!catalog && !collectionEmpty && <>
               <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={marking} onClick={() => useUi.setState({ marks: marks ? null : [], tile: null, pile: null })} aria-label={t('markIt')} title={t('markIt')}><ListChecks aria-hidden />{!phone && t('markIt')}</button>
@@ -203,15 +226,18 @@ export function App() {
               <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} aria-label={t('byName')} title={t('byName')}><Layers aria-hidden />{!phone && t('byName')}</button>
               <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select></>}
           </div>}
-          {inSet && !typed && <div className="set-row"><div className="switch" role="radiogroup" aria-label={t('filters')}>{(['all', 'have', 'lack'] as const).map((x) => <button key={x} role="radio" aria-checked={only === x} aria-selected={only === x} onClick={() => setOnly(x)}>{t(x === 'all' ? 'all' : x === 'have' ? 'haveIt' : 'lackIt')}</button>)}</div></div>}
+          {((inSet && (size?.n ?? 0) > 0) || (ownSet && ownTokens)) && !marking && <div className="set-row">
+            {inSet && <div className="switch" role="radiogroup" aria-label={t('filters')}>{(['all', 'have', 'lack'] as const).map((x) => <button key={x} role="radio" aria-checked={only === x} onClick={() => setOnly(x)}>{t(x === 'all' ? 'all' : x === 'have' ? 'haveIt' : 'lackIt')}</button>)}</div>}
+            {(inSet ? (size?.tokens ?? 0) > 0 : ownTokens) && <button className="btn" aria-pressed={tokens} onClick={() => setTokens(!tokens)}><Coins aria-hidden />{t('tokensTab')}</button>}
+          </div>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {!listing && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {place === UNSORTED.id && !marking && !!version && !!own?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
           {!version ? <Waiting />
-            : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : deck && listing ? <DeckView key={deck.id} l={deck} />
+            : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : view.kind === 'wishes' ? <WishesPage /> : deck && listing ? <DeckView key={deck.id} l={deck} />
             : shelf ? <SetsPage find={text} />
-            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${typed}|${cards}`} found={shown} prefer={cards} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
+            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catSort}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
                 : own && (own.f.tiles.length ? <OwnedGrid key={own.asked} found={own.f} tiles={own.tiles} place={own.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
         </main>
@@ -238,6 +264,7 @@ export function App() {
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
       {d?.type === 'sort' && <SortUnsorted />}
+      {d?.type === 'trade' && <TradeDialog key={d.code} code={d.code} />}
       {d?.type === 'doctor' && <DoctorDialog id={d.id} />}
       {d?.type === 'hand' && <HandDialog id={d.id} />}
       {d?.type === 'edit' && <EditDialog />}

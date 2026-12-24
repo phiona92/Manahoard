@@ -10,6 +10,7 @@ import type { Key } from '../i18n.ts';
 import { open, usePrefs } from '../store.ts';
 import { placeName } from './actions.ts';
 import { Seg } from './controls.tsx';
+import { Trend } from './Trend.tsx';
 import { copyText } from './deckActions.ts';
 
 interface Bar { key: string; label: ReactNode; value: number; text: string }
@@ -54,6 +55,7 @@ export function StatsPage() {
   return (
     <div className="page"><h2 className="title">{t('stats')}</h2>
       <dl className="kpis"><div><dt>{t('kCards')}</dt><dd>{num(s.copies)}</dd></div><div><dt>{t('kNames')}</dt><dd>{num(s.names)}</dd></div>{prices && <div><dt>{t('kValue')}</dt><dd>{euro(s.value)}</dd></div>}</dl>
+      {prices && <Trend names={new Map(all.map((l) => [l.id, `${l.local ?? l.name} (${l.set.toUpperCase()})`]))} />}
       <div className="stats">
         <Bars title={t('colour')} list={[...[...COLOR].map((c) => count(s.color, c, <><span className="mana" data-c={c} aria-hidden>{c}</span>{t(c as Key)}</>)), count(s.color, 'multi', t('multicolour')), count(s.color, 'none', t('colourless')), count(s.color, 'land', t('g_lands'))]} />
         <Bars title={t('type')} list={(['creatures', 'spells', 'artifacts', 'enchantments', 'planeswalkers', 'battles', 'lands', 'others'] as const).map((k) => count(s.type, k, t(`g_${k}`)))} />

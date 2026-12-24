@@ -6,7 +6,7 @@ export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: 'de' | 'en'; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
-  /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean;
+  /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
 export interface ScanPrefs { /** Suggest a place for each card instead of putting all in one. */ auto: boolean; /** Suggestions fill decks first. */ fill: boolean; lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
@@ -16,9 +16,9 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, folded: ['sets'], bySet: false, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);
 usePrefs.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } });
@@ -27,10 +27,10 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 /* ---------- what is on screen ---------- */
 
-export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
+export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | { kind: 'wishes' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }

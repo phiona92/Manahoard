@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import type { Location, Stack, Tile } from '../domain/stock.ts';
+import { stylesOf } from '../data/schema.ts';
 import { euro, num, t } from '../i18n.ts';
 import { open, toggleMark, usePrefs, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
@@ -62,7 +63,8 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
   const several = group && group.tiles.length > 1 ? group : null;
   const price = several ? several.low === null ? null : several.low === several.high ? euro(several.low) : t('fromPrice', { p: euro(several.low) }) : row?.eur != null ? euro(row.eur) : null;
   const w = cell.phone ? cell.w - 18 : Math.min(cell.w - 72, 160);
-  const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : '';
+  const style = !several && row ? stylesOf(row.flags)[0] : undefined;
+  const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : style ? t(`style_${style}`) : '';
   const edition = several ? t('versions', { n: several.tiles.length }) : `${tile.set.toUpperCase()} · ${tile.lang.toUpperCase()}`;
   return (
     <article className="owned" data-on={on || undefined} data-mark={mark || undefined}>
@@ -80,7 +82,8 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
           {marking && <span className="tick" aria-hidden>{mark && <Check />}</span>}
         </button>
         <p className="name" title={name}>{name}</p>
-        <p className="caption"><span>{edition}{!cell.phone && extra && ` · ${extra}`}{cell.phone && extra && ' ✦'}</span>{prices && !cell.phone && price && <span title={several?.low != null && several.high !== several.low ? `${euro(several.low)} – ${euro(several.high!)}` : undefined}>{price}</span>}</p>
+        <p className="caption"><span>{edition}{!cell.phone && extra && ` · ${extra}`}{cell.phone && tile.finish !== 'nonfoil' && !several && ' ✦'}</span>{prices && !cell.phone && price && <span className="price" title={several?.low != null && several.high !== several.low ? `${euro(several.low)} – ${euro(several.high!)}` : undefined}>{price}</span>}</p>
+        {cell.phone && <p className="price">{prices ? price ?? '–' : ''}</p>}
         {!cell.phone && <p className="where" title={where(stacks, places)}>{where(stacks, places)}</p>}
       </div>
       <Tabs stacks={tile.stacks} places={places} max={cell.phone ? 3 : 5} />

@@ -1,5 +1,5 @@
-import { Check, RotateCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronUp, RotateCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCollection } from '../data/db.ts';
 import { UNSORTED } from '../domain/stock.ts';
@@ -9,9 +9,11 @@ import { add, placeName } from './actions.ts';
 import { CopyFields } from './Dialogs.tsx';
 import { card } from '../data/client.ts';
 import type { Card, PrintRow } from '../data/catalog.ts';
-import { FLAG, FORMATS } from '../data/schema.ts';
+import { FLAG, FORMATS, stylesOf } from '../data/schema.ts';
 import { euro, num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
+import { WISH } from '../domain/decks.ts';
+import { WishButton } from './Wishes.tsx';
 import { Mana, Modal } from './controls.tsx';
 
 const SHOWN = 24;
@@ -22,6 +24,7 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
   const [all, setAll] = useState(false);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const prices = usePrefs((s) => s.prices);
+  const wished = useCollection((s) => s.slots.some((x) => x.deck === WISH && x.name === c?.name));
   useEffect(() => { let live = true; void card(o).then((x) => { if (live) setCard(x); }); return () => { live = false; }; }, [o]);
   if (!c) return null;
   const local = c.local.find((x) => x.lang === prefer);
@@ -32,14 +35,16 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
   const translated = print.langs.some((l) => l.lang === prefer);
   const legal = c.legal[FORMATS.indexOf('commander')];
   const texts = (local?.text || c.text).split('\n//\n');
-  const list = all ? c.prints : c.prints.slice(0, SHOWN);
+  // The versions of the set at hand come first; they are what one wants to compare.
+  const sorted = [...c.prints].sort((a, b) => Number(b.set === print.set) - Number(a.set === print.set)), list = all ? sorted : sorted.slice(0, SHOWN);
   return (
     <Modal wide foot={<div className="add-bar" ref={setFoot} />} back={adding ? () => open({ type: 'add', text: useUi.getState().addText, place, from: 'new' }) : undefined} title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
       <div className={adding ? 'detail adding' : 'detail'}>
         <div className="detail-art">
           <CardArt sid={own?.sid ?? print.sid} name={name} type={local?.type || c.type} size="display" back={back && !!(print.flags & FLAG.backFace)} img={!!own || print.img > 0} />
           {(print.flags & FLAG.backFace) !== 0 && <button className="btn" onClick={() => setBack(!back)}><RotateCw />{t('turn')}</button>}
-          <p className="soft">{print.setName}, {print.set.toUpperCase()} {print.cn}, {print.released.slice(0, 4)}<br />{t('artist', { a: print.artist })}</p>
+          <p className="soft">{print.setName}, {print.set.toUpperCase()} {print.cn}, {print.released.slice(0, 4)}{stylesOf(print.flags).length > 0 && <><br /><b>{stylesOf(print.flags).map((x) => t(`style_${x}`)).join(', ')}</b></>}<br />{t('artist', { a: print.artist })}</p>
+          <WishButton name={c.name} label={name} pin={{ set: print.set, cn: print.cn }} special={stylesOf(print.flags).length > 0} on={wished} />
           {!own && translated && print.img > 0 && <p className="soft">{t('pictureIn', { l: t('German') })}</p>}
         </div>
         <div className="detail-text">
@@ -56,7 +61,7 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
             {list.map((x) => (
               <li key={x.p}><button aria-pressed={x.p === print.p} onClick={() => { setBack(false); onOpen(o, x.p); }}>
                 <CardArt sid={inLang(x)?.sid ?? x.sid} name={name} type="" size="thumb" img={!!inLang(x) || x.img > 0} />
-                <span><b>{x.setName}</b><span>{x.set.toUpperCase()} {x.cn}, {x.released.slice(0, 4)}</span><span>{['EN', ...x.langs.map((l) => l.lang.toUpperCase())].join(', ')}</span>{prices && <Price x={x} />}</span>
+                <span><b>{x.setName}</b><span>{x.set.toUpperCase()} {x.cn}, {x.released.slice(0, 4)}</span>{stylesOf(x.flags).length > 0 && <span className="style">{stylesOf(x.flags).map((y) => t(`style_${y}`)).join(', ')}</span>}<span>{['EN', ...x.langs.map((l) => l.lang.toUpperCase())].join(', ')}</span>{prices && <Price x={x} />}</span>
               </button></li>
             ))}
           </ul>
@@ -80,21 +85,17 @@ function AddBox({ print, name, label, lang, adding, foot, into }: { into?: strin
   const [n, setN] = useState(1);
   const [done, setDone] = useState(false);
   const [v, set] = useState<{ lang: string; finish: Finish; cond: Condition; traits: Trait[] }>({ lang, finish: finishes[0] ?? 'nonfoil', cond: 'NM', traits: [] });
-  const box = useRef<HTMLDetailsElement>(null);
+  const [more, setMore] = useState(false);
   const [to, setTo] = useState(into);
   const loc = to && places.has(to) ? to : places.has(target) ? target : UNSORTED.id;
   const have = tiles.filter((x) => x.set === print.set && x.cn === print.cn).reduce((k, x) => k + x.qty, 0);
   useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1600); return () => clearTimeout(id); }, [done, have]);
   const go = async () => { await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
-  const look = () => { box.current!.open = true; box.current!.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   return <>
-    <details ref={box} className="panel add" open={adding || undefined}>
-      <summary>{t('addTitle')}<span className="soft">{have ? t('owned', { n: num(have) }) : t('notOwned')}</span></summary>
-      <CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
-      <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div>
-    </details>
     {foot && createPortal(<>
-      <button className="add-what" onClick={look}><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{have ? t('owned', { n: num(have) }) : t('notOwned')}</em></button>
+      {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
+        <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div></div>}
+      <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{have ? t('owned', { n: num(have) }) : t('notOwned')}</em></button>
       <span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output aria-label={t('copies')}>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span>
       <button className="btn primary" onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
     </>, foot)}

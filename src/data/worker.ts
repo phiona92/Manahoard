@@ -4,7 +4,7 @@ import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { RECIPE } from '../../scanner/hash.ts';
 import type { Lookup } from '../domain/import.ts';
 import { Catalog } from './catalog.ts';
-import type { OwnedTile, Sort } from './catalog.ts';
+import type { Browse, OwnedTile, Sort } from './catalog.ts';
 import { SCHEMA, unpackScan } from './schema.ts';
 import type { CatalogFile, Manifest } from './schema.ts';
 
@@ -113,14 +113,14 @@ async function load() {
 let loading: Promise<void> | null = null;
 const api: Record<string, (...a: never[]) => unknown> = {
   load: () => (loading ??= load().finally(() => { loading = null; })),
-  search: (text: string, prefer: string) => open!.search(text, prefer),
+  search: (text: string, prefer: string, o?: Browse) => open!.search(text, prefer, o),
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
   infos: (names: string[] | null, prefer: string) => open!.infos(names, prefer),
+  offers: (list: { name: string; set?: string; cn?: string }[], prefer: string) => open!.offers(list, prefer),
   lines: (prefer: string) => open!.lines(prefer),
   setSizes: () => open!.setSizes(),
-  setPrints: (code: string) => open!.setPrints(code),
   versions: (set: string, cn: string, prefer: string) => open!.versions(set, cn, prefer),
   look: (id: number, prefer: string) => open!.look(id, prefer),
   /** The scanner's file belongs to one catalogue, so both are handed out together. */

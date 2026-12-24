@@ -1,7 +1,7 @@
 /** The catalogue's tables. Shared by the pipeline that writes them and the tests that read them. */
 
 /** Raise this when tables change; the app only opens files of its own version. */
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 
 export const CORE_SQL = `
 CREATE TABLE oracle(id INTEGER PRIMARY KEY, oid TEXT, name TEXT, type TEXT, text TEXT, mana TEXT, mv REAL,
@@ -47,7 +47,14 @@ export const FORMATS = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 
 export const RARITIES = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'] as const;
 
 /** print.flags */
-export const FLAG = { nonfoil: 1, foil: 2, etched: 4, promo: 8, fullart: 16, reserved: 32, backFace: 64 } as const;
+export const FLAG = { nonfoil: 1, foil: 2, etched: 4, promo: 8, fullart: 16, reserved: 32, backFace: 64,
+  // What sets a version apart from the plain one in the booster.
+  borderless: 128, showcase: 256, extended: 512, retro: 1024, specialFoil: 2048, serialized: 4096, chase: 8192, other: 16384 } as const;
+/** Versions by how much they stand out, the rarest first. */
+export const STYLES = ['serialized', 'chase', 'specialFoil', 'borderless', 'showcase', 'extended', 'retro', 'fullart', 'other', 'promo'] as const;
+export type Style = (typeof STYLES)[number];
+export const SPECIAL = STYLES.reduce((n, s) => n | FLAG[s], 0);
+export const stylesOf = (flags: number): Style[] => STYLES.filter((s) => flags & FLAG[s]);
 
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */

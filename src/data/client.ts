@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Info } from '../domain/doctor.ts';
-import type { Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
+import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 
 export const useCatalog = create<Status>(() => ({ state: 'opening' }));
@@ -38,7 +38,7 @@ export function catalogReady(): Promise<void> {
     const stop = useCatalog.subscribe((s) => { if (look(s)) stop(); });
   });
 }
-export const search = (text: string, prefer: string) => call<Found>('search', text, prefer);
+export const search = (text: string, prefer: string, o?: Browse) => call<Found>('search', text, prefer, o);
 export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
 export const card = (o: number) => call<Card | null>('card', o);
 export const setOwned = (tiles: OwnedTile[]) => call<void>('setOwned', tiles);
@@ -54,9 +54,10 @@ export const versions = (set: string, cn: string, prefer: string) => call<Versio
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
 export const forgetCatalog = () => call<boolean>('forget');
 export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
+export type Offer = Row & { owned: number };
+export const offers = (list: { name: string; set?: string; cn?: string }[], prefer: string) => call<Offer[]>('offers', list, prefer);
 export const lines = (prefer: string) => call<Line[]>('lines', prefer);
-export const setSizes = () => call<{ code: string; name: string; released: string; n: number }[]>('setSizes');
-export const setPrints = (code: string) => call<Found>('setPrints', code);
+export const setSizes = () => call<{ code: string; name: string; released: string; n: number; tokens: number }[]>('setSizes');
 export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');
 
 /** Pictures come straight from Scryfall's file server, which has no request limit. */

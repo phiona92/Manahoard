@@ -10,6 +10,7 @@ import type { State } from '../domain/sync.ts';
 import { deckCode, deckColor } from '../domain/import.ts';
 import type { Plan } from '../domain/import.ts';
 import type { ScanItem } from '../domain/scans.ts';
+import type { Day } from '../domain/history.ts';
 import { UNSORTED, change, history, inverse, stockOf, tilesOf } from '../domain/stock.ts';
 import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
 
@@ -29,11 +30,13 @@ class Store extends Dexie {
   shots!: Table<Shot, number>;
   slots!: Table<Slot, string>;
   scans!: Table<ScanItem, number>;
+  /** Stays on this device. */ history!: Table<Day, string>;
   constructor() {
     super('manahoard');
     this.version(1).stores({ moves: 'id, batch', batches: 'id', locations: 'id', backups: '++id, day', meta: 'key' });
     this.version(2).stores({ shots: '++id' });
     this.version(3).stores({ slots: 'id, deck', scans: '++id' });
+    this.version(4).stores({ history: 'day' });
   }
 }
 export const db = new Store();

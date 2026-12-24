@@ -207,3 +207,27 @@ describe('facts for decks', () => {
     expect(c.versions('zzz', '1', 'de')).toBeNull();
   });
 });
+
+describe('browsing the catalogue', () => {
+  const shown = (q: string, o: Parameters<Catalog['search']>[2]) => { const f = c.search(q, 'en', o); return c.rows(f.ids, f.prints, 'en').map((r, i) => `${r.name} ${r.set} ${f.cns?.[i] ?? r.cn}`); };
+  it('shows one tile per card, or every version', () => {
+    expect(shown('thunder', {})).toHaveLength(1);
+    expect(shown('thunder', { each: true, sort: 'new' })).toEqual(['Thunder Bolt ggg 1', 'Thunder Bolt bbb 11', 'Thunder Bolt aaa 10']);
+  });
+  it('orders a set by number and keeps tokens apart', () => {
+    expect(shown('', { set: 'bbb', each: true })).toEqual(['Paper Crane bbb 7', 'Thunder Bolt bbb 11']);
+    expect(shown('crane', { set: 'bbb' })).toEqual(['Paper Crane bbb 7']);
+    expect(c.search('', 'en', { set: 'aaa', each: true }).ids).toHaveLength(3);
+    expect(shown('', { set: 'aaa', tokens: true }).map((x) => x.split(' aaa')[0])).toEqual(['Moss Fox']);
+  });
+  it('sorts by price with the unpriced last, and by mana value', () => {
+    const up = shown('', { sort: 'cheap', each: true }), down = shown('', { sort: 'price', each: true });
+    expect(up[0]).toMatch(/^Thunder Bolt/);
+    expect(down.slice(0, 1)[0]).toMatch(/^Thunder Bolt/);
+    expect(shown('', { sort: 'mv' })[0]).toMatch(/^Thunder Bolt/);
+  });
+  it('finds the best offer for a wish', () => {
+    const [any, exact] = c.offers([{ name: 'Thunder Bolt' }, { name: 'Thunder Bolt', set: 'ggg', cn: '1' }, { name: 'Nobody' }], 'en');
+    expect([any!.eur, exact!.set]).toEqual([Math.min(...c.card(any!.o)!.prints.flatMap((p) => [p.eur ?? 1e9, p.eurFoil ?? 1e9])), 'ggg']);
+  });
+});

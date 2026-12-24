@@ -6,7 +6,7 @@ import type { Location, Stack, StackKey } from './stock.ts';
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe';
 export const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe'];
-export interface Slot { id: string; deck: string; name: string; qty: number; board: Board; /** Printing the list asked for; any other will do as well. */ pin?: { set: string; cn: string }; at: string; deleted?: boolean }
+export interface Slot { id: string; deck: string; name: string; qty: number; board: Board; /** Printing the list asked for; any other will do as well. */ pin?: { set: string; cn: string }; at: string; deleted?: boolean; /** Wish list only: highest price in euro, and whether only the pinned printing will do. */ max?: number; exact?: boolean }
 export type SlotDraft = Omit<Slot, 'at'>;
 
 /** The same card on the same board of a deck is one entry, on every device. */
@@ -168,3 +168,6 @@ export function deckText(slots: Slot[]): string {
   const part = (title: string, b: Board) => { const x = slots.filter((s) => s.board === b).sort((p, q) => p.name.localeCompare(q.name)); return x.length ? `${title}\n${x.map((s) => `${s.qty} ${s.name}`).join('\n')}\n` : ''; };
   return [part('Commander', 'commander'), part('Deck', 'main'), part('Sideboard', 'side'), part('Maybeboard', 'maybe')].filter(Boolean).join('\n');
 }
+
+/** The wish list is kept like a decklist without a deck, so it syncs, restores and undoes like one. */
+export const WISH = 'wish';

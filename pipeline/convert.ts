@@ -54,6 +54,22 @@ function plainness(c: SfCard): number {
   return n;
 }
 
+/** Everything collectors look for beyond the plain version. */
+export function styleOf(c: SfCard): number {
+  const fx = c.frame_effects ?? [], promo = c.promo_types ?? [];
+  let n = 0;
+  if (c.border_color === 'borderless') n |= FLAG.borderless;
+  if (fx.includes('showcase')) n |= FLAG.showcase;
+  if (fx.includes('extendedart')) n |= FLAG.extended;
+  // Old frames count only where they are a choice, not where they were the only one.
+  if (['1993', '1997'].includes(c.frame) && c.released_at >= '2019-06') n |= FLAG.retro;
+  if (promo.some((x) => /foil$|^(textured|doublerainbow|embossed|gilded|neonink|oilslick|stepandcompleat|doubleexposure)$/.test(x))) n |= FLAG.specialFoil;
+  if (promo.includes('serialized')) n |= FLAG.serialized;
+  if (promo.some((x) => ['headliner', 'japanshowcase', 'imagine'].includes(x))) n |= FLAG.chase;
+  if (!n && !c.full_art && promo.includes('boosterfun')) n |= FLAG.other;
+  return n;
+}
+
 export class CoreBuilder {
   db: DatabaseSync;
   private oracle = new Map<string, number>();
@@ -107,6 +123,7 @@ export class CoreBuilder {
     if (c.full_art) flags |= FLAG.fullart;
     if (c.reserved) flags |= FLAG.reserved;
     if (c.card_faces?.[1]?.image_uris) flags |= FLAG.backFace;
+    flags |= styleOf(c);
     this.db.prepare('INSERT INTO print VALUES(?,?,?,?,?,?,?,?,?,?,0,NULL)').run(
       id, c.id, o, c.set, c.collector_number, RARITIES.indexOf(c.rarity as 'rare'), c.released_at, c.artist ?? f[0]!.artist ?? '', flags, imageOf(c));
     const art = c.illustration_id ?? f[0]!.illustration_id;

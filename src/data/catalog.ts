@@ -12,7 +12,9 @@ export interface Row {
   p: number; sid: string; set: string; cn: string; lang: string;
   /** False if Scryfall has no picture at all. */
   img: boolean;
-  eur: number | null;
+  flags: number;
+  /** Without a price of its own, `eurAny` is that of the cheapest other printing. */
+  eur: number | null; eurAny: number | null;
 }
 /** What the catalogue is told about a tile of the collection. */
 export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number; /** Of these, set aside for decks. */ planned: number }[] }
@@ -23,7 +25,7 @@ export interface OwnedFound {
   /** With `group`: the tiles behind each entry, the one to show first, and their cheapest and dearest price. */
   groups: Record<string, { tiles: string[]; low: number | null; high: number | null }> | null;
   unknown: string[]; cards: number; value: number }
-export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null }
+export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null; flags: number }
 export interface PrintInfo { p: number; o: number; name: string; setName: string; sid: string; rarity: string }
 
 export interface PrintRow {
@@ -39,7 +41,9 @@ export interface Card {
 }
 /** One line of the collection for statistics. */
 export interface Line { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; colors: number; rarity: number; set: string; qty: number; free: number; eur: number | null }
-export interface Found { /** Collector numbers, when a whole set is asked for. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
+export type CatalogSort = 'popular' | 'name' | 'price' | 'cheap' | 'mv' | 'new' | 'number' | 'rarity';
+export interface Browse { set?: string; tokens?: boolean; /** Every version on its own instead of one per card. */ each?: boolean; sort?: CatalogSort }
+export interface Found { /** Within a set: collector numbers, several joined by "|" where one card stands for its versions. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
 
 const join = (c: Cond[]) => ({ sql: c.map((x) => x.sql).join(' AND '), args: c.flatMap((x) => x.args) });
 
@@ -89,40 +93,50 @@ export class Catalog {
   private all<T>(sql: string, args: Param[] = []): T[] { return this.db.selectObjects(sql, args) as T[]; }
 
   /** All hits as bare numbers; the list fetches what it shows. */
-  search(text: string, prefer: string): Found {
-    const q = parse(text, this.langs);
+  search(text: string, prefer: string, o: Browse = {}): Found {
+    const q = parse(text, this.langs), { set, tokens, each, sort = set ? 'number' : 'popular' } = o;
     const conds = [...q.card];
-    if (!q.kinds) conds.push({ sql: 'o.kind = 0', args: [] });
+    if (tokens) conds.push({ sql: 'o.kind = 1', args: [] });
+    else if (!q.kinds) conds.push({ sql: 'o.kind = 0', args: [] });
+    // Tokens have a set code of their own, but nobody thinks of them as another set.
+    if (set) q.print.push(tokens ? { sql: 'p.set_ IN (?, ?)', args: [set, `t${set}`] } : { sql: 'p.set_ = ?', args: [set] });
     const print = join(q.print);
     const lang = this.langs.includes(prefer) ? prefer : null;
+    const n = q.name.toLowerCase(), like = n.replace(/[%_\\]/g, '\\$&');
+    const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
+    const byName = `${lang ? `ifnull(${lang}c.name, o.name)` : 'o.name'} COLLATE NOCASE`;
+    const number = 'CAST(p.cn AS INTEGER), length(p.cn), p.cn';
+    const orders: Record<CatalogSort, string> = {
+      popular: 'o.rank, o.name', name: byName, price: 'eur(p.id, NULL) DESC NULLS LAST, o.rank', cheap: 'eur(p.id, NULL) NULLS LAST, o.rank',
+      mv: 'o.mv, o.rank', new: `p.released DESC, p.set_, ${number}`, number: `p.set_, ${number}`, rarity: 'p.rarity DESC, o.rank',
+    };
+    const joins = this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = o.id`).join(' ');
     // Without conditions on the print, the choice was made when the catalogue was built.
-    const pick = !print.sql ? (lang ? 'ifnull(b.p, o.best)' : 'o.best') : `(SELECT p.id FROM main.print p ${lang ? `LEFT JOIN ${lang}.lprint l ON l.p = p.id AND l.img > 0` : ''}
+    const pick = !print.sql ? (lang ? `ifnull((SELECT b.p FROM ${lang}.best b WHERE b.o = o.id), o.best)` : 'o.best') : `(SELECT p.id FROM main.print p ${lang ? `LEFT JOIN ${lang}.lprint l ON l.p = p.id AND l.img > 0` : ''}
       WHERE p.o = o.id AND ${print.sql} ORDER BY ${lang ? 'l.p IS NULL,' : ''} p.ord LIMIT 1)`;
+    // Within a set, a card standing for its versions says how many there are.
+    const all = set && !each ? `(SELECT group_concat(p.cn, '|') FROM main.print p WHERE p.o = o.id AND ${print.sql})` : 'p.cn';
     const run = (where: Cond[], order: string, orderArgs: Param[] = []) => {
       const w = join(where);
-      const rows = this.db.selectArrays(
-        `SELECT o.id, ${pick} pid FROM main.oracle o ${this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = o.id`).join(' ')} ${lang && !print.sql ? `LEFT JOIN ${lang}.best b ON b.o = o.id` : ''}
-         WHERE ${w.sql} ${print.sql ? 'AND pid IS NOT NULL' : ''} ORDER BY ${order}`,
-        [...print.args, ...w.args, ...orderArgs]) as [number, number][];
-      return { ids: rows.map((x) => x[0]), prints: rows.map((x) => x[1]) };
+      const rows = this.db.selectArrays(each
+        ? `SELECT o.id, p.id, p.cn FROM main.print p JOIN main.oracle o ON o.id = p.o ${joins} WHERE ${[w.sql, print.sql].filter(Boolean).join(' AND ')} ORDER BY ${order}`
+        : `SELECT o.id, p.id, ${all} FROM main.oracle o JOIN main.print p ON p.id = ${pick} ${joins} WHERE ${w.sql} ORDER BY ${order}`,
+        [...(each ? [...w.args, ...print.args] : [...(set ? print.args : []), ...print.args, ...w.args]), ...orderArgs]) as [number, number, string][];
+      return { ids: rows.map((x) => x[0]), prints: rows.map((x) => x[1]), ...(set ? { cns: rows.map((x) => x[2]) } : {}) };
     };
-    const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
-    const n = q.name.toLowerCase();
-    const like = n.replace(/[%_\\]/g, '\\$&');
     const order = n
-      ? [`(${names.map((x) => `lower(${x}) IS ?`).join(' OR ')}) DESC`, `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC`, 'o.rank', 'o.name'].join(', ')
-      : 'o.rank, o.name';
+      ? [`(${names.map((x) => `lower(${x}) IS ?`).join(' OR ')}) DESC`, `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC`, orders[sort]].join(', ')
+      : orders[sort];
     const hits = run(conds, order, n ? [...names.map(() => n), ...names.map(() => `${like}%`)] : []);
     if (hits.ids.length || !n || q.name.length < 3) return { ...hits, unknown: q.unknown, fuzzy: false };
 
     // Nothing found: maybe a slip of the finger. Every other filter still applies.
     const near = this.near(q.name, 40);
     if (!near.length) return { ids: [], prints: [], unknown: q.unknown, fuzzy: false };
-    const rest = parse(this.withoutNames(text), this.langs);
-    const allowed = run([...rest.card, { sql: q.kinds ? '1' : 'o.kind = 0', args: [] }, { sql: `o.id IN (${near.map((x) => x.o).join(',')})`, args: [] }], 'o.id');
-    const at = new Map(allowed.ids.map((id, i) => [id, allowed.prints[i]!]));
-    const ids = near.map((x) => x.o).filter((id) => at.has(id));
-    return { ids, prints: ids.map((id) => at.get(id)!), unknown: q.unknown, fuzzy: ids.length > 0 };
+    const rest = parse(this.withoutNames(text), this.langs), place = new Map(near.map((x, i) => [x.o, i]));
+    const allowed = run([...rest.card, { sql: q.kinds || tokens ? '1' : 'o.kind = 0', args: [] }, { sql: `o.id IN (${near.map((x) => x.o).join(',')})`, args: [] }], 'o.id');
+    const at = allowed.ids.map((id, i) => ({ id, i })).sort((a, b) => place.get(a.id)! - place.get(b.id)! || a.i - b.i);
+    return { ids: at.map((x) => x.id), prints: at.map((x) => allowed.prints[x.i]!), ...(allowed.cns ? { cns: at.map((x) => allowed.cns![x.i]!) } : {}), unknown: q.unknown, fuzzy: at.length > 0 };
   }
 
   private withoutNames(text: string) {
@@ -149,7 +163,7 @@ export class Catalog {
     const l = this.langs.includes(prefer) ? prefer : null;
     const st = this.db.prepare(`SELECT o.id o, o.name, ${l ? 'c.name' : 'NULL'} local, o.type, ${l ? 'c.type' : 'NULL'} localType, o.mana, p.id p, p.set_ "set", p.cn,
       ${l ? 'CASE WHEN l.img > 0 THEN l.sid ELSE p.sid END' : 'p.sid'} sid, ${l ? `CASE WHEN l.img > 0 THEN '${l}' ELSE 'en' END` : "'en'"} lang,
-      (p.img > 0 ${l ? 'OR ifnull(l.img,0) > 0' : ''}) img, eur(p.id, NULL) eur
+      (p.img > 0 ${l ? 'OR ifnull(l.img,0) > 0' : ''}) img, p.flags, eur(p.id, NULL) eur, CASE WHEN eur(p.id, NULL) IS NULL THEN (SELECT min(eur(x.id, NULL)) FROM main.print x WHERE x.o = o.id) END "eurAny"
       FROM main.oracle o JOIN main.print p ON p.id = ? ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.lprint l ON l.p = p.id` : ''} WHERE o.id = ?`);
     try {
       return ids.flatMap((id, i) => {
@@ -249,7 +263,7 @@ export class Catalog {
   ownedRows(ids: string[]): (OwnedRow | null)[] {
     if (!ids.length) return [];
     const list = ids.map(() => '?').join(',');
-    const base = new Map(this.all<Omit<OwnedRow, 'img'> & { img: number; lang: string }>(`SELECT x.id, x.o, x.p, x.lang, ifnull(o.name, ifnull(x.name, '?')) name, NULL local, ifnull(o.type,'') type, ifnull(p.sid,'') sid, ifnull(p.img,0) img, eur(p.id, x.finish) eur
+    const base = new Map(this.all<Omit<OwnedRow, 'img'> & { img: number; lang: string }>(`SELECT x.id, x.o, x.p, x.lang, ifnull(o.name, ifnull(x.name, '?')) name, NULL local, ifnull(o.type,'') type, ifnull(p.sid,'') sid, ifnull(p.img,0) img, eur(p.id, x.finish) eur, ifnull(p.flags,0) flags
       FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o WHERE x.id IN (${list})`, ids).map((r) => [r.id, r]));
     for (const l of this.langs) {
       for (const r of this.all<{ id: string; name: string | null; type: string | null; sid: string | null; img: number | null }>(`SELECT x.id, c.name, c.type, l.sid, l.img FROM own.tile x LEFT JOIN ${l}.card c ON c.o = x.o LEFT JOIN ${l}.lprint l ON l.p = x.p
@@ -395,6 +409,17 @@ export class Catalog {
     const rows = names ? names.flatMap((n) => this.all<Info>(`${sql} AND o.name = ? ORDER BY o.kind LIMIT 1`, [n])) : this.all<Info>(sql);
     return rows.map((r) => ({ ...r, gc: !!r.gc, leads: !!r.leads }));
   }
+  /** For the wish list: the printing asked for, or else the cheapest one of the card. */
+  offers(list: { name: string; set?: string; cn?: string }[], prefer: string): (Row & { owned: number })[] {
+    return list.flatMap((x) => {
+      const o = this.db.selectValue('SELECT id FROM main.oracle WHERE name = ? ORDER BY kind LIMIT 1', [x.name]) as number | undefined;
+      if (!o) return [];
+      const exact = x.set && x.cn ? this.print(x.set, x.cn) : null;
+      const p = exact?.o === o ? exact.p : (this.db.selectValue('SELECT p.id FROM main.print p WHERE p.o = ? ORDER BY eur(p.id, NULL) NULLS LAST, p.ord LIMIT 1', [o]) as number);
+      const owned = this.db.selectValue('SELECT ifnull(sum(qty), 0) FROM own.tile WHERE o = ?', [o]) as number;
+      return this.rows([o], [p], prefer).map((r) => ({ ...r, owned }));
+    });
+  }
   lines(prefer: string): Line[] {
     const l = this.langs.includes(prefer) ? prefer : null;
     return this.all(`SELECT x.id, x.o, x.p, ifnull(o.name, ifnull(x.name,'?')) name, ${l ? 'c.name' : 'NULL'} local, ifnull(o.type,'') type, ifnull(o.colors,0) colors, ifnull(p.rarity,0) rarity, ifnull(p.set_,'') "set", x.qty, eur(p.id, x.finish) eur,
@@ -402,14 +427,11 @@ export class Catalog {
       FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o ${l ? `LEFT JOIN ${l}.card c ON c.o = x.o` : ''} WHERE x.qty > 0`);
   }
 
-  /** Every printing of a set in the order of its numbers, unlike `search`, which shows each card once. */
-  setPrints(code: string): Found {
-    const r = this.db.selectArrays('SELECT p.o, p.id, p.cn FROM main.print p JOIN main.oracle o ON o.id = p.o WHERE p.set_ = ? AND o.kind = 0 ORDER BY length(p.cn), p.cn', [code]) as [number, number, string][];
-    return { ids: r.map((x) => x[0]), prints: r.map((x) => x[1]), cns: r.map((x) => x[2]), unknown: [], fuzzy: false };
-  }
-  /** Sets that hold cards, with how many printings. */
-  setSizes(): { code: string; name: string; released: string; n: number }[] {
-    return this.all('SELECT s.code, s.name, s.released, count(*) n FROM main.print p JOIN main.oracle o ON o.id = p.o JOIN main.sets s ON s.code = p.set_ WHERE o.kind = 0 GROUP BY s.code ORDER BY s.released DESC, s.name');
+  /** Sets that hold cards, with how many printings. Token sets count towards the set they belong to. */
+  setSizes(): { code: string; name: string; released: string; n: number; tokens: number }[] {
+    const tokens = new Map(this.db.selectArrays("SELECT p.set_, count(*) FROM main.print p JOIN main.oracle o ON o.id = p.o WHERE o.kind = 1 GROUP BY p.set_") as [string, number][]);
+    return this.all<{ code: string; name: string; released: string; n: number }>("SELECT s.code, s.name, s.released, count(*) n FROM main.print p JOIN main.oracle o ON o.id = p.o JOIN main.sets s ON s.code = p.set_ WHERE o.kind = 0 AND s.name NOT LIKE '% Tokens' GROUP BY s.code ORDER BY s.released DESC, s.name")
+      .map((x) => ({ ...x, tokens: (tokens.get(`t${x.code}`) ?? 0) + (tokens.get(x.code) ?? 0) }));
   }
   sets(): { code: string; name: string; released: string }[] { return this.all('SELECT code, name, released FROM main.sets ORDER BY released DESC, name'); }
 }

@@ -1,5 +1,5 @@
 /** A subset of Scryfall's search syntax, turned into SQL conditions. Free of any database. */
-import { FLAG, FORMATS, RARITIES, colorMask } from '../data/schema.ts';
+import { FLAG, SPECIAL, FORMATS, RARITIES, colorMask } from '../data/schema.ts';
 
 export type Param = string | number;
 export interface Cond { sql: string; args: Param[] }
@@ -69,7 +69,7 @@ function colors(col: string, op: string, value: string, fallback: string): Cond 
   }
 }
 
-const IS_PRINT: Record<string, number> = { foil: FLAG.foil, nonfoil: FLAG.nonfoil, etched: FLAG.etched, promo: FLAG.promo, fullart: FLAG.fullart, reserved: FLAG.reserved };
+const IS_PRINT: Record<string, number> = { foil: FLAG.foil, nonfoil: FLAG.nonfoil, etched: FLAG.etched, promo: FLAG.promo, fullart: FLAG.fullart, reserved: FLAG.reserved, borderless: FLAG.borderless, showcase: FLAG.showcase, extended: FLAG.extended, retro: FLAG.retro, specialfoil: FLAG.specialFoil, serialized: FLAG.serialized, chase: FLAG.chase, special: SPECIAL };
 const FINISH_WORDS: Record<string, string> = { foil: 'foil', nonfoil: 'nonfoil', etched: 'etched' };
 const IS_CARD: Record<string, string> = {
   gamechanger: 'o.gc = 1', commander: 'o.commander = 1', token: 'o.kind = 1', dfc: "o.name LIKE '% // %'",
@@ -124,6 +124,7 @@ export function parse(text: string, extra: string[], own = false): Parsed {
         if (IS_CARD[v]) card = { sql: `(${IS_CARD[v]})`, args: [] };
         else if (own && FINISH_WORDS[v]) card = { sql: 'x.finish = ?', args: [FINISH_WORDS[v]!] };
         else if (own && ['proxy', 'altered', 'misprint', 'signed'].includes(v)) card = { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.traits LIKE ?)', args: [`%${v}%`] };
+        else if (v === 'plain') print = { sql: `(p.flags & ${SPECIAL}) = 0`, args: [] };
         else if (IS_PRINT[v]) print = { sql: `(p.flags & ${IS_PRINT[v]}) <> 0`, args: [] };
         break;
       }

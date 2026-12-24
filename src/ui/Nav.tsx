@@ -5,7 +5,8 @@ import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
 import { open, show, usePrefs, useUi } from '../store.ts';
-import { useSets } from './useSets.ts';
+import { useWishes } from './useWishes.ts';
+import { homeOf, useSets } from './useSets.ts';
 import { placeName } from './actions.ts';
 import { SyncItem } from './Sync.tsx';
 
@@ -21,7 +22,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
   let total = 0;
   for (const s of stock.values()) { total += s.qty; count.set(s.loc, (count.get(s.loc) ?? 0) + s.qty); }
   const names = useSets(), sum = new Map<string, number>();
-  for (const s of stock.values()) if (s.qty > 0) sum.set(s.set, (sum.get(s.set) ?? 0) + s.qty);
+  for (const s of stock.values()) if (s.qty > 0) { const c = homeOf(s.set, names); sum.set(c, (sum.get(c) ?? 0) + s.qty); }
   // Newest first, as on the shelf in a shop.
   const bySet = [...sum].sort((a, b) => (names.get(b[0])?.released ?? '').localeCompare(names.get(a[0])?.released ?? '') || a[0].localeCompare(b[0]));
   const sorted = [...places.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -40,6 +41,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
   const { decks } = useCollection.getState();
   const waiting = [...decks.decks.values()].reduce((n, d) => n + d.free, 0);
   const tool = (kind: string, label: string, go: () => void, n?: number) => <li key={kind}><button aria-current={view.kind === kind ? 'page' : undefined} onClick={go}><span>{label}</span>{n ? <em>{num(n)}</em> : null}</button></li>;
+  const cheap = useWishes().filter((x) => x.cheap).length;
   const lent = of('lent').filter((l) => count.get(l.id));
   return (
     <nav className={sheet ? 'nav sheet' : 'nav'} aria-label={t('folders')}>
@@ -51,6 +53,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       {head('lists', t('tools'))}
       {!shut('lists') && <ul>
         {tool('lists', t('pullList'), () => show({ kind: 'lists' }), waiting)}
+        {tool('wishes', t('wishes'), () => show({ kind: 'wishes' }), cheap)}
         {tool('sort', t('sortTitle'), () => { usePrefs.setState((p) => ({ scan: { ...p.scan, auto: true } })); show({ kind: 'scan' }); })}
         {tool('ideas', t('ideas'), () => show({ kind: 'ideas' }))}
         {tool('stats', t('stats'), () => show({ kind: 'stats' }))}

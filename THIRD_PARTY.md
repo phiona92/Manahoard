@@ -10,6 +10,7 @@ Shipped with the app:
 | TanStack Virtual | MIT |
 | Lucide icons | ISC |
 | qrcode-generator | MIT |
+| jsQR | Apache-2.0 |
 | SQLite WASM (`@sqlite.org/sqlite-wasm`) | Apache-2.0; SQLite itself is in the public domain |
 | Workbox (through vite-plugin-pwa) | MIT |
 | Instrument Sans (Fontsource) | OFL-1.1 |

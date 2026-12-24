@@ -627,3 +627,41 @@ svg.alarm-icon { color: #c98a10; }
 .set-row { display: flex; padding: 0 24px 12px; }
 .switch [aria-checked='true'] { background: var(--surface); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 @media (max-width: 700px) { .set-row { padding: 10px 16px 2px; } .set-row .switch { flex: 1; } .set-row button { flex: 1; } .fill { flex-direction: column; align-items: stretch !important; } .kpis { gap: 8px; } .kpis div { padding: 10px 12px; } .kpis dd { font-size: 18px; } .hand { grid-template-columns: repeat(3, 1fr); gap: 8px; } }
+
+/* ---- versions, prices ---- */
+.style { display: block; min-height: 15px; font-size: 12px; line-height: 15px; font-weight: 500; text-align: left; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.price { font-variant-numeric: tabular-nums; }
+.owned p.price { height: 16px; font-size: 12px; line-height: 15px; font-weight: 500; }
+.add-more { flex: 1 1 100%; max-height: 46dvh; overflow-y: auto; padding: 8px 2px 0; border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
+.add-more .fields, .add-more .seg { margin-bottom: 14px; }
+.add-what svg { width: 16px; height: 16px; flex: none; transition: rotate .15s; }
+.add-what[aria-expanded='true'] svg { rotate: 180deg; }
+.add-what span { flex: 1; }
+.set-row { gap: 8px; }
+.set-row .btn { min-height: 44px; }
+@media (max-width: 700px) { .owned .caption { height: 19px; } .set-row .btn { flex: none !important; } .bar select.pill { background-position: center; } }
+
+/* ---- wishes, trading, value ---- */
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 12px; margin: 14px 0; }
+.wishes li { display: flex; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.wishes li[data-cheap] { border-color: var(--good); }
+.wishes .art { width: 74px; }
+.wishes .pic { padding: 0; flex: none; align-self: start; }
+.wishes li > div { flex: 1; min-width: 0; display: grid; gap: 7px; align-content: start; }
+.wishes h3 { font-size: 16px; }
+.wish-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wish-keys label { display: flex; align-items: center; gap: 6px; color: var(--soft); }
+.wish-keys .text { position: static; width: 74px; margin: 0; text-align: right; background: var(--surface); }
+.wish-keys select { flex: 1; min-width: 120px; font-size: 16px; }
+.detail-art .btn svg { width: 17px; }
+.qr.centre { margin: 0 auto; }
+.reader { display: block; width: 100%; max-height: 50dvh; object-fit: cover; margin: 10px 0; border-radius: 10px; background: #000; }
+.offer small { display: block; color: var(--soft); font-size: 13px; } .offer { padding: 6px 0; }
+.trend { margin-bottom: 16px !important; }
+.trend svg { width: 100%; max-width: 820px; height: auto; touch-action: pan-y; }
+.trend text { font-size: 11px; fill: var(--soft); }
+.trend .rule { stroke: var(--rule); } .trend .line { fill: none; stroke: var(--pick); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .trend .area { fill: var(--pick); opacity: .1; }
+.trend .cross { stroke: var(--soft); } .trend circle { fill: var(--pick); stroke: var(--surface); stroke-width: 2; }
+.trend-now b { font-size: 20px; }
+@media (max-width: 700px) { .trend text { font-size: 20px; } }

@@ -92,6 +92,13 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Ausführungen** kommen als Merkmale aus Scryfall in den Katalog (Schema 4): randlos, Showcase, Extended Art, Retro-Rahmen, Spezialfoil, Chase, serialisiert. Im Set steht jede Ausführung einzeln, im ganzen Katalog jede Karte einmal. Ein Knopf schaltet beides um.
+- **Token gehören zu ihrem Set.** Scryfall führt sie als eigenes Set („TFRA“). Die App zeigt sie hinter einem Knopf im Hauptset.
+- **Kein eigener Preis?** Dann steht „ab“ mit dem Preis der günstigsten anderen Auflage da, sonst ein Strich.
+- **Wunschliste** ist eine Deckliste ohne Deck. Abgleich, Sicherung und Rückgängig gelten dadurch von selbst. Wer eine besondere Ausführung vormerkt, meint genau diese, sonst zählt die günstigste Auflage.
+- **Preisgrenzen melden sich in der App,** nicht als Mitteilung. Dafür bräuchte es einen Server.
+- **Tauschen per QR-Code:** Der Code enthält nur, was jemand sucht. Was der andere hat, bleibt auf dessen Gerät. Gelesen wird in der App selbst, denn die Kamera-App des iPhones öffnet Links im Browser, wo die Sammlung der installierten App fehlt.
+- **Wertverlauf** ersetzt die frühere Entscheidung gegen einen Preisverlauf (Freigabe vom 24.12.2026). Aufgezeichnet wird ein Wert je Preistag, nur auf dem Gerät und nicht im Abgleich. Einzelpreise bleiben 35 Tage, die Tageswerte drei Jahre.
 - **Overboard läuft auch in Manahoard,** in einem Rahmen auf derselben Adresse. Auf iPhone und iPad hat jede installierte Web-App einen eigenen Speicher, und keine kann eine andere öffnen. Eine Übergabe an die installierte Overboard-App geht deshalb nur über die Zwischenablage. Beide Wege teilen sich `handoff.ts`.
 - **Deck-Doktor:** Faustregeln aus Kartentexten statt fremder Empfehlungsdaten. Rollen (Länder 37, Mana 10, Kartenziehen 10, Entfernen 9, Massenentferner 3), Themen des Commanders und die Beliebtheit aus dem Katalog ergeben die Reihenfolge. Vorgeschlagen wird nur, was frei in Ordnern liegt.
 - **Auffüllen** nimmt erst Länder und Rollen, dann mindestens 25 Kreaturen, dann den Rest. Erfindet nie Karten: Reicht die Sammlung nicht, bleiben Plätze offen.
