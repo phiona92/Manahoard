@@ -390,13 +390,15 @@ export class Catalog {
   }
 
   /** All printings of the card a print belongs to, those with the same picture first. */
-  versions(set: string, cn: string, prefer: string): { o: number; name: string; local: string | null; prints: (PrintRow & { same: boolean })[] } | null {
+  private counts: Map<string, number> | null = null;
+  private sizes() { return (this.counts ??= new Map(this.db.selectArrays("SELECT set_, max(CAST(cn AS INTEGER)) FROM main.print WHERE cn NOT GLOB '*[^0-9]*' GROUP BY set_") as [string, number][])); }
+  versions(set: string, cn: string, prefer: string): { o: number; name: string; local: string | null; prints: (PrintRow & { same: boolean; /** Cards in its set, as old cards print it. */ of: number })[] } | null {
     const at = this.print(set, cn);
     if (!at) return null;
     const c = this.card(at.o)!;
     const same = new Set(this.db.selectValues('SELECT id FROM main.print WHERE look = (SELECT look FROM main.print WHERE id = ?)', [at.p]) as number[]);
     same.add(at.p);
-    const prints = c.prints.map((p) => ({ ...p, same: same.has(p.p) })).sort((a, b) => Number(b.same) - Number(a.same));
+    const prints = c.prints.map((p) => ({ ...p, same: same.has(p.p), of: this.sizes().get(p.set) ?? 0 })).sort((a, b) => Number(b.same) - Number(a.same));
     return { o: at.o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints };
   }
 

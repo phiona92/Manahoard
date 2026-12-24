@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { imprint } from '../scanner/imprint.ts';
+import { isOldRead, readCopyright, writeLine } from '../scanner/copyright.ts';
+import { imprint, oldImprint } from '../scanner/imprint.ts';
 import { isRead, picture, readLine } from '../scanner/line.ts';
 import type { Imprint, Piece } from '../scanner/line.ts';
 import { settle } from '../src/domain/scans.ts';
@@ -46,5 +47,31 @@ describe('what a printing says', () => {
     expect(settle(prints, { ranked, list: false })).toEqual({ print: prints[2], open: false });
     expect(settle(prints, { ranked, list: true })).toEqual({ print: prints[0], open: false });
     expect(settle(prints, { ranked: [{ keys: ['aaa/1'], score: 1 }], list: false })).toBeNull();
+  });
+});
+
+describe('reading the copyright line of older cards', () => {
+  const o = (key: string, of: number, released: string) => { const [set, cn] = key.split('/') as [string, string]; return oldImprint({ set, cn, released }, of)!; };
+  const options = [o('mrd/75', 306, '2003-10-02'), o('mrd/76', 306, '2003-10-02'), o('m10/75', 249, '2009-07-17'), o('rtr/75', 274, '2012-10-05')];
+  /** Light text on dark or the other way round, at an angle, with noise. */
+  const photo = (key: string, year: number, after: 'inc' | 'llc' | 'none', dark = false) => {
+    const g = writeLine(key, year, after, { w: 1000, h: 170, x: 230, y: 60, size: 0.64, slope: 0.006 });
+    let s = 7;
+    return { ...g, d: g.d.map((v) => (dark ? 190 - v * 0.5 : 40 + v * 0.5) + ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) * 20) };
+  };
+  it('finds number, size of the set and year', () => {
+    for (const [text, year, after, want, dark] of [['75/306', 2003, 'inc', 'mrd/75', false], ['75/249', 2009, 'llc', 'm10/75', true], ['75/274', 2012, 'none', 'rtr/75', false], ['76/306', 2003, 'inc', 'mrd/76', true]] as const) {
+      const r = readCopyright(photo(text, year, after, dark), 1000, options)!;
+      expect([r.ranked[0]!.keys, isOldRead(r)]).toEqual([[want], true]);
+    }
+  });
+  it('is not sure without a line, or if the number is none of those it knows', () => {
+    expect(readCopyright({ w: 1000, h: 170, d: new Float32Array(170_000).fill(40) }, 1000, options)).toBeNull();
+    const r = readCopyright(photo('212/350', 2001, 'inc'), 1000, options);
+    expect(!!r && isOldRead(r)).toBe(false);
+  });
+  it('asks only printings that carry such a line', () => {
+    expect(oldImprint({ set: '8ed', cn: '163★', released: '2003-07-28' }, 350)).toMatchObject({ num: '163', of: 350 });
+    for (const p of [{ set: '5ed', cn: '12', released: '1997-03-24' }, { set: 'm15', cn: '12', released: '2014-07-18' }, { set: 'wc01', cn: '12', released: '2001-08-08' }, { set: 'unh', cn: 'A', released: '2004-11-19' }]) expect(oldImprint(p, 100)).toBeNull();
   });
 });

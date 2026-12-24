@@ -119,7 +119,11 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Der Vorsprung zählt im Verhältnis:** 282 und 283 sehen sich auch auf einem perfekten Bild ähnlich. Gemessen wird deshalb, wie viel vom überhaupt möglichen Abstand da ist.
 - **Verglichen werden alle Auflagen der Karte,** nicht nur die mit gleichem Bild. Spiegelungen haben das Bild auf 3 von 44 Fotos der falschen Fassung zugeordnet, ohne dass die App es gemerkt hat.
 - **The List** erkennt die App am Symbol links der Zeile, **Foil** am Stern statt des Punkts, **Sprache** am Kürzel. Foil nur, wenn der Stern eindeutig ist. Auf den Scans fehlt er dadurch bei etwa einem Viertel der Foils, zum Teil weil dort trotz Foil ein Punkt gedruckt ist.
-- **Karten vor 2014** haben diese Zeile nicht. Dort bleibt es bei der Auswahl von Hand.
+- **Karten von 1998 bis 2014** tragen die Nummer in der Copyright-Zeile („1993–2003 Wizards of the Coast, Inc. 75/306“). „Wizards of the Coast“ ist auf allen gleich und dient als Anker, Nummer und Jahr stehen in festem Abstand davon. Verglichen werden Nummer, Setgröße und Jahr aller Auflagen der Karte.
+- **Ergebnis bei alten Karten:** Auf 36 iPhone-Fotos war die Zeile 31-mal zu sehen. 30-mal lag die richtige Auflage vorn, 25-mal gilt sie als sicher gelesen, falsch war keine. Von 327 Scans aus rund 100 Sets waren 293 sicher und keiner falsch, mit künstlicher Unschärfe 278 und keiner falsch. Karten vor 1998 haben keine Nummer: 53 Gegenproben, keine angeblich gelesen.
+- **Nicht sicher gelesene alte Zeilen** bestimmen trotzdem den Vorschlag, denn sie lagen öfter richtig als das Bild. Die Karte bleibt dann offen markiert.
+- **Weltmeisterschafts-Decks und The List** tragen die Zeile der nachgedruckten Karte. Bei alten Karten nimmt die App das Original an.
+- **Die Sprache** steht in der alten Zeile nicht, dort gilt die Einstellung des Scanners.
 - **Overboard trägt jetzt das Design von Manahoard:** Schrift, Grautöne, schwarzer Hauptknopf, Blau für Ausgewähltes, Dialoge und Symbol. Eigene Farben behält dort nur, was im Spiel etwas bedeutet: das gelbe ×-Schild, Würfel und Rot für Angriff und Tod.
 - **Übergabe an Overboard nur mit Namen,** ohne Scryfall- und Oracle-IDs, Farbe und Kürzel. Overboard nutzt sie nicht, und hundert zufällige IDs hätten den QR-Code gesprengt.
 - **Layout zusätzlich in WebKit prüfen.** Auf dem iPhone ist jeder Browser WebKit. Es misst Auswahlfelder an ihrem längsten Eintrag, dadurch waren Dialoge dort breiter als der Bildschirm. In Chromium fiel das nie auf. Unter Ubuntu reicht `webkit2gtk-driver`.
