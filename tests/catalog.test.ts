@@ -135,11 +135,11 @@ describe('prices', () => {
 });
 
 describe('own cards', () => {
-  const tile = (id: string, x: Partial<OwnedTile> = {}): OwnedTile => ({ id, set: 'aaa', cn: '10', lang: 'en', finish: 'nonfoil', qty: 1, added: '1', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1 }], ...x });
+  const tile = (id: string, x: Partial<OwnedTile> = {}): OwnedTile => ({ id, set: 'aaa', cn: '10', lang: 'en', finish: 'nonfoil', qty: 1, added: '1', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }], ...x });
   const find = (q: string, place: string | null = null, sort: 'added' | 'value' = 'added') => c.searchOwned(q, place, sort, 'en');
   beforeAll(() => c.setOwned([
-    tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1 }, { loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2 }] }),
-    tile('foil', { finish: 'foil', lang: 'de', added: '2', stacks: [{ loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'NM', traits: 'proxy', qty: 1 }] }),
+    tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }, { loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2, planned: 0 }] }),
+    tile('foil', { finish: 'foil', lang: 'de', added: '2', stacks: [{ loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'NM', traits: 'proxy', qty: 1, planned: 0 }] }),
     tile('lost', { set: 'zzz', cn: '99', name: 'Gone From Catalogue' }),
   ]));
   it('uses the same search with extra filters', () => {

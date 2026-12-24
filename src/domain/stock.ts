@@ -2,6 +2,8 @@
  * The collection is a journal of moves; what lies where is the sum of it.
  * A move names both ends, so shuffling cards around can never create or lose one.
  */
+import type { Slot } from './decks.ts';
+
 export type Finish = 'nonfoil' | 'foil' | 'etched';
 export const FINISHES: Finish[] = ['nonfoil', 'foil', 'etched'];
 /** Cardmarket's scale. */
@@ -15,7 +17,9 @@ export interface Copy { set: string; cn: string; lang: string; finish: Finish; c
 export type StackKey = string;
 
 export type LocationKind = 'box' | 'binder' | 'deck' | 'lent' | 'unsorted';
-export interface Location { id: string; kind: LocationKind; name: string; color?: string; code?: string; at: string; deleted?: boolean }
+export interface Location { id: string; kind: LocationKind; name: string; color?: string; code?: string; at: string; deleted?: boolean;
+  /** Decks only: place in the order in which free cards are handed out, whether proxies count, whether to check Commander's rules. */
+  rank?: number; proxies?: boolean; loose?: boolean }
 export const UNSORTED: Location = { id: 'unsorted', kind: 'unsorted', name: '', at: '' };
 
 export interface Move {
@@ -28,7 +32,9 @@ export interface Move {
   price?: number; currency?: string;
 }
 export type BatchKind = 'import' | 'add' | 'remove' | 'move' | 'edit' | 'undo';
-export interface Batch { id: string; at: string; kind: BatchKind; label: string; undoes?: string }
+export interface Batch { id: string; at: string; kind: BatchKind; label: string; undoes?: string;
+  /** Changes to decklists, with what was there before, for undo. */
+  slots?: { before: Slot | null; after: Slot }[] }
 
 const SEP = '|';
 export const keyOf = (c: Copy): StackKey =>

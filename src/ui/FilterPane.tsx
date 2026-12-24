@@ -56,7 +56,7 @@ export function FilterPane({ own }: { own: boolean }) {
   );
 }
 
-function SetPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+export function SetPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
   const [all, setAll] = useState<{ code: string; name: string; released: string }[]>([]);
   const [q, setQ] = useState<string | null>(null);
   useEffect(() => { void sets().then(setAll).catch(() => undefined); }, []);

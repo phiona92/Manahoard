@@ -79,6 +79,8 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Eigene Eckensuche statt Modell.** Das Eckenmodell aus dem Auftrag traf auf denselben Bildern nur in 23 % der Fälle genau genug und brauchte hier 1,2 s je Bild ohne GPU. Einschränkung: Eingabeformat nach Modellkarte, eine zweite Variante mit Rand war schlechter.
 - **Ohne ONNX Runtime und OpenCV.** Der Scanner besteht aus rund 10 kB eigenem Code und einem Index von 4,6 MB.
 - **Zeit je Bild** hier in Node: 57 ms Ecken, 47 ms Merkmale, 2 ms Suche.
+- **Scannen ohne Bestätigung.** Eine Frage pro Karte bremst beim Stapelscannen, das hat der erste Test am iPhone gezeigt. Erkannte Karten kommen sofort in einen Stapel, der das Schließen der App übersteht. Mehrdeutige Auflagen bekommen einen Vorschlag und bleiben als offen markiert. Dieselbe Karte direkt noch einmal zählt nur auf Nachfrage.
+- **Testfotos beschriften sich selbst:** Was beim Übernehmen aus einem Eintrag geworden ist, sagt, ob die Erkennung richtig lag. Behalten werden höchstens 100, nur auf dem Gerät und abschaltbar.
 - **Fingerabdrücke werden von Build zu Build weitergereicht.** Beim ersten Mal wurden sie dabei falsch gelesen, und der Scanner erkannte online nichts mehr. Seitdem rechnet jeder Build 40 zufällige nach und bricht bei Abweichungen ab. Ändert sich das Rezept, werden alle neu erstellt.
 - **Gezählt wird** erst nach zwei gleichen Antworten hintereinander. Eine liegende Karte zählt nicht erneut.
 - **Die Testseite** speichert je Karte das entzerrte Bild, die unterste Zeile in voller Schärfe, eine kleine Übersicht und die Antwort. Daran entscheidet sich, wie die Sammlernummer gelesen wird.

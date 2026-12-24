@@ -2,6 +2,7 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
+import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
 import { FLAG, RARITIES, unpackPrices } from './schema.ts';
 
@@ -13,7 +14,7 @@ export interface Row {
   eur: number | null;
 }
 /** What the catalogue is told about a tile of the collection. */
-export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number }[] }
+export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number; /** Of these, set aside for decks. */ planned: number }[] }
 export type Sort = 'added' | 'name' | 'value' | 'set' | 'qty';
 /** Tiles are named by id: positions shift with every change, and a late answer would describe the wrong card. */
 export interface OwnedFound {
@@ -53,7 +54,7 @@ export class Catalog {
     this.db.createFunction('eur', (_: number, p: unknown, finish: unknown) => (p === null ? null : this.price(Number(p), finish as string | null)), { arity: 2, deterministic: false });
     this.db.exec(`ATTACH ':memory:' AS own;
       CREATE TABLE own.tile(i INTEGER PRIMARY KEY, id TEXT UNIQUE, p INTEGER, o INTEGER, lang TEXT, finish TEXT, qty INTEGER, added TEXT, name TEXT);
-      CREATE TABLE own.stack(i INTEGER, loc TEXT, place TEXT, kind TEXT, code TEXT, cond TEXT, traits TEXT, qty INTEGER);
+      CREATE TABLE own.stack(i INTEGER, loc TEXT, place TEXT, kind TEXT, code TEXT, cond TEXT, traits TEXT, qty INTEGER, planned INTEGER);
       CREATE INDEX own.stack_i ON stack(i);`);
   }
 
@@ -187,14 +188,14 @@ export class Catalog {
     this.db.exec('BEGIN; DELETE FROM own.tile; DELETE FROM own.stack;');
     const find = this.db.prepare('SELECT id, o FROM main.print WHERE set_ = ? AND cn = ?');
     const tile = this.db.prepare('INSERT INTO own.tile VALUES(?,?,?,?,?,?,?,?,?)');
-    const stack = this.db.prepare('INSERT INTO own.stack VALUES(?,?,?,?,?,?,?,?)');
+    const stack = this.db.prepare('INSERT INTO own.stack VALUES(?,?,?,?,?,?,?,?,?)');
     try {
       tiles.forEach((t, i) => {
         find.bind([t.set, t.cn]);
         const [p, o] = find.step() ? (find.get([]) as [number, number]) : [null, null];
         find.reset();
         tile.bind([i, t.id, p, o, t.lang, t.finish, t.qty, t.added, t.name ?? null]).stepReset();
-        for (const x of t.stacks) stack.bind([i, x.loc, fold(x.place), x.kind, x.code.toLowerCase(), x.cond, x.traits, x.qty]).stepReset();
+        for (const x of t.stacks) stack.bind([i, x.loc, fold(x.place), x.kind, x.code.toLowerCase(), x.cond, x.traits, x.qty, x.planned]).stepReset();
       });
     } finally { for (const st of [find, tile, stack]) st.finalize(); this.db.exec('COMMIT'); }
   }
@@ -257,6 +258,30 @@ export class Catalog {
       }
     }
     return ids.map((id) => { const b = base.get(id); if (!b) return null; const { lang: _, ...row } = b; return { ...row, img: row.img > 0 }; });
+  }
+
+  /** What a deck needs to know about its cards. */
+  facts(names: string[], prefer: string): Facts[] {
+    const l = this.langs.includes(prefer) ? prefer : null;
+    const st = this.db.prepare(`SELECT o.id o, o.name, o.type, o.text, o.kw, o.mana, o.mv, o.ci, o.legal, o.gc, o.commander, ${l ? 'c.name' : 'NULL'} local, ${l ? 'c.type' : 'NULL'} localType,
+      ${l ? 'ifnull(b.p, o.best)' : 'o.best'} p FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.best b ON b.o = o.id` : ''} WHERE o.name = ? AND o.kind < 2 ORDER BY o.kind LIMIT 1`);
+    try {
+      return names.flatMap((name): Facts[] => {
+        st.bind([name]);
+        const r = st.step() ? (st.get({}) as unknown as { o: number; name: string; type: string; text: string; kw: string; mana: string; mv: number; ci: number; legal: string; gc: number; commander: number; local: string | null; localType: string | null; p: number }) : null;
+        st.reset();
+        if (!r) return [];
+        const eur = (this.db.selectValues('SELECT id FROM main.print WHERE o = ?', [r.o]) as number[]).map((p) => this.price(p, null)).filter((x) => x !== null);
+        const some = /A deck can have up to (\w+) cards named/.exec(r.text)?.[1];
+        return [{
+          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal[0]!, gc: !!r.gc, leads: !!r.commander,
+          partner: /Partner|Choose a background|Friends forever|Doctor's companion/i.test(r.kw) || /Background|Time Lord Doctor/.test(r.type),
+          limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
+          o: r.o, p: r.p, sid: this.rows([r.o], [r.p], prefer)[0]?.sid ?? '', eur: eur.length ? Math.min(...eur) : null,
+          tokens: this.all('SELECT t.name, t.pt FROM main.makes m JOIN main.oracle t ON t.id = m.token WHERE m.o = ? ORDER BY t.name', [r.o]),
+        }];
+      });
+    } finally { st.finalize(); }
   }
 
   /** For exports. */
@@ -345,6 +370,17 @@ export class Catalog {
     const rank = new Map((this.db.selectArrays('SELECT id, ord FROM main.print WHERE look = ?', [id]) as [number, number][]));
     const prints = c.prints.filter((p) => rank.has(p.p)).sort((a, b) => rank.get(a.p)! - rank.get(b.p)!);
     return { o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints, others: c.prints.length - prints.length };
+  }
+
+  /** All printings of the card a print belongs to, those with the same picture first. */
+  versions(set: string, cn: string, prefer: string): { o: number; name: string; local: string | null; prints: (PrintRow & { same: boolean })[] } | null {
+    const at = this.print(set, cn);
+    if (!at) return null;
+    const c = this.card(at.o)!;
+    const same = new Set(this.db.selectValues('SELECT id FROM main.print WHERE look = (SELECT look FROM main.print WHERE id = ?)', [at.p]) as number[]);
+    same.add(at.p);
+    const prints = c.prints.map((p) => ({ ...p, same: same.has(p.p) })).sort((a, b) => Number(b.same) - Number(a.same));
+    return { o: at.o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints };
   }
 
   sets(): { code: string; name: string; released: string }[] { return this.all('SELECT code, name, released FROM main.sets ORDER BY released DESC, name'); }

@@ -1,0 +1,169 @@
+/**
+ * A deck has two sides: the list says what should be in it, its place in the collection what really is.
+ * Nothing about the difference is stored; it follows from both whenever one of them changes.
+ */
+import type { Location, Stack, StackKey } from './stock.ts';
+
+export type Board = 'commander' | 'main' | 'side' | 'maybe';
+export const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe'];
+export interface Slot { id: string; deck: string; name: string; qty: number; board: Board; /** Printing the list asked for; any other will do as well. */ pin?: { set: string; cn: string }; at: string; deleted?: boolean }
+export type SlotDraft = Omit<Slot, 'at'>;
+
+/** The same card on the same board of a deck is one entry, on every device. */
+export const slotId = (deck: string, board: Board, name: string) => [deck, board, name].join('|');
+export const slot = (deck: string, board: Board, name: string, qty: number, pin?: Slot['pin']): SlotDraft =>
+  ({ id: slotId(deck, board, name), deck, board, name, qty, ...(pin ? { pin } : {}), ...(qty > 0 ? {} : { deleted: true }) });
+
+const BASIC = /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/;
+export const isBasic = (name: string) => BASIC.test(name);
+
+/** Decks earlier in this order get a free card first. */
+export const byRank = (a: Location, b: Location) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+
+export interface Pull { stack: Stack; qty: number }
+export interface Row {
+  slot: Slot;
+  /** Lying in the deck. */ here: number;
+  /** Basic lands nobody keeps track of; taken as given. */ basic: number;
+  /** Free elsewhere and set aside for this deck. */ pulls: Pull[];
+  /** Owned, but busy: needed by another deck or lent. */ busy: { loc: string; qty: number }[];
+  missing: number;
+}
+export interface DeckState { rows: Row[]; /** In the deck, but not on its list. */ extra: Pull[]; want: number; here: number; free: number; busy: number; missing: number }
+export interface Allocation {
+  decks: Map<string, DeckState>;
+  /** Copies set aside, by pile. */ planned: Map<StackKey, { deck: string; qty: number }[]>;
+  /** Cards more decks want than there are copies. */ short: Set<string>;
+}
+
+export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<string, Location>, o: { basics: boolean }): Allocation {
+  const decks = [...places.values()].filter((l) => l.kind === 'deck').sort(byRank);
+  const known = new Set(decks.map((d) => d.id));
+  const lists = new Map<string, Slot[]>();
+  for (const s of slots) if (!s.deleted && s.qty > 0 && known.has(s.deck)) lists.set(s.deck, [...(lists.get(s.deck) ?? []), s]);
+
+  type Copies = { s: Stack; left: number; kind: Location['kind'] };
+  const pool = new Map<string, Copies[]>();
+  for (const s of stock) if (s.qty > 0 && s.name) {
+    const list = pool.get(s.name);
+    const c = { s, left: s.qty, kind: places.get(s.loc)?.kind ?? 'unsorted' as const };
+    if (list) list.push(c); else pool.set(s.name, [c]);
+  }
+  for (const list of pool.values()) list.sort((a, b) => (a.s.key < b.s.key ? -1 : 1));
+
+  const usable = (c: Copies, deck: Location) => c.left > 0 && (deck.proxies || !c.s.traits.includes('proxy'));
+  const take = (deck: Location, x: Slot, need: number, from: (c: Copies) => boolean): Pull[] => {
+    const out: Pull[] = [];
+    const fits = (c: Copies) => (x.pin && c.s.set === x.pin.set && c.s.cn === x.pin.cn ? 0 : 1);
+    // The printing the list names first; otherwise loose cards before sorted ones.
+    const list = (pool.get(x.name) ?? []).filter((c) => usable(c, deck) && from(c)).sort((a, b) => fits(a) - fits(b) || Number(a.kind !== 'unsorted') - Number(b.kind !== 'unsorted'));
+    for (const c of list) {
+      const n = Math.min(need, c.left);
+      if (n <= 0) break;
+      c.left -= n;
+      need -= n;
+      out.push({ stack: c.s, qty: n });
+    }
+    return out;
+  };
+  const sum = (p: { qty: number }[]) => p.reduce((n, x) => n + x.qty, 0);
+
+  const states = new Map<string, DeckState>();
+  const planned: Allocation['planned'] = new Map();
+  // 1. What lies in a deck belongs to it.
+  for (const d of decks) {
+    const list = (lists.get(d.id) ?? []).sort((a, b) => BOARDS.indexOf(a.board) - BOARDS.indexOf(b.board) || a.name.localeCompare(b.name));
+    states.set(d.id, {
+      rows: list.map((x) => ({ slot: x, here: x.board === 'maybe' ? 0 : sum(take(d, x, x.qty, (c) => c.s.loc === d.id)), basic: 0, pulls: [], busy: [], missing: 0 })),
+      extra: [], want: 0, here: 0, free: 0, busy: 0, missing: 0,
+    });
+  }
+  // 2. Free copies go to the decks in their order; so do cards another deck holds without listing them.
+  for (const d of decks) for (const r of states.get(d.id)!.rows) {
+    if (r.slot.board === 'maybe') continue;
+    let need = r.slot.qty - r.here;
+    if (need > 0 && o.basics && isBasic(r.slot.name)) { r.basic = need; continue; }
+    if (need <= 0) continue;
+    r.pulls = take(d, r.slot, need, (c) => c.kind !== 'deck' && c.kind !== 'lent');
+    need -= sum(r.pulls);
+    if (need > 0) r.pulls.push(...take(d, r.slot, need, (c) => c.kind === 'deck' && c.s.loc !== d.id && lists.has(c.s.loc)));
+    for (const p of r.pulls) planned.set(p.stack.key, [...(planned.get(p.stack.key) ?? []), { deck: d.id, qty: p.qty }]);
+  }
+  // 3. The rest is busy elsewhere or simply not there. Busy copies are named, not taken.
+  const wanted = new Map<string, number>();
+  for (const d of decks) {
+    const st = states.get(d.id)!;
+    for (const r of st.rows) {
+      if (r.slot.board === 'maybe') continue;
+      let need = r.slot.qty - r.here - r.basic - sum(r.pulls);
+      if (need > 0) {
+        const others = new Map<string, number>();
+        for (const c of pool.get(r.slot.name) ?? []) if (c.s.loc !== d.id && (c.kind === 'deck' || c.kind === 'lent') && (d.proxies || !c.s.traits.includes('proxy'))) others.set(c.s.loc, (others.get(c.s.loc) ?? 0) + c.s.qty);
+        for (const [loc, qty] of others) { const n = Math.min(need, qty); if (n > 0) { r.busy.push({ loc, qty: n }); need -= n; } }
+      }
+      r.missing = need;
+      if (!r.basic) wanted.set(r.slot.name, (wanted.get(r.slot.name) ?? 0) + r.slot.qty);
+      st.want += r.slot.qty;
+      st.here += r.here + r.basic;
+      st.free += sum(r.pulls);
+      st.busy += sum(r.busy);
+      st.missing += r.missing;
+    }
+  }
+  const short = new Set<string>();
+  for (const [name, n] of wanted) { const own = (pool.get(name) ?? []).reduce((k, c) => k + c.s.qty, 0); if (own > 0 && n > own) short.add(name); }
+  for (const list of pool.values()) for (const c of list) if (c.kind === 'deck' && c.left > 0 && lists.has(c.s.loc)) states.get(c.s.loc)?.extra.push({ stack: c.s, qty: c.left });
+  return { decks: states, planned, short };
+}
+
+/* ---------- what the rules say ---------- */
+
+/** What the catalogue knows about a card that matters for a deck. */
+export interface Facts {
+  name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number;
+  /** l legal, b banned, n not legal, r restricted, in Commander. */ legal: string;
+  gc: boolean; leads: boolean; /** May share the command zone. */ partner: boolean; /** Copies a deck may hold. */ limit: number;
+  o: number; p: number; sid: string; eur: number | null; tokens: { name: string; pt: string }[];
+}
+export type Issue =
+  | { kind: 'count'; n: number } | { kind: 'noCommander' } | { kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'identity' | 'copies' | 'unknown'; names: string[] };
+
+export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], facts: Map<string, Facts>): Issue[] {
+  const deck = slots.filter((s) => s.board === 'commander' || s.board === 'main');
+  const out: Issue[] = [];
+  const names = (f: (s: (typeof deck)[0], x: Facts) => boolean) => [...new Set(deck.filter((s) => { const x = facts.get(s.name); return !!x && f(s, x); }).map((s) => s.name))];
+  const add = (kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'identity' | 'copies' | 'unknown', list: string[]) => { if (list.length) out.push({ kind, names: list }); };
+  const n = deck.reduce((k, s) => k + s.qty, 0);
+  if (n !== 100) out.push({ kind: 'count', n });
+  const leaders = deck.filter((s) => s.board === 'commander');
+  if (!leaders.length) out.push({ kind: 'noCommander' });
+  add('leader', names((s, x) => s.board === 'commander' && !x.leads));
+  if (leaders.length > 2 || (leaders.length === 2 && leaders.some((s) => facts.get(s.name) && !facts.get(s.name)!.partner))) add('pair', leaders.map((s) => s.name));
+  add('banned', names((_, x) => x.legal === 'b'));
+  add('illegal', names((_, x) => x.legal === 'n'));
+  if (leaders.length) { const ci = leaders.reduce((m, s) => m | (facts.get(s.name)?.ci ?? 0), 0); add('identity', names((_, x) => (x.ci & ~ci) !== 0)); }
+  const copies = new Map<string, number>();
+  for (const s of deck) copies.set(s.name, (copies.get(s.name) ?? 0) + s.qty);
+  add('copies', names((s, x) => !isBasic(s.name) && copies.get(s.name)! > x.limit));
+  add('unknown', [...new Set(deck.filter((s) => !facts.has(s.name)).map((s) => s.name))]);
+  return out;
+}
+
+export type Group = 'creatures' | 'spells' | 'artifacts' | 'enchantments' | 'planeswalkers' | 'battles' | 'lands' | 'others';
+export const GROUPS: Group[] = ['creatures', 'spells', 'artifacts', 'enchantments', 'planeswalkers', 'battles', 'lands', 'others'];
+export function groupOf(type: string): Group {
+  const front = type.split(' // ')[0]!;
+  return /Creature/.test(front) ? 'creatures' : /Land/.test(front) ? 'lands' : /Instant|Sorcery/.test(front) ? 'spells' : /Planeswalker/.test(front) ? 'planeswalkers' : /Battle/.test(front) ? 'battles' : /Artifact/.test(front) ? 'artifacts' : /Enchantment/.test(front) ? 'enchantments' : 'others';
+}
+/** Cards by mana value 0-1, 2, 3, 4, 5 and 6 or more; lands do not count. */
+export function curve(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], facts: Map<string, Facts>): number[] {
+  const out = [0, 0, 0, 0, 0, 0];
+  for (const s of slots) { const x = facts.get(s.name); if (x && (s.board === 'main' || s.board === 'commander') && groupOf(x.type) !== 'lands') out[Math.min(5, Math.max(0, Math.floor(x.mv) - 1))]! += s.qty; }
+  return out;
+}
+
+/** A list every deck site reads, Overboard included. */
+export function deckText(slots: Slot[]): string {
+  const part = (title: string, b: Board) => { const x = slots.filter((s) => s.board === b).sort((p, q) => p.name.localeCompare(q.name)); return x.length ? `${title}\n${x.map((s) => `${s.qty} ${s.name}`).join('\n')}\n` : ''; };
+  return [part('Commander', 'commander'), part('Deck', 'main'), part('Sideboard', 'side'), part('Maybeboard', 'maybe')].filter(Boolean).join('\n');
+}

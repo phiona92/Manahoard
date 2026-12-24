@@ -1,12 +1,14 @@
 import { hash } from './clock.ts';
 import { parseCsv } from './csv.ts';
+import { slot } from './decks.ts';
+import type { Board, SlotDraft } from './decks.ts';
 import { UNSORTED, keyOf } from './stock.ts';
 import type { Condition, Copy, Draft, Finish, Location, LocationKind, Stack, StackKey, Trait } from './stock.ts';
 
 /** One line of somebody else's list, read but not yet matched with the catalogue. */
 export interface Wanted {
   line: number; raw: string[]; name: string; set: string; setName: string; cn: string; sid: string; lang: string;
-  finish: Finish; cond: Condition; traits: Trait[]; qty: number; place: string; placeKind: 'binder' | 'deck'; price?: number; currency?: string;
+  finish: Finish; cond: Condition; traits: Trait[]; qty: number; place: string; placeKind: 'binder' | 'deck'; price?: number; currency?: string; /** Decklists only. */ board?: Board;
 }
 export interface Table { format: string; header: string[]; rows: Wanted[]; hasPlaces: boolean }
 
@@ -25,6 +27,7 @@ const COLUMNS = {
   placeKind: ['binder type'],
   price: ['purchase price', 'price bought', 'my price', 'purchase_price', 'kaufpreis'],
   currency: ['purchase price currency', 'currency', 'währung'],
+  board: ['board', 'section', 'categories', 'category'],
   misprint: ['misprint'], altered: ['altered', 'altered art', 'alter'], signed: ['signed'], proxy: ['proxy'],
 } as const;
 type Column = keyof typeof COLUMNS;
@@ -81,25 +84,52 @@ export function readTable(text: string): Table | null {
       traits: (['proxy', 'altered', 'misprint', 'signed'] as const).filter((t) => yes(get(t))),
       qty: at.qty < 0 ? 1 : Math.max(0, parseInt(get('qty'), 10) || 0),
       place: get('place'), placeKind: get('placeKind').toLowerCase() === 'deck' ? 'deck' : 'binder',
+      ...(get('board') ? { board: boardOf(get('board')) ?? 'main' } : {}),
       ...(price ? { price, currency: get('currency') || undefined } : {}),
     };
   }).filter((r) => r.qty > 0 && (r.name || r.sid));
   return { format: known?.[0] ?? 'CSV', header, rows, hasPlaces: at.place >= 0 && rows.some((r) => r.place) };
 }
 
+/** Board a heading or category names, null if it is about something else. */
+export function boardOf(s: string): Board | null {
+  return /^\W*commanders?\b/i.test(s) ? 'commander' : /^\W*(side ?board|companion)\b/i.test(s) ? 'side' : /^\W*(maybe ?board|considering)\b/i.test(s) ? 'maybe' : /^\W*(deck|main ?(board|deck)?)\b/i.test(s) ? 'main' : null;
+}
+
 /** "1 Sol Ring (C21) 263 *F*" and its relatives from Arena, Moxfield, Archidekt and MTGO. */
 export function readList(text: string): Table {
   const rows: Wanted[] = [];
+  let board: Board = 'main';
+  const push = (line: number, raw: string, name: string, qty: number, b: Board, set = '', cn = '', finish: Finish = 'nonfoil') =>
+    rows.push({ line, raw: [raw], name, set: set.toLowerCase(), setName: '', cn, sid: '', lang: '', finish, cond: 'NM', traits: [], qty, place: '', placeKind: 'binder', board: b });
+  // MTGO's own files.
+  if (/<Cards\s/.test(text)) {
+    const plain = (x: string) => x.replace(/&(apos|quot|amp|lt|gt);/g, (_, e: string) => ({ apos: "'", quot: '"', amp: '&', lt: '<', gt: '>' })[e]!);
+    [...text.matchAll(/<Cards\s[^>]*>/g)].forEach(([tag], i) => {
+      const get = (k: string) => plain(new RegExp(`${k}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '');
+      if (get('Name')) push(i + 1, tag, get('Name').replace('/', ' // '), Number(get('Quantity')) || 1, /true/i.test(get('Sideboard')) ? 'side' : 'main');
+    });
+    return { format: 'MTGO', header: [], rows, hasPlaces: false };
+  }
   text.split(/\r?\n/).forEach((raw, i) => {
     let s = raw.trim();
-    if (!s || /^(\/\/|#)/.test(s) || /^(deck|commanders?|companion|sideboard|maybeboard|mainboard|about|tokens?|name\s.*)\s*(\(\d+\))?:?$/i.test(s)) return;
-    const n = /^(?:SB:\s*)?(\d+)\s*x?\s+/i.exec(s);
+    if (!s) return;
+    const heading = /^(?:\/\/|#)?\s*(deck|commanders?|companion|sideboard|side|maybeboard|considering|mainboard|main|about|tokens?|creatures?|lands?|artifacts?|enchantments?|instants?|sorcer(?:y|ies)|planeswalkers?|battles?|spells?|name\s.*)\s*(\(\d+\)|\[\d+\]|\d+)?\s*:?$/i.exec(s);
+    if (heading) { board = boardOf(heading[1]!) ?? (/^(about|name|tokens?)/i.test(heading[1]!) ? board : board === 'commander' ? 'main' : board); return; }
+    if (/^(\/\/|#)/.test(s)) return;
+    let b = board;
+    if (/^SB:\s*/i.test(s)) { b = 'side'; s = s.replace(/^SB:\s*/i, ''); }
+    if (/\*CMDR\*/i.test(s)) b = 'commander';
+    // Archidekt adds its categories: [Commander{top}], [Maybeboard{noDeck}{noPrice},Ramp]
+    const category = /\s\[([^\]]+)\]/.exec(s)?.[1];
+    if (category && !/^foil$/i.test(category)) b = category.split(',').map(boardOf).find((x) => x && x !== 'main') ?? b;
+    const n = /^(\d+)\s*x?\s+/i.exec(s);
     if (n) s = s.slice(n[0].length);
     const finish: Finish = /\*E\*|\betched\b/i.test(s) ? 'etched' : /\*F\*|\(foil\)|\[foil\]/i.test(s) ? 'foil' : 'nonfoil';
     s = s.replace(/\*[A-Z]+\*|\(foil\)|\[foil\]/gi, '').replace(/\s+[\[{^#].*$/, '').trim();
     const p = /\s+\(([A-Za-z0-9_]{2,6})\)(?:\s+(\S+))?\s*$/.exec(s);
     const name = (p ? s.slice(0, p.index) : s).trim();
-    if (name) rows.push({ line: i + 1, raw: [raw], name, set: p?.[1]?.toLowerCase() ?? '', setName: '', cn: p?.[2] ?? '', sid: '', lang: '', finish, cond: 'NM', traits: [], qty: n ? Number(n[1]) : 1, place: '', placeKind: 'binder' });
+    if (name) push(i + 1, raw, name, n ? Number(n[1]) : 1, b, p?.[1], p?.[2], finish);
   });
   return { format: 'Text', header: [], rows, hasPlaces: false };
 }
@@ -138,7 +168,7 @@ export function deckColor(decks: Location[]): string {
 }
 
 export interface Options { mode: 'match' | 'add'; folders: boolean; decks: boolean; /** Where cards without a folder go. */ target: string }
-export interface Plan { moves: Draft[]; locations: Omit<Location, 'at'>[]; plus: number; minus: number; same: number }
+export interface Plan { moves: Draft[]; locations: Omit<Location, 'at'>[]; /** New decks start with a list of what is in them. */ slots: SlotDraft[]; plus: number; minus: number; same: number }
 
 /** The same folder in the same kind of file always gets the same id, so two devices agree. */
 export const placeId = (source: string, kind: LocationKind, name: string) => `loc-${hash([source.toLowerCase(), kind, name].join('|'))}`;
@@ -177,6 +207,11 @@ export function plan(table: Table, lines: { row: Wanted; match: Match }[], stock
     if (w) w.qty += row.qty; else want.set(key, { copy, qty: row.qty, row, name: match.name });
   }
 
+  const lists = new Map<string, SlotDraft>();
+  for (const w of want.values()) if (made.get(w.copy.loc)?.kind === 'deck') {
+    const x = slot(w.copy.loc, w.row.board ?? 'main', w.name, w.qty, { set: w.copy.set, cn: w.copy.cn });
+    lists.set(x.id, { ...x, qty: x.qty + (lists.get(x.id)?.qty ?? 0) });
+  }
   const moves: Draft[] = [];
   let same = 0;
   const elsewhere = (copy: Copy) => [...stock.values()].filter((s) => s.qty > 0 && keyOf({ ...s, loc: '' }) === keyOf({ ...copy, loc: '' })).reduce((n, s) => n + s.qty, 0);
@@ -192,5 +227,15 @@ export function plan(table: Table, lines: { row: Wanted; match: Match }[], stock
   // A folder named in the file ends up with exactly the cards the file lists for it.
   if (o.mode === 'match') for (const s of stock.values()) if (s.qty > 0 && covered.has(s.loc) && !want.has(s.key)) moves.push({ qty: s.qty, from: s.key, to: null, name: s.name });
   const sum = (f: (m: Draft) => boolean) => moves.filter(f).reduce((n, m) => n + m.qty, 0);
-  return { moves, locations: [...made.values()], plus: sum((m) => !m.from), minus: sum((m) => !m.to), same };
+  return { moves, locations: [...made.values()], slots: [...lists.values()], plus: sum((m) => !m.from), minus: sum((m) => !m.to), same };
+}
+
+/** Entries for a deck from a list; where the list names a printing, it is remembered as a preference. */
+export function deckSlots(deck: string, lines: { row: Wanted; match: Match }[]): SlotDraft[] {
+  const out = new Map<string, SlotDraft>();
+  for (const { row, match } of lines) {
+    const x = slot(deck, row.board ?? 'main', match.name, row.qty, row.set || row.sid ? { set: match.set, cn: match.cn } : undefined);
+    out.set(x.id, { ...x, qty: x.qty + (out.get(x.id)?.qty ?? 0) });
+  }
+  return [...out.values()];
 }

@@ -117,6 +117,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
+  versions: (set: string, cn: string, prefer: string) => open!.versions(set, cn, prefer),
   look: (id: number, prefer: string) => open!.look(id, prefer),
   /** The scanner's file belongs to one catalogue, so both are handed out together. */
   scanIndex: async () => {
@@ -133,6 +134,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
   searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),
+  facts: (names: string[], prefer: string) => open!.facts(names, prefer),
   printInfo: (prints: [string, string][]) => open!.printInfo(prints),
   resolve: (rows: Lookup[]) => open!.resolve(rows),
   forget: () => caches.delete(STORE),

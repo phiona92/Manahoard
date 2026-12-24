@@ -79,10 +79,10 @@ export function App() {
   }, [query, cards, version, catalog]);
 
   // The worker keeps a copy of the tiles, so one search language works for both lists.
-  const { tiles, places } = mine;
+  const { tiles, places, decks: { planned } } = mine;
   useEffect(() => {
-    void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty }; }) })));
-  }, [tiles, places, lang]);
+    void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty, planned: (planned.get(s.key) ?? []).reduce((n, x) => n + x.qty, 0) }; }) })));
+  }, [tiles, places, planned, lang]);
   useEffect(() => {
     if (!version || catalog || scanning || !mine.ready) return;
     let live = true;
@@ -96,7 +96,7 @@ export function App() {
       setOwn((old) => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked }));
     });
     return () => { live = false; };
-  }, [query, cards, version, catalog, scanning, place, sort, grouped, tiles, places, mine.ready, lang]);
+  }, [query, cards, version, catalog, scanning, place, sort, grouped, tiles, places, planned, mine.ready, lang]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

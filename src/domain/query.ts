@@ -145,7 +145,7 @@ export function parse(text: string, extra: string[], own = false): Parsed {
       case 'in': card = { sql: "EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.kind = 'deck' AND (y.place LIKE ? OR y.code = ?))", args: [value === '*' ? '%' : `%${fold(value)}%`, value.toLowerCase()] }; break;
       case 'free': {
         const no = /^(no|nein|false|0)$/i.test(value);
-        card = { sql: `${no ? 'NOT ' : ''}EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.qty > 0 AND y.kind NOT IN ('deck','lent'))`, args: [] };
+        card = { sql: `${no ? 'NOT ' : ''}EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.qty > y.planned AND y.kind NOT IN ('deck','lent'))`, args: [] };
         break;
       }
       case 'qty': { const n = parseInt(value, 10); if (!Number.isNaN(n)) card = { sql: `x.qty ${op === ':' ? '=' : op} ?`, args: [n] }; break; }

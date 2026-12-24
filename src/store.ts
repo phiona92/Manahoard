@@ -5,14 +5,17 @@ import type { Filters } from './domain/filters.ts';
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: 'de' | 'en'; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
-  /** Last answers in the scanner. */ scanLang: 'de' | 'en'; scanAdds: boolean }
+  /** Basic lands are taken as given in decklists. */ basics: boolean;
+  scan: ScanPrefs }
+/** How the scanner fills in what the picture does not tell. */
+export interface ScanPrefs { lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
 
 // theme.js reads this key before the first paint.
 const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', scanLang: browserLang(), scanAdds: false };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, scan: { lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   try { return { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);

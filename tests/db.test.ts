@@ -24,7 +24,7 @@ describe('stored collection', () => {
     await redo(); await until([`1 ${key('unsorted', '2')}`, `2 ${key()}`]);
   });
   it('gives the same file the same import on every device, and a new one after taking it back', async () => {
-    const plan = { moves: [{ qty: 3, from: null, to: key() }], locations: [], plus: 3, minus: 0, same: 0 };
+    const plan = { moves: [{ qty: 3, from: null, to: key() }], locations: [], slots: [], plus: 3, minus: 0, same: 0 };
     const a = await applyPlan(plan, 'file', 'content');
     await until([`3 ${key()}`]);
     await undo(); await until([]);

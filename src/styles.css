@@ -325,39 +325,72 @@ details.add[open] { padding-bottom: 16px; }
 .hits b { color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.25; }
 
 /* ---- scanner ---- */
-.scan { position: relative; background: #23272c; }
-.scan-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; }
-.scan-top h1 { flex: 1; min-width: 0; white-space: nowrap; font-size: 17px; font-weight: 600; color: #fff; }
-.cam { display: flex; align-items: center; gap: 6px; color: #fff; min-width: 0; }
-.cam select { color: var(--ink); max-width: 44vw; }
-/* Always the whole screen, with the panel on top: iPhones keep drawing a video in its first size. */
+.scan { position: relative; background: #101215; color: var(--ink); }
 .stage { position: absolute; inset: 0; overflow: hidden; }
 .stage video, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.stage polygon { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-width: 3px; }
-.stage polygon[data-sure] { stroke: #5aa2ff; stroke-width: 5px; }
-.scan-hint, .scan-note { position: absolute; left: 50%; translate: -50% 0; top: calc(74px + env(safe-area-inset-top)); width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 8px; background: rgb(23 25 28 / .86); color: #fff; font-weight: 500; text-align: center; }
-.scan-note { background: #1d6b45; }
-/* No grid here: Safari squeezes the row of printings flat when the panel is as tall as it may get. */
-.scan-panel { position: relative; z-index: 1; margin-top: auto; flex: none; display: flex; flex-direction: column; gap: 12px; max-height: 72%; overflow-y: auto; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--ground); border-radius: 16px 16px 0 0; }
-.scan-panel > * { flex: none; max-width: 640px; width: 100%; margin-inline: auto; }
-.scan-panel .foot { margin-top: 0; }
-.scan-panel .seg { margin: 0; }
-.shots { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.shots p { flex: 1 1 100%; }
-.shots .btn { flex: 1; }
-.tiny { font-size: 12px; font-variant-numeric: tabular-nums; }
-.verdict { display: flex; gap: 14px; align-items: center; }
-.verdict .art { width: 62px; flex: none; }
-.verdict > canvas { width: 62px; aspect-ratio: 63 / 88; flex: none; border-radius: 4px; }
-.verdict > div { min-width: 0; }
-.verdict h2 { font-size: 19px; font-weight: 600; line-height: 1.2; }
-.cardline { display: block; height: auto; border-radius: 6px; background: #000; }
-.scan-prints { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
-.scan-prints .btn { min-height: 52px; display: grid; justify-items: start; gap: 1px; padding: 7px 12px; text-align: left; }
-.scan-prints span { font-size: 12px; color: var(--soft); }
-.two { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; }
-.two .seg div { flex-wrap: nowrap; }
-.two .seg span { padding: 0 8px; }
+.stage path { fill: none; stroke: #fff; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 2px rgb(0 0 0 / .6)); }
+.stage path[data-sure] { stroke: #5aa2ff; }
+.flash { position: absolute; inset: 0; border: 6px solid #5fd394; animation: flash .5s ease-out forwards; pointer-events: none; }
+@keyframes flash { to { opacity: 0; } }
+.scan-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 0; }
+.goal { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding-left: 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.goal span { color: var(--soft); }
+.goal select { flex: 1; min-width: 0; min-height: 42px; border: 0; padding-left: 0; background-color: transparent; font-size: 16px; font-weight: 600; }
+.locks { position: relative; z-index: 1; display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
+.locks button { min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; background: rgb(16 18 21 / .78); color: #fff; font-weight: 600; }
+.locks svg { width: 14px; height: 14px; }
+.scan-mid { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; justify-items: center; align-content: start; padding: 12px 16px 0; pointer-events: none; }
+.scan-hint { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 12px; max-width: 100%; padding: 9px 16px; border-radius: 20px; background: rgb(16 18 21 / .78); color: #fff; font-weight: 500; text-align: center; }
+.scan-hint.good { background: #1d6b45; }
+.scan-hint button:not(.btn) { min-height: 32px; font-weight: 600; text-decoration: underline; pointer-events: auto; }
+.scan-hint.big { display: grid; gap: 12px; margin-top: 12vh; padding: 20px; border-radius: 12px; max-width: 340px; }
+.scan-hint.big .btn { pointer-events: auto; }
+.dockbar { position: relative; z-index: 1; flex: none; width: 100%; max-width: 620px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; border-radius: 16px 16px 0 0; background: var(--ground); }
+.dockbar:empty { display: none; }
+.dockbar > * { flex: none; }
+.dockbar[data-open] { height: 78%; }
+.start-hint { padding: 6px 4px; text-align: center; color: var(--soft); }
+.last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.last-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.last-card .art { width: 44px; flex: none; }
+.last-card > span:last-child, .scan-list button > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
+.last-card b, .scan-list button > span:nth-child(2) b { font-size: 16px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last .stepper { flex: none; }
+.last .stepper output { min-width: 1.6em; font-size: 17px; font-weight: 600; }
+.quick { width: 100%; display: flex; gap: 8px; align-items: center; }
+.quick .btn { padding: 0 14px; font-weight: 600; }
+.quick .wide { flex: 1; }
+.quick.ask span { flex: 1; font-weight: 500; }
+.quick.versions { overflow-x: auto; scrollbar-width: none; padding: 9px 10px; margin: 0; border-radius: 8px; background: var(--warn-bg); }
+.quick.versions .btn { flex: none; min-height: 46px; padding: 0 12px; display: grid; gap: 0; align-content: center; justify-items: center; line-height: 1.2; }
+.quick.versions .btn span { font-size: 12px; font-weight: 400; color: var(--soft); }
+.quick.versions [aria-checked='true'] { border-style: dashed; border-color: var(--pick); }
+.dock-foot { display: flex; gap: 8px; margin-top: auto; }
+.dock-foot > .btn { min-height: 50px; }
+.dock-foot .primary { flex: 1.1; }
+.sum { flex: 1; min-width: 0; justify-content: flex-start; padding: 0 12px; text-align: left; }
+.sum svg { transition: rotate .15s; }
+.sum[aria-expanded='true'] svg { rotate: 180deg; }
+.sum > span { min-width: 0; display: grid; line-height: 1.25; }
+.sum > span span { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.scan-list { flex: 1 1 0 !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -12px; padding: 0 12px; }
+.scan-list button { width: 100%; min-height: 66px; padding: 6px 4px; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--rule); }
+.scan-list .art { width: 38px; flex: none; }
+.scan-list button > span:nth-child(2) { flex: 1; }
+.scan-list .tag { flex: none; }
+.times { flex: none; min-width: 2em; text-align: right; font-variant-numeric: tabular-nums; }
+.versions-list { display: grid; gap: 6px; margin: 12px 0; }
+.versions-list button { width: 100%; padding: 8px; display: flex; align-items: center; gap: 12px; text-align: left; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.versions-list [aria-pressed='true'] { border-color: var(--pick); box-shadow: inset 0 0 0 1px var(--pick); background: var(--pick-bg); }
+.versions-list [data-guess] { border-style: dashed; border-color: var(--pick); }
+.versions-list .art { width: 42px; flex: none; }
+.versions-list button > span:last-child { min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--soft); }
+.versions-list b { font-size: 15px; font-weight: 600; color: var(--ink); }
+.full { width: 100%; }
+.spaced { margin-top: 18px; margin-bottom: 18px; }
+.cardline { display: block; width: 100%; height: auto; border-radius: 6px; background: #000; }
+.tiny { font-size: 12px; margin-top: 6px; }
 .scan-tab { color: var(--on-main) !important; background: var(--main); }
 
 @media (max-width: 700px) {
@@ -377,6 +410,5 @@ details.add[open] { padding-bottom: 16px; }
 
 /* While adding, the way to the button should be short; the card is known already. */
 .adding .type, .adding .rules, .adding .tags { display: none; }
-.scan-panel .hint { margin: 0; }
 .adding .add > .btn.primary { position: sticky; bottom: 0; width: 100%; box-shadow: 0 0 0 8px var(--surface); }
 @media (max-width: 700px) { .fields { grid-template-columns: 1fr 1fr; gap: 12px; } .fields .wide { grid-column: 1 / -1; } }
