@@ -8,6 +8,7 @@ export interface ScanItem {
   lang: string; finish: Finish; cond: Condition; qty: number;
   /** Several printings share this picture and nobody has chosen yet. */ open: boolean;
   /** The bottom line of the photo, to compare the number. */ line?: ArrayBuffer;
+  /** Place chosen by hand while sorting. */ to?: string;
   /** Belongs to the check of this deck, not to the pile of new cards. */ check?: string;
   /** Kept test photo, whose answer follows from what becomes of this entry. */ shot?: number;
 }

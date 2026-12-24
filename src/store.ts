@@ -9,15 +9,16 @@ export interface Prefs { theme: Theme; lang: Lang; /** Language of card names an
   /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
-export interface ScanPrefs { lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
+export interface ScanPrefs { /** Suggest a place for each card instead of putting all in one. */ auto: boolean; /** Suggestions fill decks first. */ fill: boolean; lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
 
 // theme.js reads this key before the first paint.
 const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, folded: ['sets'], bySet: false, scan: { lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
-  try { return { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return fallback; }
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, folded: ['sets'], bySet: false, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  // Settings within settings get their defaults, too, when new ones are added.
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);
 usePrefs.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } });
@@ -29,7 +30,7 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' };
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }

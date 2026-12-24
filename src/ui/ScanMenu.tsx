@@ -21,6 +21,7 @@ export function ScanMenu({ cam, onCamera, onClose, onClear, count }: { cam: { li
       <fieldset className="group spaced"><legend>{t('onlyOneSet')}</legend><SetPicker value={scan.set ?? ''} onPick={(s) => setScan({ set: s || null })} /><p className="soft tiny">{t('onlyOneSetHint')}</p></fieldset>
       <Seg<'n' | 'y'> label={t('newCardsAre')} value={scan.foil ? 'y' : 'n'} options={[['n', t('nonfoil')], ['y', t('foil')]]} onChange={(v) => setScan({ foil: v === 'y' })} />
       <Seg<'n' | 'y'> label={t('sound')} value={scan.sound ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => setScan({ sound: v === 'y' })} />
+      {scan.auto && <Seg<'n' | 'y'> label={t('fillDecks')} value={scan.fill ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => setScan({ fill: v === 'y' })} />}
       {count > 0 && <section className="panel"><h3>{t('thisPile')}</h3><button className="btn danger" onBlur={() => setSure(false)} onClick={() => (sure ? onClear() : setSure(true))}>{sure ? t('reallyDelete') : t('clearPile')}</button></section>}
       <Photos />
     </Modal>

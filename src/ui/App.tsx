@@ -8,7 +8,7 @@ import { startSync } from '../data/sync.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
 import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
-import { mergeTiles, steady } from '../domain/stock.ts';
+import { UNSORTED, mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
 import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
 import { Modal, useDebounced } from './controls.tsx';
@@ -25,6 +25,7 @@ import { CatalogGrid, OwnedGrid } from './Grid.tsx';
 import { ImportDialog } from './Import.tsx';
 import { Nav } from './Nav.tsx';
 import { Settings } from './Settings.tsx';
+import { SortUnsorted } from './Sorting.tsx';
 import { SetsPage } from './Sets.tsx';
 import { useSets } from './useSets.ts';
 import { SyncDialog } from './Sync.tsx';
@@ -190,6 +191,7 @@ export function App() {
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {!listing && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
+          {place === UNSORTED.id && !marking && !!version && !!own?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
           {!version ? <Waiting />
             : view.kind === 'lists' ? <ListsPage /> : deck && listing ? <DeckView key={deck.id} l={deck} />
             : shelf ? <SetsPage find={text} />
@@ -219,6 +221,7 @@ export function App() {
       {d?.type === 'move' && <MoveDialog to={d.to} many={d.many} />}
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
+      {d?.type === 'sort' && <SortUnsorted />}
       {d?.type === 'edit' && <EditDialog />}
       {d?.type === 'slot' && <SlotDialog id={d.id} />}
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}

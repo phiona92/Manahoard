@@ -49,7 +49,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       {!shut('decks') && <ul>{of('deck').map(item)}</ul>}
       {bySet.length > 0 && <>{head('sets', t('setsTab'))}{!shut('sets') && <ul>{bySet.map(([code, n]) => { const name = names.get(code)?.name ?? ''; return (
         <li key={code}><button aria-current={view.kind === 'set' && view.code === code ? 'page' : undefined} title={`${code.toUpperCase()} – ${name}`} onClick={() => show({ kind: 'set', code })}><span><b>{code.toUpperCase()}</b> – {name}</span><em>{num(n)}</em></button></li>); })}</ul>}</>}
-      {[...places.values()].some((l) => l.kind === 'deck') && <>{head('lists', t('lists'))}{!shut('lists') && <ul><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul>}</>}
+      {places.size > 1 && <>{head('lists', t('lists'))}{!shut('lists') && <ul><li><button onClick={() => { usePrefs.setState((p) => ({ scan: { ...p.scan, auto: true } })); show({ kind: 'scan' }); }}><span>{t('sortTitle')}</span></button></li><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul>}</>}
       {lent.length > 0 && <>{head('lent', t('lentOut'))}{!shut('lent') && <ul>{lent.map(item)}</ul>}</>}
       <ul className={sheet ? 'nav-sync' : 'nav-end'}><li><SyncItem /></li>{!sheet && <li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li>}</ul>
     </nav>
