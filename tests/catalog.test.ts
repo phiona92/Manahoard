@@ -193,3 +193,17 @@ describe('matching lists', () => {
     expect(look({ name: 'Zzyzx Qwrt' })).toEqual({ match: null, problem: 'missing', options: [] });
   });
 });
+
+describe('facts for decks', () => {
+  it('knows what the rules need, by exact name', () => {
+    const [m, b] = c.facts(['Den Mother', 'Thunder Bolt', 'Nobody'], 'de');
+    expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: false, ci: 16, legal: 'l', limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
+    expect(b).toMatchObject({ mv: 1, eur: 2.5, localType: 'Spontanzauber' });
+    expect(c.facts(['Hidden Ace', 'Paper Crane'], 'en').map((x) => [x.legal, x.gc])).toEqual([['b', false], ['l', true]]);
+  });
+  it('lists all versions, those with the same picture first', () => {
+    const v = c.versions('aaa', '10', 'de')!;
+    expect([v.name, v.local, v.prints.length, v.prints[0]!.same]).toEqual(['Thunder Bolt', 'Donnerschlag', 3, true]);
+    expect(c.versions('zzz', '1', 'de')).toBeNull();
+  });
+});

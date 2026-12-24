@@ -3,7 +3,7 @@ import { deleteLocation, saveLocation, useCollection } from '../data/db.ts';
 import { deckCode } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
-import { close, locale, show, useUi } from '../store.ts';
+import { close, locale, open, show, useUi } from '../store.ts';
 import { num, t } from '../i18n.ts';
 import { edit, moveTo, placeName } from './actions.ts';
 import { useChosen } from './Bar.tsx';
@@ -75,10 +75,12 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
   const [code, setCode] = useState(old?.code ?? '');
   const [color, setColor] = useState(old?.color);
   const [ask, setAsk] = useState(false);
+  const [proxies, setProxies] = useState(!!old?.proxies);
+  const [rules, setRules] = useState(!old?.loose);
   const deck = kind === 'deck';
   const inside = [...stock.values()].filter((s) => s.loc === id).reduce((n, s) => n + s.qty, 0);
   const taken = [...places.values()].filter((l) => l.kind === 'deck' && l.id !== id).map((l) => l.code ?? '');
-  const save = async () => { const x = await saveLocation({ id, kind, name, code, color }); close(); if (!id) show({ kind: 'place', id: x }); };
+  const save = async () => { const x = await saveLocation({ id, kind, name, code, color, ...(kind === 'deck' ? { proxies, loose: !rules } : {}) }); close(); if (!id) show({ kind: 'place', id: x }); };
   const remove = async (cards: 'keep' | 'remove') => { close(); if (useUi.getState().view.kind === 'place') show({ kind: 'all' }); await deleteLocation(old!, cards); };
   const title = old ? t(old.kind === 'deck' ? 'editDeck' : 'editFolder') : t(deck ? 'newDeck' : 'newFolder');
   return (
@@ -89,6 +91,9 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
         {deck && <>
           <div className="fields"><label>{t('code')}<input className="text" value={code} maxLength={2} placeholder={name.trim() ? deckCode(name, taken) : ''} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label></div>
           <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map((x) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={x} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>
+          <label className="check"><input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} />{t('checkRules')}</label>
+          <label className="check"><input type="checkbox" checked={proxies} onChange={(e) => setProxies(e.target.checked)} />{t('allowProxies')}</label>
+          {!old && <button type="button" className="btn full spaced" onClick={() => open({ type: 'deckImport' })}>{t('importDeckList')}</button>}
         </>}
         <div className="foot">
           {old && !ask && <button type="button" className="btn danger" onClick={() => (inside ? setAsk(true) : void remove('keep'))}>{t('del')}</button>}

@@ -1,0 +1,109 @@
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { allocate, checkCommander, curve, deckText, groupOf, isBasic, slot } from '../src/domain/decks.ts';
+import type { Board, Facts, Slot } from '../src/domain/decks.ts';
+import { deckSlots, readList } from '../src/domain/import.ts';
+import { UNSORTED, stockOf } from '../src/domain/stock.ts';
+import type { Location } from '../src/domain/stock.ts';
+
+const deck = (id: string, x: Partial<Location> = {}): Location => ({ id, kind: 'deck', name: id, code: id, at: '', ...x });
+const places = (...l: Location[]) => new Map<string, Location>([UNSORTED, { id: 'box', kind: 'box' as const, name: 'Box', at: '' }, { id: 'kim', kind: 'lent' as const, name: 'Kim', at: '' }, ...l].map((p) => [p.id, p]));
+const own = (...c: [name: string, loc: string, qty?: number, traits?: string, cn?: string][]) =>
+  stockOf(c.map(([name, loc, qty = 1, traits = '', cn = name.length + name[0]!], i) => ({ id: String(i), batch: '', at: '1', qty, from: null, to: `aaa|${cn}|en|nonfoil|NM|${traits}|${loc}`, name })));
+const list = (d: string, ...c: [name: string, qty?: number, board?: Board][]): Slot[] => c.map(([n, q = 1, b = 'main']) => ({ ...slot(d, b, n, q), at: '' }));
+const run = (s: Slot[], stock: ReturnType<typeof own>, p: ReturnType<typeof places>, basics = true) => allocate(s, stock.values(), p, { basics });
+const row = (a: ReturnType<typeof run>, d: string, name: string) => { const r = a.decks.get(d)!.rows.find((x) => x.slot.name === name)!; return [r.here, r.pulls.map((x) => `${x.qty} ${x.stack.loc}`), r.busy.map((x) => `${x.qty} ${x.loc}`), r.missing]; };
+
+describe('who gets which card', () => {
+  it('tells apart: in the deck, free elsewhere, busy, missing', () => {
+    const a = run(list('A', ['Ring'], ['Bolt'], ['Crane'], ['Ghost'], ['Loan']), own(['Ring', 'A'], ['Bolt', 'box'], ['Crane', 'B'], ['Loan', 'kim']), places(deck('A'), deck('B')));
+    expect(row(a, 'A', 'Ring')).toEqual([1, [], [], 0]);
+    expect(row(a, 'A', 'Bolt')).toEqual([0, ['1 box'], [], 0]);
+    expect(row(a, 'A', 'Crane')).toEqual([0, [], ['1 B'], 0]);
+    expect(row(a, 'A', 'Ghost')).toEqual([0, [], [], 1]);
+    expect(row(a, 'A', 'Loan')).toEqual([0, [], ['1 kim'], 0]);
+    expect(a.decks.get('A')).toMatchObject({ want: 5, here: 1, free: 1, busy: 2, missing: 1 });
+  });
+  it('serves decks in their order, and only sets a copy aside once', () => {
+    const s = [...list('A', ['Ring']), ...list('B', ['Ring'])], stock = own(['Ring', 'box']);
+    const a = run(s, stock, places(deck('A', { rank: 1 }), deck('B', { rank: 0 })));
+    expect(row(a, 'B', 'Ring')).toEqual([0, ['1 box'], [], 0]);
+    expect(row(a, 'A', 'Ring')).toEqual([0, [], [], 1]);
+    expect([...a.short]).toEqual(['Ring']);
+    expect([...a.planned.values()]).toEqual([[{ deck: 'B', qty: 1 }]]);
+  });
+  it('offers what lies unlisted in another deck, and names what does not belong', () => {
+    const a = run([...list('A', ['Ring']), ...list('B', ['Bolt'])], own(['Ring', 'B', 2], ['Bolt', 'B']), places(deck('A'), deck('B')));
+    expect(row(a, 'A', 'Ring')).toEqual([0, ['1 B'], [], 0]);
+    expect(a.decks.get('B')!.extra.map((x) => [x.stack.name, x.qty])).toEqual([['Ring', 1]]);
+  });
+  it('leaves decks without a list alone', () => {
+    const a = run(list('A', ['Ring']), own(['Ring', 'B']), places(deck('A'), deck('B')));
+    expect(row(a, 'A', 'Ring')).toEqual([0, [], ['1 B'], 0]);
+    expect(a.decks.get('B')!.extra).toEqual([]);
+  });
+  it('takes basic lands as given unless told otherwise', () => {
+    const s = list('A', ['Forest', 10]), stock = own(['Forest', 'A', 4]);
+    expect(run(s, stock, places(deck('A'))).decks.get('A')).toMatchObject({ here: 4, basic: 6, missing: 0 });
+    expect(run(s, stock, places(deck('A')), false).decks.get('A')).toMatchObject({ here: 4, missing: 6 });
+    expect(['Snow-Covered Island', 'Wastes', 'Forest Bear'].map(isBasic)).toEqual([true, true, false]);
+  });
+  it('counts proxies only where the deck allows them', () => {
+    const s = list('A', ['Ring']), stock = own(['Ring', 'A', 1, 'p']);
+    expect(run(s, stock, places(deck('A'))).decks.get('A')).toMatchObject({ here: 0, missing: 1 });
+    expect(run(s, stock, places(deck('A', { proxies: true }))).decks.get('A')).toMatchObject({ here: 1, missing: 0 });
+  });
+  it('prefers the printing the list names and ignores the maybeboard', () => {
+    const s = [{ ...list('A', ['Ring'])[0]!, pin: { set: 'aaa', cn: '9' } }, ...list('A', ['Bolt', 1, 'maybe'])];
+    const a = run(s, own(['Ring', 'unsorted', 1, '', '1'], ['Ring', 'box', 1, '', '9'], ['Bolt', 'box']), places(deck('A')));
+    expect(row(a, 'A', 'Ring')[1]).toEqual(['1 box']);
+    expect(a.decks.get('A')).toMatchObject({ want: 1 });
+  });
+  it('never hands out more than there is, and always adds up', () => {
+    const name = fc.constantFrom('Ring', 'Bolt', 'Crane'), loc = fc.constantFrom('A', 'B', 'C', 'box', 'unsorted', 'kim');
+    fc.assert(fc.property(fc.array(fc.tuple(name, loc, fc.integer({ min: 1, max: 4 })), { maxLength: 12 }), fc.array(fc.tuple(fc.constantFrom('A', 'B', 'C'), name, fc.integer({ min: 1, max: 4 })), { maxLength: 8 }), (c, w) => {
+      const stock = own(...c), slots = [...new Map(w.map(([d, n, q]) => [`${d}${n}`, list(d, [n, q])[0]!])).values()];
+      const a = run(slots, stock, places(deck('A'), deck('B'), deck('C')));
+      const used = new Map<string, number>();
+      for (const d of a.decks.values()) {
+        expect(d.here + d.basic + d.free + d.busy + d.missing).toBe(d.want);
+        for (const r of d.rows) { expect(r.here + r.basic + r.pulls.reduce((n, p) => n + p.qty, 0) + r.busy.reduce((n, p) => n + p.qty, 0) + r.missing).toBe(r.slot.qty); for (const p of r.pulls) used.set(p.stack.key, (used.get(p.stack.key) ?? 0) + p.qty); }
+      }
+      for (const [k, n] of used) expect(n).toBeLessThanOrEqual(stock.get(k)!.qty);
+    }));
+  });
+});
+
+describe('commander rules', () => {
+  const fact = (name: string, x: Partial<Facts> = {}): Facts => ({ name, local: null, type: 'Creature', localType: null, mana: '', mv: 2, ci: 0, legal: 'l', gc: false, leads: false, partner: false, limit: 1, o: 1, p: 1, sid: '', eur: null, tokens: [], ...x });
+  const facts = new Map([fact('Boss', { leads: true, ci: 1 }), fact('Pal', { leads: true, partner: true }), fact('Red', { ci: 8 }), fact('Bad', { legal: 'b' }), fact('Rat', { limit: Infinity }), fact('Plain'), fact('Forest', { type: 'Basic Land — Forest', mv: 0 })].map((f) => [f.name, f]));
+  const kinds = (...c: [string, number?, Board?][]) => checkCommander(list('A', ...c), facts).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : i.kind === 'count' ? `count ${i.n}` : i.kind));
+  it('accepts a proper deck', () => { expect(kinds(['Boss', 1, 'commander'], ['Rat', 30], ['Forest', 68], ['Plain'])).toEqual([]); });
+  it('finds what is wrong', () => {
+    expect(kinds(['Boss', 1, 'commander'], ['Red'], ['Bad'], ['Plain', 2], ['Who'])).toEqual(['count 6', 'banned: Bad', 'identity: Red', 'copies: Plain', 'unknown: Who']);
+    expect(kinds(['Rat', 100])).toEqual(['noCommander']);
+    expect(kinds(['Plain', 1, 'commander'], ['Pal', 1, 'commander'], ['Rat', 98])).toEqual(['leader: Plain', 'pair: Plain,Pal']);
+  });
+  it('sorts cards into groups and a curve', () => {
+    expect(['Artifact Creature — Golem', 'Land Creature — Forest Dryad', 'Artifact Land', 'Instant // Land', 'Legendary Enchantment'].map(groupOf)).toEqual(['creatures', 'creatures', 'lands', 'spells', 'enchantments']);
+    expect(curve(list('A', ['Boss', 1, 'commander'], ['Forest', 9], ['Red', 3], ['Plain', 1, 'maybe']), facts)).toEqual([0, 4, 0, 0, 0, 0]);
+  });
+});
+
+describe('reading decklists', () => {
+  const boards = (s: string) => readList(s).rows.map((r) => `${r.qty} ${r.name} ${r.board}`);
+  it('knows the headings of Arena and Moxfield', () => {
+    expect(boards('Commander\n1 Boss (AAA) 1\n\nDeck\n1 Ring\n\nSideboard\n2 Bolt')).toEqual(['1 Boss commander', '1 Ring main', '2 Bolt side']);
+    expect(boards('// COMMANDER\n1 Boss\n// CREATURES (1)\n1 Pal\nSB: 1 Bolt\n1 Ring *CMDR*')).toEqual(['1 Boss commander', '1 Pal main', '1 Bolt side', '1 Ring commander']);
+  });
+  it('knows the categories of Archidekt and files from MTGO', () => {
+    expect(boards('1x Boss (aaa) 1 [Commander{top}]\n1x Ring (aaa) 2 *F* [Ramp]\n1x Bolt (aaa) 3 [Maybeboard{noDeck}{noPrice},Burn]')).toEqual(['1 Boss commander', '1 Ring main', '1 Bolt maybe']);
+    expect(boards('<Deck><Cards CatID="1" Quantity="4" Sideboard="false" Name="Will O&apos;Wisp" /><Cards CatID="2" Quantity="1" Sideboard="true" Name="Fire/Ice" /></Deck>')).toEqual(["4 Will O'Wisp main", '1 Fire // Ice side']);
+  });
+  it('adds up and survives its own export', () => {
+    const rows = readList('2 Ring\n1 Ring (AAA) 5\nSideboard\n1 Ring').rows.map((row) => ({ row, match: { set: 'aaa', cn: '5', name: 'Ring', setName: '', released: '', finishes: 1 } }));
+    const s = deckSlots('A', rows);
+    expect(s.map((x) => [x.board, x.qty])).toEqual([['main', 3], ['side', 1]]);
+    expect(boards(deckText(s.map((x) => ({ ...x, at: '' }))))).toEqual(['3 Ring main', '1 Ring side']);
+  });
+});

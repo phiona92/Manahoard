@@ -76,7 +76,8 @@ export function ActionSheet() {
   const prices = usePrefs((s) => s.prices);
   const scope = useUi((s) => s.scope);
   if (!c) return null;
-  const free = c.tile.stacks.filter((s) => !['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '')).reduce((n, s) => n + s.qty, 0);
+  const { planned } = useCollection.getState().decks;
+  const free = c.tile.stacks.filter((s) => !['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '')).reduce((n, s) => n + s.qty - (planned.get(s.key) ?? []).reduce((k, x) => k + x.qty, 0), 0);
   return (
     <section className="sheet-bar" aria-label={c.label}>
       <div className="sheet-head"><h2>{c.label}</h2><span>×{c.tile.qty}, {free} {t('free').toLowerCase()}{prices && c.row?.eur != null && ` · ${euro(c.row.eur)}`}</span></div>

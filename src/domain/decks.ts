@@ -29,7 +29,7 @@ export interface Row {
   /** Owned, but busy: needed by another deck or lent. */ busy: { loc: string; qty: number }[];
   missing: number;
 }
-export interface DeckState { rows: Row[]; /** In the deck, but not on its list. */ extra: Pull[]; want: number; here: number; free: number; busy: number; missing: number }
+export interface DeckState { rows: Row[]; /** In the deck, but not on its list. */ extra: Pull[]; want: number; here: number; /** Basic lands taken as given. */ basic: number; free: number; busy: number; missing: number }
 export interface Allocation {
   decks: Map<string, DeckState>;
   /** Copies set aside, by pile. */ planned: Map<StackKey, { deck: string; qty: number }[]>;
@@ -75,7 +75,7 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
     const list = (lists.get(d.id) ?? []).sort((a, b) => BOARDS.indexOf(a.board) - BOARDS.indexOf(b.board) || a.name.localeCompare(b.name));
     states.set(d.id, {
       rows: list.map((x) => ({ slot: x, here: x.board === 'maybe' ? 0 : sum(take(d, x, x.qty, (c) => c.s.loc === d.id)), basic: 0, pulls: [], busy: [], missing: 0 })),
-      extra: [], want: 0, here: 0, free: 0, busy: 0, missing: 0,
+      extra: [], want: 0, here: 0, basic: 0, free: 0, busy: 0, missing: 0,
     });
   }
   // 2. Free copies go to the decks in their order; so do cards another deck holds without listing them.
@@ -104,7 +104,8 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
       r.missing = need;
       if (!r.basic) wanted.set(r.slot.name, (wanted.get(r.slot.name) ?? 0) + r.slot.qty);
       st.want += r.slot.qty;
-      st.here += r.here + r.basic;
+      st.here += r.here;
+      st.basic += r.basic;
       st.free += sum(r.pulls);
       st.busy += sum(r.busy);
       st.missing += r.missing;

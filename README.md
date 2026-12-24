@@ -8,12 +8,13 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 
 - Card search in English and German
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
+- Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
 - Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
 - Export to ManaBox CSV or text, and full backups
 - Current Cardmarket prices, updated daily
-- A test version of the scanner that recognises cards by their picture, on the device and without any AI model
+- A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It does not read the collector number yet, so some printings have to be picked by hand
 
-Decklists, sync and the finished scanner follow; see [docs/PLAN.md](docs/PLAN.md) (German).
+Sync between devices follows; see [docs/PLAN.md](docs/PLAN.md) (German).
 
 ## Run it
 

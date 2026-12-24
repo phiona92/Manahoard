@@ -1,0 +1,137 @@
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useState } from 'react';
+import { resolve, useCatalog } from '../data/client.ts';
+import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
+import { byRank } from '../domain/decks.ts';
+import type { Board } from '../domain/decks.ts';
+import { deckSlots, read } from '../domain/import.ts';
+import type { Match, Resolved, Table, Wanted } from '../domain/import.ts';
+import { UNSORTED, keyOf } from '../domain/stock.ts';
+import { num, t } from '../i18n.ts';
+import { close, open, show, toast, usePrefs, useUi } from '../store.ts';
+import { placeName } from './actions.ts';
+import { Modal, Seg } from './controls.tsx';
+import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
+import { deckText } from '../domain/decks.ts';
+import { DeckMark } from './Nav.tsx';
+import { useFacts } from './useFacts.ts';
+
+/** One line of a decklist: how many, where they are, and what to do about it. */
+export function SlotDialog({ id }: { id: string }) {
+  const { slots, decks, places } = useCollection();
+  const s = slots.find((x) => x.id === id);
+  const x = useFacts(s ? [s.name] : []).get(s?.name ?? '');
+  if (!s) return null;
+  const r = decks.decks.get(s.deck)?.rows.find((y) => y.slot.id === id);
+  const name = x?.local ?? s.name;
+  return (
+    <Modal title={<>{name}{x?.local && x.local !== s.name && <small>{s.name}</small>}</>} onClose={close}>
+      {r && s.board !== 'maybe' && <ul className="where-list">
+        {r.here > 0 && <li><span>{t('s_here')}</span><b>×{r.here}</b></li>}
+        {r.basic > 0 && <li><span>{t('basicTaken')}</span><b>×{r.basic}</b></li>}
+        {r.pulls.map((p) => <li key={p.stack.key}><span>{placeName(places.get(p.stack.loc))}<em>{p.stack.set.toUpperCase()} {p.stack.lang.toUpperCase()} {p.stack.cond}</em></span><b>×{p.qty}</b><button className="btn" onClick={() => void fetchCards([{ pull: p, deck: s.deck }], name)}>{t('putIn')}</button></li>)}
+        {r.busy.map((b) => <li key={b.loc}><span>{t('inPlace', { p: placeName(places.get(b.loc)) })}<em>{t('neededThere')}</em></span><b>×{b.qty}</b></li>)}
+        {r.missing > 0 && <li><span className="miss">{t('s_missing')}</span><b>×{r.missing}</b></li>}
+      </ul>}
+      <div className="fields spaced">
+        <label>{t('copies')}<span className="stepper"><button className="btn icon" onClick={() => { if (s.qty === 1) close(); void setQty(s, s.qty - 1, name); }} aria-label={t('minus1')}>−</button><output>{s.qty}</output><button className="btn icon" onClick={() => void setQty(s, s.qty + 1, name)} aria-label={t('plus1')}>+</button></span></label>
+        <label>{t('boardOf')}<select value={s.board} onChange={(e) => { close(); void setBoard(s, e.target.value as Board, name); }}><option value="commander">{t('commanderCard')}</option><option value="main">{t('mainDeck')}</option><option value="side">{t('sideboard')}</option><option value="maybe">{t('maybeboard')}</option></select></label>
+      </div>
+      <div className="foot"><button className="btn danger" onClick={() => { close(); void setQty(s, 0, name); }}>{t('offList')}</button>{x && <button className="btn" onClick={() => open({ type: 'card', o: x.o, p: x.p })}>{t('showCard')}</button>}<button className="btn primary" onClick={close}>{t('done')}</button></div>
+    </Modal>
+  );
+}
+
+export function DeckMenu({ id }: { id: string }) {
+  const { places, slots, stock } = useCollection();
+  const l = places.get(id);
+  const [to, setTo] = useState(UNSORTED.id);
+  const [taking, setTaking] = useState(false);
+  if (!l) return null;
+  const inside = [...stock.values()].some((s) => s.loc === id && s.qty > 0), list = slots.filter((s) => s.deck === id);
+  return (
+    <Modal title={l.name} onClose={close}>
+      <div className="menu-list">
+        <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
+        <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
+        <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
+        <button className="btn" onClick={() => open({ type: 'deckOrder' })}>{t('deckOrder')}</button>
+        <button className="btn" disabled={!inside} aria-expanded={taking} onClick={() => setTaking(!taking)}>{t('takeApart')}</button>
+        {taking && <div className="panel"><p>{t('takeApartHint')}</p><label className="stack">{t('goalTo')}<select value={to} onChange={(e) => setTo(e.target.value)}>{[...places.values()].filter((p) => ['box', 'binder', 'unsorted'].includes(p.kind)).map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}</select></label><button className="btn primary" onClick={() => { close(); void dismantle(l, to); }}>{t('takeApart')}</button></div>}
+      </div>
+    </Modal>
+  );
+}
+
+export function DeckOrder() {
+  const places = useCollection((s) => s.places);
+  const decks = [...places.values()].filter((l) => l.kind === 'deck').sort(byRank);
+  const move = (i: number, by: number) => { const ids = decks.map((d) => d.id); [ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!]; void rankDecks(ids); };
+  return (
+    <Modal title={t('deckOrder')} onClose={close}><p className="soft">{t('deckOrderHint')}</p>
+      <ol className="order">{decks.map((d, i) => <li key={d.id}><DeckMark l={d} /><span>{d.name}</span><button className="btn icon" disabled={!i} onClick={() => move(i, -1)} aria-label={`${d.name}: ${t('up')}`}><ArrowUp /></button><button className="btn icon" disabled={i === decks.length - 1} onClick={() => move(i, 1)} aria-label={`${d.name}: ${t('down')}`}><ArrowDown /></button></li>)}</ol>
+      <div className="foot"><button className="btn primary" onClick={close}>{t('done')}</button></div></Modal>
+  );
+}
+
+/** A decklist from another site, as text or file. */
+export function DeckImport({ id }: { id?: string }) {
+  const { places, slots } = useCollection();
+  const ready = useCatalog((s) => s.state === 'ready');
+  const deck = id ? places.get(id) : undefined;
+  const [text, setText] = useState('');
+  const [name, setName] = useState(deck?.name ?? '');
+  const [got, setGot] = useState<{ table: Table; found: Resolved[] } | null>(null);
+  const [state, setState] = useState<'idle' | 'busy' | 'empty'>('idle');
+  const [have, setHave] = useState<'list' | 'cards'>('list');
+  const [lead, setLead] = useState('');
+  const { scan } = usePrefs.getState();
+  const load = async (s: string, file?: string) => {
+    setState('busy');
+    const table = read(s);
+    if (!table.rows.length) return setState('empty');
+    const found = await resolve(table.rows);
+    if (file && !name) setName(file.replace(/\.[a-z]+$/i, '').replace(/[_-]+/g, ' ').trim());
+    setGot({ table, found });
+    setState('idle');
+  };
+  const old = deck ? slots.filter((s) => s.deck === deck.id) : [];
+  if (!got) return (
+    <Modal title={deck ? t('pasteList') : t('deckImportTitle')} back={deck ? undefined : () => open({ type: 'location', kind: 'deck' })} onClose={close}>
+      <label className="paste first">{t('deckPaste')}<textarea rows={9} value={text} placeholder={'Commander\n1 …\n\nDeck\n1 Sol Ring\n1 …'} onChange={(e) => setText(e.target.value)} /></label>
+      <p className="soft">{t('deckPasteHint')}</p>
+      {/^https?:\/\//.test(text.trim()) && <p className="hint warn flat">{t('noLinks')}</p>}
+      {state === 'empty' && <p className="hint warn flat" role="alert">{t('unreadable')}</p>}
+      <div className="foot"><label className="btn file"><input type="file" accept=".txt,.csv,.dek,.dec,text/plain,text/csv" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size < 5e6) void f.text().then((s) => load(s, f.name)); }} />{t('pick')}</label><button className="btn primary" disabled={!text.trim() || !ready || state === 'busy'} onClick={() => void load(text)}>{t(state === 'busy' ? 'reading' : 'readIt')}</button></div>
+    </Modal>);
+
+  const { table, found } = got;
+  const lines = table.rows.flatMap((row, i): { row: Wanted; match: Match }[] => { const m = found[i]!.match; return m ? [{ row, match: m }] : []; });
+  const lost = table.rows.filter((_, i) => !found[i]!.match), guessed = table.rows.flatMap((r, i) => (found[i]!.problem === 'spelling' ? [`${r.name} → ${found[i]!.match!.name}`] : []));
+  const leads = lines.some((l) => l.row.board === 'commander');
+  const names = [...new Set(lines.map((l) => l.match.name))].sort();
+  const total = lines.reduce((n, l) => n + l.row.qty, 0);
+  const go = async () => {
+    const deckId = deck?.id ?? await saveLocation({ kind: 'deck', name: name.trim() || t('newDeck') });
+    const fixed = lines.map((l) => (!leads && lead && l.match.name === lead ? { ...l, row: { ...l.row, board: 'commander' as const } } : l));
+    const next = deckSlots(deckId, fixed), kept = new Set(next.map((s) => s.id));
+    const drafts = have === 'cards' ? fixed.filter((l) => l.row.board !== 'maybe').map(({ row, match }) => ({ qty: row.qty, from: null, to: keyOf({ set: match.set, cn: match.cn, lang: row.lang || scan.lang, finish: row.finish, cond: row.cond, traits: row.traits, loc: deckId }), name: match.name })) : [];
+    // A new list takes the place of the old one.
+    await commit(drafts.length ? 'add' : 'edit', name.trim() || deck?.name || t('newDeck'), drafts, { slots: [...next, ...old.filter((s) => !kept.has(s.id)).map((s) => ({ ...s, deleted: true }))] });
+    useUi.setState({ deckTab: 'list' });
+    show({ kind: 'place', id: deckId });
+    toast(t('listRead', { n: num(total) }), true);
+  };
+  return (
+    <Modal title={deck?.name ?? t('deckImportTitle')} back={() => setGot(null)} onClose={close}>
+      {!deck && <div className="fields"><label className="wide">{t('name')}<input className="text" value={name} maxLength={60} placeholder={t('newDeck')} onChange={(e) => setName(e.target.value)} /></label></div>}
+      <p className="tags"><span className="tag good">{t('nCards', { n: num(total) })}</span>{guessed.length > 0 && <span className="tag warn">{t('check2', { n: num(guessed.length) })}</span>}{lost.length > 0 && <span className="tag bad">{t('missing2', { n: num(lost.length) })}</span>}</p>
+      {guessed.length > 0 && <p className="soft">{guessed.join(', ')}</p>}
+      {lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{lost.map((r) => r.name).join(', ')}</b></span></p>}
+      {!leads && <div className="fields spaced"><label className="wide">{t('whoLeads')}<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">{t('nobody')}</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label></div>}
+      <div className="spaced"><Seg<'list' | 'cards'> label={t('haveDeck')} value={have} options={[['list', t('listOnly')], ['cards', t('withCards')]]} onChange={setHave} /><p className="soft">{t(have === 'list' ? 'listOnlyHint' : 'withCardsHint')}</p></div>
+      {old.length > 0 && <p className="soft">{t('replacesList')}</p>}
+      <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!lines.length} onClick={() => void go()}>{t(deck ? 'takeList' : 'createDeck')}</button></div>
+    </Modal>
+  );
+}

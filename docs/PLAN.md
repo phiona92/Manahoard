@@ -124,7 +124,7 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 
 ## 7. Import, Löschen, Cloud
 
-**Decks importieren** aus Archidekt, Moxfield, MTGO, Arena und anderen: als Text oder Datei, eingefügt oder ausgewählt. Das funktioniert auf jedem Gerät. Ein Import über den **Link** eines Decks hängt davon ab, ob die Seite Zugriffe aus fremden Webseiten erlaubt. Ohne eigenen Server lässt sich das nicht umgehen. Ich prüfe es vor Phase 3 und erwarte bei Moxfield eher ein Nein.
+**Decks importieren** aus Archidekt, Moxfield, MTGO, Arena und anderen: als Text oder Datei, eingefügt oder ausgewählt. Das funktioniert auf jedem Gerät. Ein Import über den **Link** eines Decks hängt davon ab, ob die Seite Zugriffe aus fremden Webseiten erlaubt. Ohne eigenen Server lässt sich das nicht umgehen. Geprüft am 24.12.2026: Weder Archidekt noch Moxfield dokumentieren einen solchen Zugang, und Moxfield soll fremde Zugriffe blockieren. Die App bittet deshalb um den Textexport.
 
 **ManaBox:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
 
@@ -149,9 +149,9 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 | 0b | Ecken finden ✓, Testseite ✓, danach Nummer lesen. Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
 | 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
 | 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
-| 3 | Decks mit Import, Marker, Ziehliste, Commander-Prüfung | Zuteilung vollständig getestet |
+| 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
 | 4 | Sync über Ordner, dann OneDrive | Zwei Geräte offline geändert, danach identisch, die drei Fälle aus Abschnitt 4 als Test |
-| 5 | Scanner vollständig, mit Benchmark | Ziele erreicht oder bewusst angepasst |
+| 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, offen sind Sammlernummer, Deck per Scan prüfen und Einsortier-Modus | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe, Feinschliff, Barrierefreiheit, README | Deck öffnet sich in Overboard |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.

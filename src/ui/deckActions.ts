@@ -1,0 +1,67 @@
+import { commit, useCollection } from '../data/db.ts';
+import { slot, slotId } from '../domain/decks.ts';
+import type { Allocation, Board, Pull, Slot, SlotDraft } from '../domain/decks.ts';
+import { change } from '../domain/stock.ts';
+import type { Location } from '../domain/stock.ts';
+import { num, t } from '../i18n.ts';
+import { toast } from '../store.ts';
+import { placeName } from './actions.ts';
+
+export const listOf = (deck: string) => useCollection.getState().slots.filter((s) => s.deck === deck);
+const entry = (deck: string, board: Board, name: string) => useCollection.getState().slots.find((s) => s.id === slotId(deck, board, name));
+
+export async function addToList(deck: string, name: string, label: string, n = 1, board: Board = 'main') {
+  const old = entry(deck, board, name);
+  await commit('edit', label, [], { slots: [slot(deck, board, name, (old?.qty ?? 0) + n, old?.pin)] });
+}
+export async function setQty(s: Slot, qty: number, label: string) {
+  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, qty, s.pin)] });
+}
+/** To another board; two entries of the same card there become one. */
+export async function setBoard(s: Slot, board: Board, label: string) {
+  if (board === s.board) return;
+  const there = entry(s.deck, board, s.name);
+  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, 0, s.pin), slot(s.deck, board, s.name, s.qty + (there?.qty ?? 0), s.pin ?? there?.pin)] });
+}
+/** Puts cards where the pull list wants them. */
+export async function fetchCards(items: { pull: Pull; deck: string }[], label: string) {
+  const drafts = items.flatMap(({ pull, deck }) => change(pull.stack, pull.qty, { loc: deck }));
+  await commit('move', label, drafts);
+  const n = drafts.reduce((k, d) => k + d.qty, 0), decks = new Set(items.map((i) => i.deck));
+  const to = decks.size === 1 ? placeName(useCollection.getState().places.get([...decks][0]!)) : t('decks');
+  toast(t('moved', { n: num(n), c: label, p: to }), true);
+}
+/** Writes down what lies in the deck right now, on top of what the list has. */
+export async function listContents(deck: Location, only?: Pull[]) {
+  const { stock } = useCollection.getState();
+  const cards = only ?? [...stock.values()].filter((s) => s.loc === deck.id && s.qty > 0).map((stack) => ({ stack, qty: stack.qty }));
+  const out = new Map<string, SlotDraft>();
+  for (const { stack: s, qty } of cards) {
+    if (!s.name) continue;
+    const id = slotId(deck.id, 'main', s.name), old = out.get(id) ?? entry(deck.id, 'main', s.name);
+    out.set(id, slot(deck.id, 'main', s.name, (old?.qty ?? 0) + qty, old?.pin ?? { set: s.set, cn: s.cn }));
+  }
+  await commit('edit', deck.name, [], { slots: [...out.values()] });
+}
+export async function dismantle(deck: Location, to: string) {
+  const { stock, places } = useCollection.getState();
+  const drafts = [...stock.values()].filter((s) => s.loc === deck.id && s.qty > 0).flatMap((s) => change(s, s.qty, { loc: to }));
+  await commit('move', deck.name, drafts);
+  toast(t('dismantled', { n: num(drafts.reduce((k, d) => k + d.qty, 0)), p: placeName(places.get(to)) }), true);
+}
+
+export interface Errand { pull: Pull; deck: string }
+/** All cards to fetch, by the place they are in, so nobody opens a box twice. */
+export function errands(a: Allocation, places: Map<string, Location>, only?: string): { place: Location; items: Errand[] }[] {
+  const by = new Map<string, Errand[]>();
+  for (const [deck, d] of a.decks) if (!only || deck === only) for (const r of d.rows) for (const pull of r.pulls) by.set(pull.stack.loc, [...(by.get(pull.stack.loc) ?? []), { pull, deck }]);
+  return [...by].flatMap(([loc, items]) => { const place = places.get(loc); return place ? [{ place, items: items.sort((x, y) => (x.pull.stack.name ?? '').localeCompare(y.pull.stack.name ?? '')) }] : []; }).sort((x, y) => placeName(x.place).localeCompare(placeName(y.place)));
+}
+export function toBuy(a: Allocation, only?: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [deck, d] of a.decks) if (!only || deck === only) for (const r of d.rows) { const n = r.missing; if (n > 0) out.set(r.slot.name, (out.get(r.slot.name) ?? 0) + n); }
+  return new Map([...out].sort((x, y) => x[0].localeCompare(y[0])));
+}
+export async function copyText(text: string, done: string) {
+  try { await navigator.clipboard.writeText(text); toast(done); } catch { toast(t('noClipboard')); }
+}

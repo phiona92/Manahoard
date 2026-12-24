@@ -92,6 +92,11 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Decklisten merken sich Kartennamen,** nicht Auflagen. Nennt eine Liste eine Auflage, ist das ein Wunsch, und jede andere Fassung zählt auch.
+- **Zuteilung in drei Schritten:** Was im Deck liegt, gehört dem Deck. Freie Karten gehen in der Reihenfolge der Decks weg, ebenso Karten, die in einem anderen Deck liegen, dort aber nicht auf der Liste stehen. Der Rest ist anderswo gebraucht oder fehlt. Gespeichert wird davon nichts.
+- **Decks ohne Liste** werden nicht als Quelle angeboten, sonst würde die App vorschlagen, sie zu plündern. Beim Import neu angelegte Decks bekommen ihre Liste automatisch aus dem Inhalt.
+- **Standardländer** gelten als vorhanden und werden getrennt ausgewiesen. Abschaltbar.
+- **Commander-Regeln** prüft die App nur bei Decks mit Commander oder ab 80 Karten.
 - **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
 - **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
 - **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.

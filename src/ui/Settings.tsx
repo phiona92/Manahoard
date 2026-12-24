@@ -23,6 +23,7 @@ export function Settings() {
       <Seg<Prefs['cards']> label={t('cardLanguage')} value={p.cards} options={[['de', t('german')], ['en', t('english')]]} onChange={(cards) => usePrefs.setState({ cards })} />
       <Seg<'y' | 'n'> label={t('prices')} value={p.prices ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => usePrefs.setState({ prices: v === 'y' })} />
       {c.state === 'ready' && <p className="soft note">{t('pricesInfo', { d: day(c.prices) })}</p>}
+      <Seg<'y' | 'n'> label={t('basicsLabel')} value={p.basics ? 'y' : 'n'} options={[['y', t('basicsGiven')], ['n', t('basicsCount')]]} onChange={(v) => usePrefs.setState({ basics: v === 'y' })} />
       <Data />
       {c.state === 'ready' && <section className="panel">
         <h3>{t('catalogue')}</h3>

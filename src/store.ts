@@ -25,12 +25,13 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 /* ---------- what is on screen ---------- */
 
-export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog' } | { kind: 'scan' };
+export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog' } | { kind: 'scan' } | { kind: 'lists' };
 export type Dialog =
   | { type: 'settings' } | { type: 'import'; file?: File } | { type: 'places' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent' } | { type: 'edit' }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean }
-  | { type: 'add'; text?: string } | { type: 'filters' }
+  | { type: 'add'; text?: string; /** Goes on this deck's list instead of into the collection. */ deck?: string }
+  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 interface Ui {
@@ -38,12 +39,13 @@ interface Ui {
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
+  /** Which side of a deck is shown. */ deckTab: 'list' | 'cards';
   /** What was typed in "Add card", so going back finds it again. */
   addText: string;
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', toast: null, addText: '', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', toast: null, addText: '', deckTab: 'list', groups: {} }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog });
 export const close = () => useUi.setState({ dialog: null });
 export const show = (view: View) => useUi.setState({ view, tile: null, pile: null, scope: 'all', dialog: null });

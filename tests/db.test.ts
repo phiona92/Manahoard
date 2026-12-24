@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { slot } from '../src/domain/decks.ts';
 import { applyPlan, commit, db, deleteCollection, deleteLocation, openCollection, readSnapshot, redo, restore, saveLocation, snapshot, undo, useCollection } from '../src/data/db.ts';
 
 const key = (loc = 'unsorted', cn = '1') => `aaa|${cn}|en|nonfoil|NM||${loc}`;
@@ -9,7 +10,7 @@ const add = (qty: number, loc?: string, cn?: string) => commit('add', 'Fox', [{ 
 
 beforeEach(async () => {
   await openCollection();
-  await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.backups.clear()]);
+  await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear(), db.slots.clear(), db.backups.clear()]);
   await until([]);
 });
 
@@ -40,6 +41,23 @@ describe('stored collection', () => {
     await deleteLocation(useCollection.getState().places.get(box)!, 'keep');
     await until([`2 ${key()}`]);
     await vi.waitFor(() => expect(useCollection.getState().places.has(box)).toBe(false));
+  });
+  it('undoes changes to a decklist together with the cards moved', async () => {
+    const deck = await saveLocation({ kind: 'deck', name: 'Elves' });
+    const qty = () => useCollection.getState().slots.map((s) => `${s.qty} ${s.name}`).sort();
+    const see = (want: string[]) => vi.waitFor(() => expect(qty()).toEqual(want));
+    await commit('edit', 'a', [], { slots: [slot(deck, 'main', 'Fox', 1)] }); await see(['1 Fox']);
+    await commit('add', 'b', [{ qty: 1, from: null, to: key(deck), name: 'Fox' }], { slots: [slot(deck, 'main', 'Fox', 3), slot(deck, 'main', 'Owl', 1)] });
+    await see(['1 Owl', '3 Fox']);
+    expect(useCollection.getState().decks.decks.get(deck)).toMatchObject({ want: 4, here: 1, missing: 3 });
+    await undo(); await see(['1 Fox']); await until([]);
+    await undo(); await see([]);
+    await redo(); await see(['1 Fox']);
+    await redo(); await see(['1 Owl', '3 Fox']); await until([`1 ${key(deck)}`]);
+    const saved = await snapshot();
+    await deleteCollection(); await see([]);
+    await restore(saved); await see(['1 Owl', '3 Fox']);
+    await deleteLocation(useCollection.getState().places.get(deck)!, 'keep'); await see([]);
   });
   it('can bring a deleted collection back from its backup', async () => {
     const deck = await saveLocation({ kind: 'deck', name: 'Elves' });

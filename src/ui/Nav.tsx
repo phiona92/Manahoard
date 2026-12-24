@@ -1,5 +1,6 @@
 import { Pencil, Plus } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
+import { byRank } from '../domain/decks.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
@@ -18,7 +19,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
   let total = 0;
   for (const s of stock.values()) { total += s.qty; count.set(s.loc, (count.get(s.loc) ?? 0) + s.qty); }
   const sorted = [...places.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const of = (...kinds: string[]) => sorted.filter((l) => kinds.includes(l.kind));
+  const of = (...kinds: string[]) => { const list = sorted.filter((l) => kinds.includes(l.kind)); return kinds[0] === 'deck' ? list.sort(byRank) : list; };
   const on = (id: string) => (view.kind === 'place' && view.id === id ? 'page' as const : undefined);
   const item = (l: Location) => (
     <li key={l.id}>
@@ -27,6 +28,8 @@ export function Nav({ sheet }: { sheet?: boolean }) {
     </li>
   );
   const head = (label: string, add?: () => void, addLabel?: string) => <div className="nav-head"><h2>{label}</h2>{add && <button onClick={add} aria-label={addLabel} title={addLabel}><Plus /></button>}</div>;
+  const { decks } = useCollection.getState();
+  const waiting = [...decks.decks.values()].reduce((n, d) => n + d.free, 0);
   const lent = of('lent').filter((l) => count.get(l.id));
   return (
     <nav className={sheet ? 'nav sheet' : 'nav'} aria-label={t('folders')}>
@@ -35,6 +38,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       <ul>{of('box', 'binder').map(item)}{(count.get(UNSORTED.id) || !of('box', 'binder').length) ? item(UNSORTED) : null}</ul>
       {head(t('decks'), () => open({ type: 'location', kind: 'deck' }), t('newDeck'))}
       <ul>{of('deck').map(item)}</ul>
+      {[...places.values()].some((l) => l.kind === 'deck') && <>{head(t('lists'))}<ul><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul></>}
       {lent.length > 0 && <>{head(t('lentOut'))}<ul>{lent.map(item)}</ul></>}
       {!sheet && <ul className="nav-end"><li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li></ul>}
     </nav>

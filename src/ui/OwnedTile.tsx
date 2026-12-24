@@ -21,14 +21,17 @@ export function where(stacks: Stack[], places: Map<string, Location>): string {
 
 /** Coloured tabs on the card's edge: the decks this card lies in. */
 function Tabs({ stacks, places, max }: { stacks: Stack[]; places: Map<string, Location>; max: number }) {
+  const { planned, short } = useCollection((s) => s.decks);
   const decks = [...new Set(stacks.map((s) => s.loc))].map((l) => places.get(l)).filter((l) => l?.kind === 'deck') as Location[];
-  const below = stacks.some((s) => s.qty < 0);
-  const shown = decks.length > max ? decks.slice(0, max - 1) : decks;
+  const waiting = [...new Set(stacks.flatMap((s) => (planned.get(s.key) ?? []).map((x) => x.deck)))].filter((id) => !decks.some((d) => d.id === id)).map((id) => places.get(id)).filter((l) => !!l);
+  const below = stacks.some((s) => s.qty < 0), scarce = stacks.some((s) => s.name && short.has(s.name));
+  const all = [...decks.map((d) => ({ d, wait: false })), ...waiting.map((d) => ({ d, wait: true }))], room = max - (below || scarce ? 1 : 0);
+  const shown = all.length > room ? all.slice(0, room - 1) : all;
   return (
     <span className="tabs">
-      {shown.map((d) => <span key={d.id} className="tab" style={{ background: d.color }} role="img" aria-label={`Deck ${d.name}`} title={d.name}>{d.code}</span>)}
-      {decks.length > shown.length && <span className="tab rest" title={decks.slice(shown.length).map((d) => d.name).join(', ')}>+{decks.length - shown.length}</span>}
-      {below && <span className="tab alarm" role="img" aria-label={t('conflict')} title={t('conflict')}>!</span>}
+      {shown.map(({ d, wait }) => { const label = wait ? t('plannedFor', { d: d.name }) : `Deck ${d.name}`; return <span key={d.id} className={wait ? 'tab wait' : 'tab'} style={wait ? { color: d.color, borderColor: d.color } : { background: d.color }} role="img" aria-label={label} title={label}>{d.code}</span>; })}
+      {all.length > shown.length && <span className="tab rest" title={all.slice(shown.length).map((x) => x.d.name).join(', ')}>+{all.length - shown.length}</span>}
+      {(below || scarce) && <span className="tab alarm" role="img" aria-label={t(below ? 'conflict' : 'scarce')} title={t(below ? 'conflict' : 'scarce')}>!</span>}
     </span>
   );
 }
