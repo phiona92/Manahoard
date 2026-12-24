@@ -1,0 +1,36 @@
+import { create } from 'zustand';
+import type { Card, Found, Row } from './catalog.ts';
+import type { Call, Reply, Status } from './worker.ts';
+
+export const useCatalog = create<Status>(() => ({ state: 'opening' }));
+
+const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+const waiting = new Map<number, { ok: (v: never) => void; no: (e: Error) => void }>();
+let next = 0;
+
+worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+  if ('status' in data) return useCatalog.setState(data.status, true);
+  const w = waiting.get(data.id);
+  waiting.delete(data.id);
+  if (data.ok) w?.ok(data.value as never);
+  else w?.no(new Error(data.error));
+};
+worker.onerror = () => useCatalog.setState({ state: 'failed', reason: 'other' }, true);
+
+function call<T>(fn: string, ...args: unknown[]): Promise<T> {
+  return new Promise((ok, no) => {
+    const id = ++next;
+    waiting.set(id, { ok, no });
+    worker.postMessage({ id, fn, args } satisfies Call);
+  });
+}
+
+export const loadCatalog = () => call<void>('load');
+export const search = (text: string, prefer: string) => call<Found>('search', text, prefer);
+export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
+export const card = (o: number) => call<Card | null>('card', o);
+export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');
+
+/** Pictures come straight from Scryfall's file server, which has no request limit. */
+export const imageUrl = (sid: string, size: 'thumb' | 'grid' | 'display' = 'grid', back = false) =>
+  `https://cards.scryfall.io/${size}/${back ? 'back' : 'front'}/${sid[0]}/${sid[1]}/${sid}.webp`;

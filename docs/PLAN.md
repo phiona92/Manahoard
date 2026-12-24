@@ -7,26 +7,21 @@ Dieser Plan nennt nur, was über den Auftrag hinausgeht, ihn präzisiert oder ih
 
 | # | Auftrag | Plan | Grund |
 | --- | --- | --- | --- |
-| A | Design-Tokens aus Abschnitt 2, Mockups originalgetreu | Look von Overboard, Mockups liefern Inhalt und Aufbau | Entscheidung vom 24.12., siehe Abschnitt 2 |
-| B | SQLite in OPFS, `opfs-sahpool`, Leader-Tab über Web Locks und BroadcastChannel | SQLite im Arbeitsspeicher eines Workers, Datei als `.gz` im Cache | Katalog Englisch plus Deutsch öffnet in rund 0,2 s und belegt 60 MB. Damit entfällt die ganze Tab-Koordination |
-| C | Menge als Zähler je Gerät, `Acquisition` separat, negativer Bestand wird 0 | Ein Journal aus Bewegungen, Bestand wird daraus berechnet | Die Zählerlösung erzeugt oder verdoppelt Karten, siehe Abschnitt 4 |
-| D | Übergabe enthält Token und Kopierziele | Übergabe enthält die Kartenliste, Overboard ermittelt den Rest | Overboard kann das bereits, inklusive Verdoppler und Boni, siehe Abschnitt 6 |
-| E | pnpm-Monorepo mit sechs Paketen, `packages/ui` gemeinsam mit Overboard | npm, eine App plus Workspaces `scanner` und `pipeline` | Overboard nutzt npm und liegt in einem eigenen Repo. Ein gemeinsames UI-Paket hieße, Pakete zu veröffentlichen, bevor feststeht, was wirklich gleich ist |
-| F | Phase 0 blockiert alles | Phase 0 zuerst, Phase 1 darf parallel starten | Sammlung, Decks und Import sind auch ohne Scanner nützlich. Scheitert er, ändert sich nur Phase 5 |
-| G | Dateien über 100 MB aufteilen | Entfällt | Größte Datei ist der Bildindex mit rund 18 MB |
+| A | SQLite in OPFS, `opfs-sahpool`, Leader-Tab über Web Locks und BroadcastChannel | SQLite im Arbeitsspeicher eines Workers, komprimierte Datei im Cache | Der fertige Katalog mit Deutsch startet samt App in unter 1 s und belegt rund 100 MB. Damit entfällt die ganze Tab-Koordination |
+| B | Menge als Zähler je Gerät, `Acquisition` separat, negativer Bestand wird 0 | Ein Journal aus Bewegungen, Bestand wird daraus berechnet | Die Zählerlösung erzeugt oder verdoppelt Karten, siehe Abschnitt 4 |
+| C | Übergabe enthält Token und Kopierziele | Übergabe enthält die Kartenliste, Overboard ermittelt den Rest | Overboard kann das bereits, inklusive Verdoppler und Boni, siehe Abschnitt 6 |
+| D | pnpm-Monorepo mit sechs Paketen, `packages/ui` gemeinsam mit Overboard | npm, ein Projekt mit den Ordnern `pipeline` und später `scanner` | Overboard nutzt npm und liegt in einem eigenen Repo. Ein gemeinsames UI-Paket hieße, Pakete zu veröffentlichen, bevor feststeht, was wirklich gleich ist |
+| E | Phase 0 blockiert alles | Phase 0 zuerst, Phase 1 darf parallel starten | Sammlung, Decks und Import sind auch ohne Scanner nützlich. Scheitert er, ändert sich nur Phase 5 |
+| F | Dateien über 100 MB aufteilen | Entfällt | Größte Datei ist der Katalog mit 18 MB |
 
 ## 2. Design
 
-Aus Overboard kommen: Farbvariablen inklusive Dunkel und OLED, Sofia Sans Semi Condensed, Bedienelemente (`.bar`, `.pill`, `.seg`, `.rail`, `.dock`, `.modal`), Lucide-Symbole, Anzahl als Sechseck links, Leiste rechts neben der Karte, Dock am unteren Rand auf dem Handy.
+Es gelten Abschnitt 2 des Auftrags und die Mockups in `design/`. Overboard wird später an dieses Design angepasst, ebenso seine Übergabe- und Importfunktionen.
 
-Daraus folgt:
-
-- **Deck-Marker sitzen links** unter dem Sechseck, weil rechts die Leiste steht. Gefüllt, gestrichelt und `!` bleiben wie im Auftrag.
-- Höchstens drei Marker auf kleinen Kacheln, sonst zwei plus `+n`. Ein vierter würde am Handy die Künstlerzeile verdecken.
-- **Der Platz für die Leiste bleibt in jeder Zelle reserviert.** Die Leiste reicht bis zur Bildunterschrift, dadurch passen bei 1366 px fünf Spalten und das Raster springt nicht.
-- Die Fußleiste am Desktop entfällt. Sie wiederholt nur Aktionen der Leiste. Rückgängig und Wiederholen stehen wie in Overboard oben.
-- Bernstein bedeutet in Overboard Anzahl und Auswahl, hier zusätzlich „zu oft verplant“. Dieser Marker trägt deshalb immer das `!`.
+- Themes: System, Hell, Dunkel und OLED-Schwarz.
 - Touch-Ziele sind mindestens 44 px, auch wo die Mockups 34 bis 40 px zeigen.
+- Auf kleinen Kacheln stehen höchstens drei Deck-Marker, sonst zwei plus `+n`. Ein vierter würde am Handy die Copyright-Zeile berühren.
+- Das `×N`-Schild oben rechts liegt bei echten Kartenbildern nahe an den Manakosten. Lage und Größe prüfe ich in Phase 2 an echten Bildern.
 
 **Kachel und Stapel sind nicht dasselbe.** Der Auftrag setzt beides gleich, die Mockups zeigen aber „4 in Decks, 2 Rote Box“ und NM neben EX auf einer Kachel. Im Plan gilt: Eine Kachel fasst alle Stapel mit gleicher Auflage, Sprache und Ausführung zusammen, die Stapel erscheinen als Zeilen nach Ort und Zustand. Ist ein Ort gefiltert, zählt die Kachel nur dessen Exemplare. `−1` nimmt zuerst aus „Unsortiert“, dann aus freien Beständen. Liegen alle Exemplare in Decks, fragt die App nach.
 
@@ -35,13 +30,13 @@ Daraus folgt:
 ```
 src/domain     Regeln ohne Oberfläche: Journal, Bestand, Zuteilung, Commander-Prüfung
 src/data       Katalog-Worker, Dexie, Import und Export, Sync-Ziele
-src/ui         React-Komponenten im Overboard-Stil
-scanner/       eigener Workspace, ohne UI, mit `npm run bench:scan`
-pipeline/      eigener Workspace, läuft in GitHub Actions
+src/ui         React-Komponenten nach den Mockups
+scanner/       ohne Oberfläche, mit `npm run bench:scan`
+pipeline/      baut den Katalog, läuft in GitHub Actions
 docs/          Plan, Entscheidungen, Auftrag
 ```
 
-- Versionen wie Overboard: Vite 8, React 19, TypeScript 7, Vitest 5, Zustand, vite-plugin-pwa. Dazu Dexie, `@sqlite.org/sqlite-wasm`, `onnxruntime-web`, Zod, fast-check.
+- Versionen wie Overboard: Vite 8, React 19, TypeScript 7, Vitest 5, Zustand, vite-plugin-pwa. Dazu Dexie, `@sqlite.org/sqlite-wasm`, Zod, fast-check. `onnxruntime-web` nur, falls Ecken oder Nummer ein Modell brauchen.
 - `Catalog` ist eine schmale Schnittstelle. Wird der Speicher auf iPhones doch knapp, lässt sich dahinter auf OPFS wechseln, ohne die App zu ändern.
 - Tippfehlertoleranz liefert FTS5 nicht. Dafür kommt ein Trigramm-Abgleich über die Namen dazu.
 - Rund 17 % der deutschen Auflagen haben bei Scryfall nur ein Platzhalterbild. Die App zeigt dann das englische Bild derselben Auflage mit deutlichem Sprachkürzel.
@@ -102,11 +97,11 @@ Folgen für den Ablauf:
 2. **Das Planeswalker-Symbol von The List ist wichtiger als das Set-Symbol.** Es verursacht fast alle verbleibenden Fälle und bekommt einen eigenen Schritt direkt nach der Nummer.
 3. **1998 bis 2014 steht die Nummer in der Copyright-Zeile**, nicht unten links. Dafür gibt es einen zweiten Ausschnitt.
 4. Das Set-Symbol wird vor allem für Karten vor 1998 gebraucht. Dort ist der Screen „Auflage wählen“ oft der Normalfall.
-5. **Der Titel ist ein zweiter Weg zur Karte**, nicht nur Gegenprobe. Das ist nötig, weil das Bildmodell laut eigener Angabe in 5,4 % der Fälle die richtige Klasse nicht unter den ersten fünf hat, das Ziel aber 98 % ist.
+5. **Der Titel ist ein zweiter Weg zur Karte**, nicht nur Gegenprobe. Er hilft bei verdeckten oder stark spiegelnden Illustrationen.
 
-**Größtes Risiko: das Bildmodell.** Seine 82.110 Klassen sind überwiegend Sprachfassungen derselben Karten und decken nur 8.791 Illustrationen ab, die neueste vom Oktober 2025. Von 111.145 Auflagen zeigen 81.551 ein Bild, das im Training nicht vorkam. Ob es darauf verallgemeinert, ist offen. Die 94,1 % des Autors sagen darüber in keine Richtung etwas aus. Trägt es nicht, kommen ein allgemeines Bildmodell oder ein eigenes Nachtraining in Frage.
+**Bilderkennung ohne Training.** Phase 0a hat das fertige MTG-Modell verworfen und durch ein eigenes Verfahren ersetzt: Bildfrequenzen dreier Ausschnitte werden zu 384 Bit je Kartenfassung, verglichen wird in 29 leicht verschobenen Lagen. Ergebnis unter harten Bedingungen gegen alle 71.943 Fassungen: 99,8 % richtige Karten. Zahlen und Aufbau stehen in [DECISIONS.md](DECISIONS.md). Der Index ist 3,5 MB groß, braucht kein GPU und kein Modell, und neue Sets sind sofort dabei.
 
-Der Bildindex umfasst rund 72.000 unterscheidbare Fassungen, das sind 18 MB.
+Offen bleibt, wie gut das bei echten Fotos trägt. Die Verzerrungen im Test waren künstlich. Das klärt Phase 0b.
 
 ## 6. Übergabe an Overboard
 
@@ -124,24 +119,41 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 
 **Problem auf iPhone und iPad:** Ein Link aus der installierten App öffnet Overboard im Browser. Die installierte Overboard-App hat aber einen eigenen Speicher und bekommt das Deck nicht. Deshalb gibt es zusätzlich „Deckliste kopieren“ (Overboard kann sie heute schon einlesen) und einen QR-Code für das Tablet am Tisch. Der Empfänger in Overboard ist eine kleine Änderung, die Testseite aus dem Auftrag entfällt damit.
 
-## 7. Phasen
+## 7. Import, Löschen, Cloud
+
+**Decks importieren** aus Archidekt, Moxfield, MTGO, Arena und anderen: als Text oder Datei, eingefügt oder ausgewählt. Das funktioniert auf jedem Gerät. Ein Import über den **Link** eines Decks hängt davon ab, ob die Seite Zugriffe aus fremden Webseiten erlaubt. Ohne eigenen Server lässt sich das nicht umgehen. Ich prüfe es vor Phase 3 und erwarte bei Moxfield eher ein Nein.
+
+**ManaBox:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
+
+**Alles löschen** in den Einstellungen, in Phase 2:
+- Auswahl: nur Sammlung, nur Decks oder alles.
+- Vorher bietet die App eine Sicherungsdatei an, danach lässt sich der Schritt einmal rückgängig machen.
+- Mit Sync reicht einfaches Leeren nicht, denn das andere Gerät brächte alles zurück. Deshalb schreibt die App einen Löschzeitpunkt, und alles Ältere gilt auf jedem Gerät als entfernt.
+
+**Cloud:** Auf dem iPhone nutzt auch Chrome Apples WebKit und bietet keine Ordnerauswahl. Dort braucht es den direkten Zugang.
+1. **OneDrive** zuerst, weil es private Konten und einen eigenen App-Ordner unterstützt.
+2. **Google Drive** danach über dieselbe Schnittstelle. Die Anmeldung dürfte ohne Server öfter erneuert werden müssen.
+3. **iCloud** nur über den Ordner auf Mac oder PC und als Sicherungsdatei über „In Dateien sichern“. Für den direkten Zugriff verlangt Apple ein kostenpflichtiges Entwicklerkonto.
+
+## 8. Phasen
 
 | Phase | Inhalt | Fertig, wenn |
 | --- | --- | --- |
-| 0a | Bildmodell gegen alle 72.000 Fassungen mit künstlich verzerrten Scryfall-Bildern, getrennt nach bekannten und unbekannten Illustrationen. Ecken und Nummer ebenso | Trefferquoten in `DECISIONS.md`, Modell bestätigt oder ersetzt |
-| 0b | Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
-| 1 | Gerüst, Design, Pipeline, Kartensuche offline | Suche läuft im Flugmodus |
-| 2 | Journal, Orte, Kacheln, ManaBox-Import, Export, Sicherung | Dein Export kommt vollständig an, Rundlauf-Test grün |
-| 3 | Decks, Marker, Ziehliste, Commander-Prüfung | Zuteilung vollständig getestet |
+| 0a ✓ | Bilderkennung gegen alle 72.000 Fassungen mit künstlich verzerrten Bildern | Erledigt: eigenes Verfahren statt fertigem Modell |
+| 0b | Ecken finden, Nummer lesen, Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
+| 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
+| 2 | Journal, Orte, Kacheln, ManaBox-Import, Export, Sicherung, Alles löschen | Dein Export kommt vollständig an, Rundlauf-Test grün |
+| 3 | Decks mit Import, Marker, Ziehliste, Commander-Prüfung | Zuteilung vollständig getestet |
 | 4 | Sync über Ordner, dann OneDrive | Zwei Geräte offline geändert, danach identisch, die drei Fälle aus Abschnitt 4 als Test |
 | 5 | Scanner vollständig, mit Benchmark | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe, Feinschliff, Barrierefreiheit, README | Deck öffnet sich in Overboard |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.
 
-## 8. Offene Fragen
+## 9. Antworten und offene Punkte
 
-1. **Repo öffentlich?** Manahoard ist derzeit privat. GitHub Pages braucht bei privaten Repos einen bezahlten Tarif, und die Kamera funktioniert am Handy nur über HTTPS. Empfehlung: vor Phase 0b öffentlich schalten.
-2. **ManaBox-Export** als Testdatei, im Chat geschickt. Er kommt nicht ins Repo.
-3. **Handy-Modell und Browser.**
-4. **Cloud:** OneDrive wie angenommen, und ein privates Konto? Hinweis: Ordner-Sync funktioniert vermutlich nur am Rechner, weil OneDrive auf Android keinen echten Ordner anlegt. Handys bräuchten dann den direkten Zugang.
+- **Gerät:** iPhone 17 Pro mit Chrome. Die App soll auf allen modernen Geräten laufen.
+- **Cloud:** OneDrive privat, dazu Google Drive und iCloud.
+- **ManaBox-Export** liegt vor: 1.548 Zeilen, 2.721 Karten, 4 Ordner, 5 Decks. Er ist alt, dient nur zum Testen und wird später wieder gelöscht.
+- **Repo öffentlich:** erlaubt, wenn nötig. Nötig wird es mit Phase 0b, weil die Kamera am iPhone HTTPS braucht.
+- **Zusammenarbeit:** Kleinere Abweichungen entscheide ich und halte sie in `DECISIONS.md` fest. Größere schlage ich vor und warte auf ein OK.

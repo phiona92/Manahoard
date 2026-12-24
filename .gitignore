@@ -1,0 +1,7 @@
+node_modules
+dist
+.cache
+public/data
+# Personal exports and photos never belong in this repository.
+*.csv
+photos

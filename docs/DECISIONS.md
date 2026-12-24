@@ -12,6 +12,7 @@
 | Lizenz der Scanner-Modelle | Beide MIT | Modellkarten auf Hugging Face |
 | Eckenmodell 640×640, vier Punkte, ca. 7 MB | Stimmt: `mtg_4kp_s_r4b_fp16.onnx`, 7,5 MB | Modellkarte |
 | Bildmodell 448×320, 256 Dimensionen, 4 bzw. 7 MB | Stimmt. Recall@1 94,1 %, Recall@5 94,6 % auf dem Validierungssatz des Autors | Modellkarte |
+| ManaBox-Export: passt die Scryfall-ID zur Sprachspalte? | **Nein.** Alle 1.184 deutschen Zeilen tragen die englische ID. Set und Nummer stimmen in allen 1.548 Zeilen. Für 60 Zeilen führt Scryfall keine deutsche Fassung | dein Export, abgeglichen mit `all_cards` |
 | Bildmodell kennt 82.115 Karten | Irreführend: 82.110 Klassen, aber nur 8.791 Illustrationen, neueste vom 09.10.2025 | `class_map.json`, abgeglichen mit Scryfall |
 
 ## Messungen
@@ -24,20 +25,55 @@ Quelle: Bulk-Dateien vom 23.12.2026, nur gedruckte Karten. Laufzeiten in Node au
 | Katalog Englisch mit Volltextindex | 30 MB, gzip 13 MB |
 | Sprachpaket Deutsch | 18 MB, gzip 8 MB |
 | Entpacken und Öffnen beider Dateien | rund 0,2 s, 60 MB Speicher |
-| Suche deutscher Name / breite Textsuche | 0,2 ms / 7 ms im Median |
+| Suche deutscher Name / Tippfehler / breite Textsuche | 0,3 ms / 12 ms / 18 ms im Median |
 | Deutsche Auflagen | 60.334, davon 10.355 nur mit Platzhalterbild, 16 ohne deutschen Namen |
 | Unterscheidbare Fassungen (Illustration, Rahmen, Rand, Vollbild, Rahmeneffekte, Layout) | 71.966 |
 
-Die Testdateien enthielten ein vereinfachtes Schema, die endgültigen Größen können etwas abweichen.
+Diese Werte stammen aus einem vereinfachten Testschema. Der fertige Katalog mit Tippfehlersuche ist größer: 18 MB plus 8 MB für Deutsch als Download, rund 100 MB im Speicher. In Chromium startet die App damit beim ersten Mal (lokaler Server) und ohne Netz jeweils in unter einer Sekunde.
+
+## Phase 0a: Bilderkennung
+
+**Aufbau.** 1.307 Anfragen: 707 deutsche Scans von Karten aus der vorliegenden Sammlung, also andere Bilder als im Index, und 600 zufällige Karten. „Normal“ sind leichte Unschärfe, Farbstich und bis etwa 1 % ungenaue Ecken. „Schwer“ sind 2 % ungenaue Ecken, starke Unschärfe, Helligkeitsverlauf, meist eine Spiegelung, Rauschen und JPEG-Artefakte.
+
+**Vergleich gegen 10.381 Fassungen**, Anteil richtiger Karten auf Platz 1:
+
+| Verfahren | deutsche Scans normal | schwer | andere normal | schwer |
+| --- | --- | --- | --- | --- |
+| Fertiges MTG-Modell (fp32, beste Variante) | 13,9 % | 2,5 % | 99,8 % | 48,7 % |
+| Farbminiatur, ohne Training | 97,7 % | 54,7 % | 99,3 % | 69,5 % |
+| Ein Frequenz-Hash, ohne Training | 100 % | 82,6 % | 100 % | 84,2 % |
+| Drei Hashes, ohne Nachjustieren | nicht gemessen | 94,6 % | nicht gemessen | 96,5 % |
+| **Drei Hashes, 29 Lagen** | nicht gemessen | **100 %** | nicht gemessen | **100 %** |
+
+Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte in einer anderen Sprache findet es nicht. Es wurde mit Sprachfassungen als getrennten Klassen trainiert. Einschränkung: Seine Bildvorverarbeitung ist nicht dokumentiert, getestet wurden zwei übliche Varianten.
+
+**Gewähltes Verfahren gegen alle 71.943 Fassungen, schwer:** 99,8 % richtige Karten, ohne Nachjustieren 93,3 %. Nach dem Abstand zum besten Treffer einer anderen Karte:
+
+| Mindestabstand | automatisch übernommen | davon falsch |
+| --- | --- | --- |
+| 0,05 | 99,5 % | 1 von 1.301 |
+| 0,08 | 98,8 % | 0 von 1.291 |
+| 0,12 | 96,5 % | 0 von 1.261 |
+
+**Rezept.** Karte auf 320×448 entzerren, Graustufen. Ausschnitte: Illustration (x 25–295, y 45–250) direkt und mit lokalem Kontrastausgleich, dazu die ganze Karte (x 12–308, y 12–436) mit Kontrastausgleich. Jeweils auf 32×32 verkleinern, diskrete Kosinustransformation, die 12×12 tiefsten Frequenzen ohne die erste, davon 128 Vorzeichen gegen den Median. Anfrage in 29 Lagen: Verschiebung 0 oder ±2 %, Größe 0,965, 1 oder 1,035, dazu ±1,5° Drehung. Es zählt die beste Lage. Der Index entsteht aus den kleinen Vorschaubildern, zusammen 624 MB.
+
+**Was das nicht leistet:** Es erkennt die Karte und ihr Bild, nicht die Sprache und nicht die Auflage bei gleichem Bild. Dafür bleiben Nummer, Titel und das Symbol von The List nötig. Die Störungen waren künstlich, echte Fotos können schlechter abschneiden.
 
 ## Entscheidungen
 
-- **24.12.2026, Look von Overboard.** Overboard gibt Farben, Schrift und Bedienelemente vor, die Mockups in `design/` nur Inhalt und Aufbau.
+- **Design:** Es gelten die Mockups in `design/`. Eine zwischenzeitliche Entscheidung für den Look von Overboard ist aufgehoben, Overboard zieht später nach.
+- **Bilderkennung:** eigenes Verfahren ohne Training statt fertigem Modell, Begründung unten.
+- **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
+- **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
+- **Filterknöpfe schreiben in den Suchtext.** So gibt es nur eine Quelle für Filter, und man lernt die Befehle nebenbei.
+- **Katalogdateien enden auf `.bin`** statt `.gz`, weil manche Server `.gz` unterwegs entpacken und die Prüfsumme dann nicht passt.
 
 ## Noch zu prüfen
 
+- Safari und Chrome auf dem iPhone: Start, Speicher, Installation (sobald die App online ist)
 - Zuverlässigkeit des Foil-Sterns in der Sammlerzeile (Phase 0b)
 - OneDrive mit privaten Konten, Laufzeit der Anmeldung, Dropbox (vor Phase 4)
 - Ordnerauswahl auf Android mit Cloud-Ordnern (vor Phase 4)
-- Startzeit und Speicherbedarf des Katalogs auf dem Handy (Phase 1)
-- ManaBox-Export: passt die Scryfall-ID zur Sprachspalte? (Phase 2)
+- Bilderkennung mit echten Fotos (Phase 0b)
+- Link-Import von Archidekt und Moxfield (vor Phase 3)
+- Google Drive: Dauer der Anmeldung ohne Server (vor Phase 4)

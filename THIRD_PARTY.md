@@ -1,0 +1,17 @@
+# Third-party components
+
+Shipped with the app:
+
+| Component | Licence |
+| --- | --- |
+| React, React DOM | MIT |
+| Zustand | MIT |
+| TanStack Virtual | MIT |
+| Lucide icons | ISC |
+| SQLite WASM (`@sqlite.org/sqlite-wasm`) | Apache-2.0; SQLite itself is in the public domain |
+| Workbox (through vite-plugin-pwa) | MIT |
+| Instrument Sans (Fontsource) | OFL-1.1 |
+
+Used for building and testing only: Vite, Vitest, vite-plugin-pwa (MIT), TypeScript (Apache-2.0).
+
+Card data and pictures are loaded from Scryfall and are not part of this repository.
