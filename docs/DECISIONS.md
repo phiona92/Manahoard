@@ -13,6 +13,8 @@
 | Eckenmodell 640×640, vier Punkte, ca. 7 MB | Stimmt: `mtg_4kp_s_r4b_fp16.onnx`, 7,5 MB | Modellkarte |
 | Bildmodell 448×320, 256 Dimensionen, 4 bzw. 7 MB | Stimmt. Recall@1 94,1 %, Recall@5 94,6 % auf dem Validierungssatz des Autors | Modellkarte |
 | ManaBox-Export: passt die Scryfall-ID zur Sprachspalte? | **Nein.** Alle 1.184 deutschen Zeilen tragen die englische ID. Set und Nummer stimmen in allen 1.548 Zeilen. Für 60 Zeilen führt Scryfall keine deutsche Fassung | dein Export, abgeglichen mit `all_cards` |
+| Cardmarket-Preise über Scryfall | Felder `eur` und `eur_foil`, 101.852 von 111.145 Auflagen haben einen Preis. Für Etched gibt es keinen. Scryfall nennt die Preise nach 24 Stunden veraltet und nur für Schätzungen geeignet | Scryfall-Doku „Bulk Data“, Export vom 23.12. |
+| Darf die App Scryfall-Daten verteilen? | Ja, solange sie einen eigenen Nutzen bietet, nichts kostet und nicht nur Daten weiterreicht. Die App liefert deshalb nur aus, was sie selbst braucht | Scryfall-Doku „Use of Scryfall Data and Images“ |
 | Bildmodell kennt 82.115 Karten | Irreführend: 82.110 Klassen, aber nur 8.791 Illustrationen, neueste vom 09.10.2025 | `class_map.json`, abgeglichen mit Scryfall |
 
 ## Messungen
@@ -30,6 +32,10 @@ Quelle: Bulk-Dateien vom 23.12.2026, nur gedruckte Karten. Laufzeiten in Node au
 | Unterscheidbare Fassungen (Illustration, Rahmen, Rand, Vollbild, Rahmeneffekte, Layout) | 71.966 |
 
 Diese Werte stammen aus einem vereinfachten Testschema. Der fertige Katalog mit Tippfehlersuche ist größer: 18 MB plus 8 MB für Deutsch als Download, rund 100 MB im Speicher. In Chromium startet die App damit beim ersten Mal (lokaler Server) und ohne Netz jeweils in unter einer Sekunde.
+
+**Dein ManaBox-Export** in Chromium: lesen und zuordnen 0,3 s, speichern und anzeigen 0,3 s. 1.548 von 1.548 Zeilen eindeutig, 2.721 Karten, 9 Orte. Zweiter Import: keine Änderung. Export und erneuter Import: identischer Bestand.
+
+**Rechenaufwand der Kartenerkennung:** rund 2 ms für die Merkmale und 50 ms für die Suche in 29 Lagen, in Node auf einem Kern, ohne Optimierung und ohne GPU.
 
 ## Phase 0a: Bilderkennung
 
@@ -65,11 +71,15 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Bilderkennung:** eigenes Verfahren ohne Training statt fertigem Modell, Begründung unten.
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
+- **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
+- **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
 - **Filterknöpfe schreiben in den Suchtext.** So gibt es nur eine Quelle für Filter, und man lernt die Befehle nebenbei.
 - **Katalogdateien enden auf `.bin`** statt `.gz`, weil manche Server `.gz` unterwegs entpacken und die Prüfsumme dann nicht passt.
 
 ## Noch zu prüfen
 
+- GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab. Dann bleiben die Preise stehen, bis jemand den Ablauf wieder einschaltet. Die App zeigt deshalb das Datum der Preise.
 - Safari und Chrome auf dem iPhone: Start, Speicher, Installation (sobald die App online ist)
 - Zuverlässigkeit des Foil-Sterns in der Sammlerzeile (Phase 0b)
 - OneDrive mit privaten Konten, Laufzeit der Anmeldung, Dropbox (vor Phase 4)

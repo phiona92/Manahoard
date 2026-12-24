@@ -5,8 +5,9 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # New sets appear all year round, so the catalogue is rebuilt once a week.
-    - cron: '41 3 * * 3'
+    # Prices every day, shortly after Scryfall's nightly export. The catalogue itself is only rebuilt
+    # once it is a week old, so that nobody has to download it daily.
+    - cron: '47 23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -58,7 +59,7 @@ jobs:
           cache: npm
       # Fails on purpose if Scryfall is unreachable: the last good version stays online.
       - if: steps.pages.outputs.enabled == 'true'
-        run: npm ci && npm run catalog && npm run build
+        run: npm ci && npm run catalog -- --reuse "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" && npm run build
       - if: steps.pages.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v4
         with:

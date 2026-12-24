@@ -1,14 +1,20 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { rows } from '../data/client.ts';
-import type { Found, Row } from '../data/catalog.ts';
+import type { ReactNode } from 'react';
+import { ownedRows, rows } from '../data/client.ts';
+import type { Found, OwnedFound, OwnedRow, Row } from '../data/catalog.ts';
+import type { Tile } from '../domain/stock.ts';
+import { euro } from '../i18n.ts';
+import { usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
+import { OwnedTile } from './OwnedTile.tsx';
 
 const PAGE = 60;
-const CAPTION = 24;
+export interface Cell { w: number; phone: boolean }
+interface Shape { /** Narrowest tile on large screens. */ min: number; gap: number; height: (c: Cell) => number }
 
-/** Only the visible rows exist; card details are fetched in pages as they come into view. */
-export function Grid({ found, prefer, onOpen, selected }: { found: Found; prefer: string; onOpen: (o: number, p: number) => void; selected: number | null }) {
+/** Only visible lines exist, and details are fetched in pages as they come into view. */
+function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A new value starts again from the top. */ of: unknown; shape: Shape; load: (from: number, to: number) => Promise<R[]>; children: (i: number, row: R | undefined, c: Cell) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -21,54 +27,85 @@ export function Grid({ found, prefer, onOpen, selected }: { found: Found; prefer
   }, []);
 
   const phone = width < 600;
-  const gap = phone ? 12 : 22;
-  const pad = phone ? 16 : 24;
+  const gap = phone ? 6 : shape.gap;
+  const pad = phone ? 14 : 24;
   const inner = Math.max(0, width - 2 * pad);
-  const cols = phone ? 3 : Math.max(3, Math.floor((inner + gap) / (156 + gap)));
-  const cardW = (inner - gap * (cols - 1)) / cols;
-  const rowH = Math.round((cardW * 88) / 63) + CAPTION + gap;
-  const v = useVirtualizer({ count: Math.ceil(found.ids.length / cols), getScrollElement: () => box.current, estimateSize: () => rowH, overscan: 3 });
+  const cols = phone ? 3 : Math.max(2, Math.floor((inner + gap) / (shape.min + gap)));
+  const cell: Cell = { w: (inner - gap * (cols - 1)) / cols, phone };
+  const rowH = Math.round(shape.height(cell));
+  const v = useVirtualizer({ count: Math.ceil(count / cols), getScrollElement: () => box.current, estimateSize: () => rowH, overscan: 3 });
   useEffect(() => v.measure(), [v, rowH]);
-  useEffect(() => { box.current?.scrollTo(0, 0); }, [found]);
 
-  const [data, setData] = useState<{ of: Found; at: Map<number, Row> }>({ of: found, at: new Map() });
-  const asked = useRef<{ of: Found; prefer: string; pages: Set<number> }>({ of: found, prefer, pages: new Set() });
+  const [data, setData] = useState<{ of: unknown; at: Map<number, R> }>({ of, at: new Map() });
+  const asked = useRef<{ of: unknown; pages: Set<number> }>({ of, pages: new Set() });
   const visible = v.getVirtualItems();
   const first = Math.floor(((visible[0]?.index ?? 0) * cols) / PAGE);
   const last = Math.floor((((visible.at(-1)?.index ?? 0) + 1) * cols - 1) / PAGE);
   useEffect(() => {
-    if (asked.current.of !== found || asked.current.prefer !== prefer) asked.current = { of: found, prefer, pages: new Set() };
+    if (asked.current.of !== of) asked.current = { of, pages: new Set() };
     const mine = asked.current;
     for (let p = first; p <= last; p++) {
-      if (mine.pages.has(p) || p * PAGE >= found.ids.length) continue;
+      if (mine.pages.has(p) || p * PAGE >= count) continue;
       mine.pages.add(p);
-      const from = p * PAGE;
-      void rows(found.ids.slice(from, from + PAGE), found.prints.slice(from, from + PAGE), prefer).then((r) => {
+      void load(p * PAGE, Math.min(count, (p + 1) * PAGE)).then((r) => {
         if (asked.current !== mine) return;
-        setData((d) => { const at = new Map(d.of === found ? d.at : []); r.forEach((x, i) => at.set(from + i, x)); return { of: found, at }; });
+        setData((d) => { const at = new Map(d.of === of ? d.at : []); r.forEach((x, i) => at.set(p * PAGE + i, x)); return { of, at }; });
       });
     }
-  }, [found, prefer, first, last]);
+  }, [of, count, first, last, load]);
 
   return (
     <div className="scroll" ref={box}>
       <div className="grid" style={{ height: v.getTotalSize(), margin: `0 ${pad}px` }}>
         {width > 0 && visible.map((line) => (
-          <div key={line.key} className="line" style={{ transform: `translateY(${line.start}px)`, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, columnGap: gap }}>
-            {Array.from({ length: Math.min(cols, found.ids.length - line.index * cols) }, (_, i) => {
+          <div key={line.key} className="line" style={{ transform: `translateY(${line.start}px)`, gridTemplateColumns: `repeat(${cols}, ${cell.w}px)`, columnGap: gap }}>
+            {Array.from({ length: Math.max(0, Math.min(cols, count - line.index * cols)) }, (_, i) => {
               const n = line.index * cols + i;
-              const r = data.of === found ? data.at.get(n) : undefined;
-              const id = found.ids[n]!;
-              return r ? (
-                <button key={id} className="tile" aria-pressed={selected === id} aria-label={`${r.local ?? r.name}, ${r.set.toUpperCase()} ${r.cn}`} onClick={() => onOpen(id, r.p)}>
-                  <CardArt sid={r.sid} name={r.local ?? r.name} type={r.localType || r.type} img={r.img} />
-                  <span className="caption">{r.set.toUpperCase()} · {r.lang.toUpperCase()}</span>
-                </button>
-              ) : <div key={id} className="tile"><span className="art wait" /></div>;
+              return children(n, data.of === of ? data.at.get(n) : undefined, cell);
             })}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+const CATALOG: Shape = { min: 156, gap: 22, height: ({ w, phone }) => (w * 88) / 63 + 24 + (phone ? 12 : 22) };
+
+export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; prefer: string; owned: Map<string, number>; onOpen: (o: number, p: number) => void }) {
+  const prices = usePrefs((s) => s.prices);
+  const [load] = useState(() => new WeakMap<Found, (a: number, b: number) => Promise<Row[]>>());
+  if (!load.has(found)) load.set(found, (a, b) => rows(found.ids.slice(a, b), found.prints.slice(a, b), prefer));
+  return (
+    <Virtual<Row> count={found.ids.length} of={found} shape={CATALOG} load={load.get(found)!}>
+      {(i, r) => {
+        const id = found.ids[i]!;
+        if (!r) return <div key={id} className="tile"><span className="art wait" /></div>;
+        const n = owned.get(r.name);
+        return (
+          <button key={id} className="tile" aria-label={`${r.local ?? r.name}, ${r.set.toUpperCase()} ${r.cn}`} onClick={() => onOpen(id, r.p)}>
+            <span className="card"><CardArt sid={r.sid} name={r.local ?? r.name} type={r.localType || r.type} img={r.img} />{n ? <span className="badge">×{n}</span> : null}</span>
+            <span className="caption"><span>{r.set.toUpperCase()} · {r.lang.toUpperCase()}</span>{prices && r.eur !== null && <span>{euro(r.eur)}</span>}</span>
+          </button>
+        );
+      }}
+    </Virtual>
+  );
+}
+
+/** Rail on the left, deck tabs on the right; both keep their room, so nothing ever jumps. */
+export const RAIL = 48, TABS = 24;
+const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w - 18 : Math.min(w - RAIL - TABS, 160)) * 88) / 63 + (phone ? 40 : 62) };
+
+export function OwnedGrid({ found, tiles, place }: { found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
+  const [load] = useState(() => new WeakMap<OwnedFound, (a: number, b: number) => Promise<(OwnedRow | null)[]>>());
+  if (!load.has(found)) load.set(found, (a, b) => ownedRows(found.tiles.slice(a, b)));
+  return (
+    <Virtual<OwnedRow | null> count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
+      {(i, r, cell) => {
+        const tile = tiles.get(found.tiles[i]!);
+        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} place={place} cell={cell} /> : null;
+      }}
+    </Virtual>
   );
 }

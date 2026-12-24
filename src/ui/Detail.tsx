@@ -1,9 +1,15 @@
 import { RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useCollection } from '../data/db.ts';
+import { UNSORTED } from '../domain/stock.ts';
+import type { Condition, Finish, Trait } from '../domain/stock.ts';
+import { usePrefs } from '../store.ts';
+import { add, placeName } from './actions.ts';
+import { CopyFields } from './Dialogs.tsx';
 import { card } from '../data/client.ts';
 import type { Card, PrintRow } from '../data/catalog.ts';
 import { FLAG, FORMATS } from '../data/schema.ts';
-import { num, t } from '../i18n.ts';
+import { euro, num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
 import { Mana, Modal } from './controls.tsx';
 
@@ -13,6 +19,7 @@ export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number
   const [c, setCard] = useState<Card | null>(null);
   const [back, setBack] = useState(false);
   const [all, setAll] = useState(false);
+  const prices = usePrefs((s) => s.prices);
   useEffect(() => { let live = true; void card(o).then((x) => { if (live) setCard(x); }); return () => { live = false; }; }, [o]);
   if (!c) return null;
   const local = c.local.find((x) => x.lang === prefer);
@@ -40,13 +47,14 @@ export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number
             {c.gc && <span className="tag warn">{t('gameChanger')}</span>}
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
+          <AddBox key={print.p} print={print} name={c.name} label={name} lang={own ? prefer : 'en'} />
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">
             {list.map((x) => (
               <li key={x.p}><button aria-pressed={x.p === print.p} onClick={() => { setBack(false); onOpen(o, x.p); }}>
                 <CardArt sid={inLang(x)?.sid ?? x.sid} name={name} type="" size="thumb" img={!!inLang(x) || x.img > 0} />
-                <span><b>{x.setName}</b><span>{x.set.toUpperCase()} {x.cn}, {x.released.slice(0, 4)}</span><span>{['EN', ...x.langs.map((l) => l.lang.toUpperCase())].join(', ')}</span></span>
+                <span><b>{x.setName}</b><span>{x.set.toUpperCase()} {x.cn}, {x.released.slice(0, 4)}</span><span>{['EN', ...x.langs.map((l) => l.lang.toUpperCase())].join(', ')}</span>{prices && <Price x={x} />}</span>
               </button></li>
             ))}
           </ul>
@@ -54,5 +62,30 @@ export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number
         </div>
       </div>
     </Modal>
+  );
+}
+
+function Price({ x }: { x: PrintRow }) {
+  const parts = [x.eur !== null && euro(x.eur), x.eurFoil !== null && `${t('foil')} ${euro(x.eurFoil)}`].filter(Boolean);
+  return <span className="price">{parts.length ? parts.join(', ') : t('noPrice')}</span>;
+}
+
+/** Puts copies of the shown print into the collection. */
+function AddBox({ print, name, label, lang }: { print: PrintRow; name: string; label: string; lang: string }) {
+  const { places, tiles } = useCollection();
+  const target = usePrefs((s) => s.target);
+  const finishes = (['nonfoil', 'foil', 'etched'] as Finish[]).filter((f) => print.flags & FLAG[f]);
+  const [n, setN] = useState(1);
+  const [v, set] = useState<{ lang: string; finish: Finish; cond: Condition; traits: Trait[] }>({ lang, finish: finishes[0] ?? 'nonfoil', cond: 'NM', traits: [] });
+  const loc = places.has(target) ? target : UNSORTED.id;
+  const have = tiles.filter((x) => x.set === print.set && x.cn === print.cn).reduce((k, x) => k + x.qty, 0);
+  return (
+    <details className="panel add">
+      <summary>{t('addTitle')}<span className="soft">{have ? t('owned', { n: num(have) }) : t('notOwned')}</span></summary>
+      <CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
+      <div className="fields"><label>{t('place')}<select value={loc} onChange={(e) => usePrefs.setState({ target: e.target.value })}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>
+        <label>{t('copies')}<span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span></label></div>
+      <button className="btn primary" onClick={() => { void add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); }}>{n === 1 ? t('add1') : t('addN', { n })}</button>
+    </details>
   );
 }

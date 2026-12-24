@@ -1,25 +1,103 @@
-import { loadCatalog, useCatalog } from '../data/client.ts';
-import { locale, usePrefs } from '../store.ts';
+import { useEffect, useState } from 'react';
+import { forgetCatalog, loadCatalog, printInfo, useCatalog } from '../data/client.ts';
+import { db, deleteCollection, deleteEverything, readSnapshot, restore, snapshot, useCollection } from '../data/db.ts';
+import type { Backup, Snapshot } from '../data/db.ts';
+import { toList, toManaBox } from '../domain/export.ts';
+import { close, locale, show, toast, usePrefs } from '../store.ts';
 import type { Lang, Prefs, Theme } from '../store.ts';
-import { t } from '../i18n.ts';
+import { cardsText, num, t } from '../i18n.ts';
+import { isUninstalledIos, saveFile } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 
-export function Settings({ onClose }: { onClose: () => void }) {
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+export function Settings() {
   const p = usePrefs();
   const c = useCatalog();
   const names = new Intl.DisplayNames(locale(), { type: 'language' });
+  const day = (s: string) => new Date(s).toLocaleDateString(locale());
   return (
-    <Modal title={t('settings')} onClose={onClose}>
+    <Modal title={t('settings')} onClose={close}>
       <Seg<Theme> label={t('look')} value={p.theme} options={[['system', t('system')], ['light', t('light')], ['dark', t('dark')], ['oled', t('oled')]]} onChange={(theme) => usePrefs.setState({ theme })} />
       <Seg<Lang> label={t('language')} value={p.lang} options={[['system', t('system')], ['de', 'Deutsch'], ['en', 'English']]} onChange={(lang) => usePrefs.setState({ lang })} />
       <Seg<Prefs['cards']> label={t('cardLanguage')} value={p.cards} options={[['de', t('german')], ['en', t('english')]]} onChange={(cards) => usePrefs.setState({ cards })} />
+      <Seg<'y' | 'n'> label={t('prices')} value={p.prices ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => usePrefs.setState({ prices: v === 'y' })} />
+      {c.state === 'ready' && <p className="soft note">{t('pricesInfo', { d: day(c.prices) })}</p>}
+      <Data />
       {c.state === 'ready' && <section className="panel">
         <h3>{t('catalogue')}</h3>
-        <dl><div><dt>{t('asOf')}</dt><dd>{new Date(c.source).toLocaleDateString(locale())}</dd></div>
+        <dl><div><dt>{t('asOf')}</dt><dd>{day(c.source)}</dd></div>
           <div><dt>{t('languages')}</dt><dd>{['en', ...c.langs].map((l) => names.of(l)).join(', ')}</dd></div></dl>
         <button className="btn" disabled={c.checking} onClick={() => void loadCatalog()}>{t(c.checking ? 'checking' : 'check')}</button>
       </section>}
+      <Danger />
       <section className="panel"><h3>{t('about')}</h3><p>{t('local')}</p><p className="soft">{t('legalText')}</p></section>
     </Modal>
+  );
+}
+
+function Data() {
+  const { stock, places } = useCollection();
+  const [safe, setSafe] = useState<boolean | null>(null);
+  const [backups, setBackups] = useState<Backup[]>([]);
+  const [ask, setAsk] = useState<{ d: Snapshot; label: string } | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setSafe);
+    void db.backups.orderBy('id').reverse().toArray().then(setBackups);
+  }, [stock]);
+  const when = (n: number) => new Date(n).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  const stacks = [...stock.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+  const out = async (kind: 'mb' | 'txt') => {
+    const info = await printInfo(stacks.map((s) => [s.set, s.cn]));
+    const at = new Map(stacks.map((s, i) => [s.key, info[i] ?? undefined]));
+    if (kind === 'mb') await saveFile(`manahoard-${stamp()}.csv`, toManaBox(stacks, places, (s) => at.get(s.key), { unsorted: t('unsorted'), lent: t('lentOut') }), 'text/csv');
+    else await saveFile(`manahoard-${stamp()}.txt`, toList(stacks, (s) => at.get(s.key)?.name ?? s.name ?? ''), 'text/plain');
+  };
+  const file = async (f?: File) => {
+    setBad(false);
+    try { if (f) setAsk({ d: readSnapshot(await f.text()), label: f.name }); } catch { setBad(true); }
+  };
+  return (
+    <section className="panel">
+      <h3>{t('data')}</h3>
+      {isUninstalledIos() && <p className="hint warn flat">{t('iosHint')}</p>}
+      <dl>{safe !== null && <div><dt>{t('storage')}</dt><dd>{t(safe ? 'persistent' : 'notPersistent')}</dd></div>}
+        <div><dt>{t('lastBackup')}</dt><dd>{backups[0] ? when(backups[0].at) : t('never')}</dd></div></dl>
+      <div className="wrap">
+        <button className="btn" disabled={!stock.size} onClick={() => void snapshot().then((d) => saveFile(`manahoard-${stamp()}.json`, JSON.stringify(d), 'application/json'))}>{t('saveFile')}</button>
+        <button className="btn" disabled={!stock.size} onClick={() => void out('mb')}>{t('exportMb')}</button>
+        <button className="btn" disabled={!stock.size} onClick={() => void out('txt')}>{t('exportTxt')}</button>
+      </div>
+      <details><summary>{t('restoreIt')}</summary>
+        <ul className="choices">{backups.map((b) => <li key={b.id}><button onClick={() => setAsk({ d: b.data, label: when(b.at) })}>{when(b.at)}, {cardsText(b.cards)}</button></li>)}</ul>
+        <label className="btn file"><input type="file" accept=".json,application/json" onChange={(e) => void file(e.target.files?.[0])} />{t('restoreFile')}</label>
+      </details>
+      {bad && <p className="hint warn flat" role="alert">{t('badBackup')}</p>}
+      {ask && <div className="hint flat"><p>{t('restoreAsk')}</p><p><b>{ask.label}</b></p><div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button>
+        <button className="btn primary" onClick={() => void restore(ask.d).then(() => { close(); show({ kind: 'all' }); toast(t('restored')); })}>{t('restoreIt')}</button></div></div>}
+    </section>
+  );
+}
+
+function Danger() {
+  const stock = useCollection((s) => s.stock);
+  const [ask, setAsk] = useState<'cards' | 'all' | null>(null);
+  const n = [...stock.values()].reduce((a, s) => a + s.qty, 0);
+  const go = async () => {
+    if (ask === 'cards') { await deleteCollection(); close(); show({ kind: 'all' }); toast(t('deleted')); return; }
+    await deleteEverything(forgetCatalog);
+    location.reload();
+  };
+  return (
+    <section className="panel">
+      <h3>{t('danger')}</h3>
+      <div className="wrap">
+        <button className="btn danger" disabled={!stock.size} aria-pressed={ask === 'cards'} onClick={() => setAsk('cards')}>{t('delCollection')}</button>
+        <button className="btn danger" aria-pressed={ask === 'all'} onClick={() => setAsk('all')}>{t('delAll')}</button>
+      </div>
+      {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')}</p>
+        <div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button><button className="btn solid-danger" onClick={() => void go()}>{ask === 'cards' ? t('sure', { n: num(n) }) : t('sureAll')}</button></div></div>}
+    </section>
   );
 }

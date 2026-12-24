@@ -1,0 +1,77 @@
+import type { OwnedRow } from '../data/catalog.ts';
+import { useCollection } from '../data/db.ts';
+import type { Location, Stack, Tile } from '../domain/stock.ts';
+import { euro, num, t } from '../i18n.ts';
+import { open, usePrefs, useUi } from '../store.ts';
+import type { Scope } from '../store.ts';
+import { chosen, minusOne, nextScope, placeName, plusOne } from './actions.ts';
+import { CardArt } from './CardArt.tsx';
+import type { Cell } from './Grid.tsx';
+
+export function where(stacks: Stack[], places: Map<string, Location>): string {
+  const sum = (kind: string) => stacks.filter((s) => places.get(s.loc)?.kind === kind).reduce((n, s) => n + s.qty, 0);
+  const loose = new Map<string, number>();
+  for (const s of stacks) { const p = places.get(s.loc); if (p?.kind !== 'deck' && p?.kind !== 'lent') loose.set(placeName(p), (loose.get(placeName(p)) ?? 0) + s.qty); }
+  const decks = sum('deck'), lent = sum('lent');
+  const only = new Set(stacks.map((s) => s.loc));
+  // One place needs no numbers.
+  if (only.size === 1) { const p = places.get(stacks[0]!.loc); return p?.kind === 'deck' ? `Deck ${p.name}` : p?.kind === 'lent' ? `${t('lentOut')}: ${p.name}` : placeName(p); }
+  return [decks === 1 ? t('in1') : decks ? t('inN', { n: num(decks) }) : '', ...[...loose].map(([n, q]) => `${num(q)} ${n}`), lent ? t('lentN', { n: num(lent) }) : ''].filter(Boolean).join(', ');
+}
+
+/** Coloured tabs on the card's edge: the decks this card lies in. */
+function Tabs({ stacks, places, max }: { stacks: Stack[]; places: Map<string, Location>; max: number }) {
+  const decks = [...new Set(stacks.map((s) => s.loc))].map((l) => places.get(l)).filter((l) => l?.kind === 'deck') as Location[];
+  const below = stacks.some((s) => s.qty < 0);
+  const shown = decks.length > max ? decks.slice(0, max - 1) : decks;
+  return (
+    <span className="tabs">
+      {shown.map((d) => <span key={d.id} className="tab" style={{ background: d.color }} role="img" aria-label={`Deck ${d.name}`} title={d.name}>{d.code}</span>)}
+      {decks.length > shown.length && <span className="tab rest" title={decks.slice(shown.length).map((d) => d.name).join(', ')}>+{decks.length - shown.length}</span>}
+      {below && <span className="tab alarm" role="img" aria-label={t('conflict')} title={t('conflict')}>!</span>}
+    </span>
+  );
+}
+
+export function ScopeButton({ scope, qty, n }: { scope: Scope; qty: number; n: number }) {
+  return <button className="btn scope" disabled={qty < 2} onClick={() => nextScope(qty)} aria-label={t('scope', { n, m: qty })}>{scope === 'all' ? t('all') : scope}</button>;
+}
+
+/** Last known details, so a changed number does not make pictures blink. */
+const seen = new Map<string, OwnedRow>();
+
+export function OwnedTile({ tile, row: fresh, place, cell }: { tile: Tile; row?: OwnedRow; place: string | null; cell: Cell }) {
+  if (fresh) seen.set(tile.id, fresh);
+  const row = fresh ?? seen.get(tile.id);
+  const places = useCollection((s) => s.places);
+  const prices = usePrefs((s) => s.prices);
+  const on = useUi((s) => s.tile === tile.id);
+  const scope = useUi((s) => (s.tile === tile.id ? s.scope : 'all'));
+  useUi((s) => (s.tile === tile.id ? s.pile : null));
+  const name = row ? row.local ?? row.name : tile.name ?? '';
+  const stacks = place ? tile.stacks.filter((s) => s.loc === place) : tile.stacks;
+  const qty = stacks.reduce((n, s) => n + s.qty, 0);
+  const pick = on ? chosen([tile]) : null;
+  const w = cell.phone ? cell.w - 18 : Math.min(cell.w - 72, 160);
+  const extra = [tile.finish !== 'nonfoil' && t(tile.finish)].filter(Boolean).join(', ');
+  return (
+    <article className="owned" data-on={on || undefined}>
+      {!cell.phone && <div className="rail" role="toolbar" aria-label={name}>{pick && <>
+        <ScopeButton scope={scope} qty={pick.pile.qty} n={pick.n} />
+        <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={t('plus1')}>+1</button>
+        <button className="btn" onClick={() => void minusOne(pick.pile, name)} aria-label={t('minus1')}>−1</button>
+        <button className="btn" onClick={() => open({ type: 'move', to: 'deck' })} aria-label={t('toDeck')}>{t('deckShort')}</button>
+        <button className="btn" disabled={!row?.o} onClick={() => row?.o && open({ type: 'card', o: row.o, p: row.p! })}>{t('more')}</button>
+      </>}</div>}
+      <div className="body" style={{ width: w }}>
+        <button className="card" aria-pressed={on} aria-label={`${name}, ×${qty}, ${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}${extra ? `, ${extra}` : ''}`} onClick={() => useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' })}>
+          {row ? <CardArt sid={row.sid} name={name} type={row.type} img={row.img} /> : <span className="art wait" />}
+          <span className="badge">×{num(qty)}</span>
+        </button>
+        <p className="caption"><span>{tile.set.toUpperCase()} · {tile.lang.toUpperCase()}{!cell.phone && extra && ` · ${extra}`}{cell.phone && tile.finish !== 'nonfoil' && ' ✦'}</span>{prices && !cell.phone && row?.eur != null && <span>{euro(row.eur)}</span>}</p>
+        {!cell.phone && <p className="where" title={where(stacks, places)}>{where(stacks, places)}</p>}
+      </div>
+      <Tabs stacks={tile.stacks} places={places} max={cell.phone ? 3 : 5} />
+    </article>
+  );
+}

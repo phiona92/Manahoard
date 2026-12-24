@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { t } from '../i18n.ts';
 
 /** A dialog on large screens, a sheet from the bottom edge on phones. */
@@ -30,6 +30,7 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
 /** A filter button with a small panel below it. */
 export function Filter({ label, active, children }: { label: string; active: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [top, setTop] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -42,8 +43,8 @@ export function Filter({ label, active, children }: { label: string; active: boo
   }, [open]);
   return (
     <div className="filter" ref={ref}>
-      <button ref={button} className="btn pill" data-on={active || undefined} aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
-      {open && <div className="pop" role="group" aria-label={label}>{children(() => { setOpen(false); button.current?.focus(); })}</div>}
+      <button ref={button} className="btn pill" data-on={active || undefined} aria-expanded={open} onClick={(e) => { setTop(e.currentTarget.getBoundingClientRect().bottom + 6); setOpen(!open); }}>{label}</button>
+      {open && <div className="pop" role="group" aria-label={label} style={{ '--top': `${top}px` } as CSSProperties}>{children(() => { setOpen(false); button.current?.focus(); })}</div>}
     </div>
   );
 }

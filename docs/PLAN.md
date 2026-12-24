@@ -21,7 +21,8 @@ Es gelten Abschnitt 2 des Auftrags und die Mockups in `design/`. Overboard wird 
 - Themes: System, Hell, Dunkel und OLED-Schwarz.
 - Touch-Ziele sind mindestens 44 px, auch wo die Mockups 34 bis 40 px zeigen.
 - Auf kleinen Kacheln stehen höchstens drei Deck-Marker, sonst zwei plus `+n`. Ein vierter würde am Handy die Copyright-Zeile berühren.
-- Das `×N`-Schild oben rechts liegt bei echten Kartenbildern nahe an den Manakosten. Lage und Größe prüfe ich in Phase 2 an echten Bildern.
+- Das `×N`-Schild ragt nach oben über die Kartenecke hinaus, damit die Manakosten lesbar bleiben.
+- Meldungen erscheinen am Handy oben, weil unten die Knöpfe für den nächsten Schritt liegen.
 
 **Kachel und Stapel sind nicht dasselbe.** Der Auftrag setzt beides gleich, die Mockups zeigen aber „4 in Decks, 2 Rote Box“ und NM neben EX auf einer Kachel. Im Plan gilt: Eine Kachel fasst alle Stapel mit gleicher Auflage, Sprache und Ausführung zusammen, die Stapel erscheinen als Zeilen nach Ort und Zustand. Ist ein Ort gefiltert, zählt die Kachel nur dessen Exemplare. `−1` nimmt zuerst aus „Unsortiert“, dann aus freien Beständen. Liegen alle Exemplare in Decks, fragt die App nach.
 
@@ -125,10 +126,13 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 
 **ManaBox:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
 
-**Alles löschen** in den Einstellungen, in Phase 2:
-- Auswahl: nur Sammlung, nur Decks oder alles.
-- Vorher bietet die App eine Sicherungsdatei an, danach lässt sich der Schritt einmal rückgängig machen.
+**Löschen** in den Einstellungen, zwei Stufen:
+- **Sammlung löschen** entfernt Karten, Ordner und Decks. Eine Sicherung bleibt im Browser und lässt sich wiederherstellen.
+- **Alles löschen** entfernt auch Sicherungen, Einstellungen und geladene Daten. Das ist endgültig.
+- Einzelne Ordner und Decks lassen sich mit oder ohne ihre Karten löschen.
 - Mit Sync reicht einfaches Leeren nicht, denn das andere Gerät brächte alles zurück. Deshalb schreibt die App einen Löschzeitpunkt, und alles Ältere gilt auf jedem Gerät als entfernt.
+
+**Preise** kommen von Cardmarket über die Scryfall-Exporte. Eine GitHub Action baut daraus täglich eine eigene Datei von rund 0,3 MB, die App lädt nur diese. Kein Nutzer fragt Scryfall einzeln ab. Einen Preisverlauf gibt es wie im Auftrag nicht.
 
 **Cloud:** Auf dem iPhone nutzt auch Chrome Apples WebKit und bietet keine Ordnerauswahl. Dort braucht es den direkten Zugang.
 1. **OneDrive** zuerst, weil es private Konten und einen eigenen App-Ordner unterstützt.
@@ -142,7 +146,7 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 | 0a ✓ | Bilderkennung gegen alle 72.000 Fassungen mit künstlich verzerrten Bildern | Erledigt: eigenes Verfahren statt fertigem Modell |
 | 0b | Ecken finden, Nummer lesen, Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
 | 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
-| 2 | Journal, Orte, Kacheln, ManaBox-Import, Export, Sicherung, Alles löschen | Dein Export kommt vollständig an, Rundlauf-Test grün |
+| 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
 | 3 | Decks mit Import, Marker, Ziehliste, Commander-Prüfung | Zuteilung vollständig getestet |
 | 4 | Sync über Ordner, dann OneDrive | Zwei Geräte offline geändert, danach identisch, die drei Fälle aus Abschnitt 4 als Test |
 | 5 | Scanner vollständig, mit Benchmark | Ziele erreicht oder bewusst angepasst |
@@ -152,8 +156,8 @@ Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, s
 
 ## 9. Antworten und offene Punkte
 
-- **Gerät:** iPhone 17 Pro mit Chrome. Die App soll auf allen modernen Geräten laufen.
-- **Cloud:** OneDrive privat, dazu Google Drive und iCloud.
-- **ManaBox-Export** liegt vor: 1.548 Zeilen, 2.721 Karten, 4 Ordner, 5 Decks. Er ist alt, dient nur zum Testen und wird später wieder gelöscht.
+- **Geräte:** Getestet wird zuerst auf einem aktuellen iPhone mit Chrome. Die App soll auf allen modernen Geräten laufen.
+- **Cloud:** OneDrive mit privatem Konto zuerst, dazu Google Drive und iCloud.
+- **ManaBox-Export** liegt vor und dient nur zum Testen. Er kommt nicht ins Repo.
 - **Repo öffentlich:** erlaubt, wenn nötig. Nötig wird es mit Phase 0b, weil die Kamera am iPhone HTTPS braucht.
 - **Zusammenarbeit:** Kleinere Abweichungen entscheide ich und halte sie in `DECISIONS.md` fest. Größere schlage ich vor und warte auf ein OK.

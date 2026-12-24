@@ -1,17 +1,20 @@
 /**
  * Builds the card catalogue the app downloads, from Scryfall's daily bulk files.
- *   npm run catalog                 download (cached for 24 h in .cache) and build English plus German
- *   npm run catalog -- de fr        choose the extra languages
+ *   npm run catalog                     download (cached for 20 h in .cache) and build English plus German
+ *   npm run catalog -- de fr            choose the extra languages
+ *   npm run catalog -- --reuse URL      keep the catalogue published at URL while it is under a week old
+ *                                       and refresh the prices only, so users do not load 26 MB every day
  *
  * Files are read line by line, so the 200 MB archive never sits in memory.
  */
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createGunzip, gzipSync } from 'node:zlib';
-import { SCHEMA } from '../src/data/schema.ts';
+import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
+import { SCHEMA, packPrices } from '../src/data/schema.ts';
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
 import type { SfCard } from './convert.ts';
@@ -19,13 +22,15 @@ import type { SfCard } from './convert.ts';
 const headers = { 'User-Agent': 'manahoard-catalog/1.0', Accept: 'application/json;q=0.9,*/*;q=0.8' };
 const OUT = 'public/data';
 const TMP = '.cache';
-const langs = process.argv.slice(2).filter((a) => /^[a-z]{2,3}$/.test(a));
+const argv = process.argv.slice(2);
+const reuse = argv.includes('--reuse') ? argv[argv.indexOf('--reuse') + 1] : undefined;
+const langs = argv.filter((a) => /^[a-z]{2,3}$/.test(a));
 if (!langs.length) langs.push('de');
 
 async function bulk(type: string): Promise<{ path: string; updated: string }> {
   const path = `${TMP}/${type}.jsonl.gz`;
   const stamp = `${path}.txt`;
-  if (existsSync(path) && existsSync(stamp) && Date.now() - statSync(path).mtimeMs < 864e5) return { path, updated: readFileSync(stamp, 'utf8') };
+  if (existsSync(path) && existsSync(stamp) && Date.now() - statSync(path).mtimeMs < 72e6) return { path, updated: readFileSync(stamp, 'utf8') };
   const meta = await fetch(`https://api.scryfall.com/bulk-data/${type}`, { headers });
   if (!meta.ok) throw new Error(`Scryfall answered ${meta.status} for the bulk list`);
   const { jsonl_download_uri, updated_at } = (await meta.json()) as { jsonl_download_uri: string; updated_at: string };
@@ -44,34 +49,80 @@ async function* lines(path: string, wanted?: RegExp) {
   }
 }
 
-mkdirSync(TMP, { recursive: true });
-mkdirSync(OUT, { recursive: true });
-const [cards, all] = await Promise.all([bulk('default_cards'), bulk('all_cards')]);
-
-const db = (name: string) => { const p = `${TMP}/${name}.sqlite`; rmSync(p, { force: true }); return p; };
-const core = new CoreBuilder(db('core'));
-for await (const c of lines(cards.path)) core.add(c);
-core.finish().close();
-const builders = new Map(langs.map((l) => [l, new LangBuilder(core, db(`lang-${l}`))]));
-for await (const c of lines(all.path, new RegExp(`"lang":"(${langs.join('|')})"`))) builders.get(c.lang)?.add(c);
-builders.forEach((b) => b.finish().close());
-
-if (core.count < 90_000) throw new Error(`Only ${core.count} prints; something is wrong with the source`);
-
 /** The hash in the name lets browsers cache forever and keeps old and new files apart. */
-function publish(name: string, lang?: string): CatalogFile {
-  const gz = gzipSync(readFileSync(`${TMP}/${name}.sqlite`), { level: 9 });
+function publish(name: string, content: Uint8Array, lang?: string): CatalogFile {
+  const gz = gzipSync(content, { level: 9 });
   const sha256 = createHash('sha256').update(gz).digest('hex');
   const file = `${name}-${sha256.slice(0, 10)}.bin`; // not .gz, or some hosts would unpack it on the way
   writeFileSync(`${OUT}/${file}`, gz);
   return { name: file, size: gz.length, sha256, ...(lang ? { lang } : {}) };
 }
+
+/** Fetches what is online now; null if there is nothing usable or it is time for a new catalogue. */
+async function published(site: string): Promise<Manifest | null> {
+  const base = new URL('data/', site.endsWith('/') ? site : `${site}/`);
+  try {
+    const r = await fetch(new URL('manifest.json', base), { headers });
+    if (!r.ok) return null;
+    const m = (await r.json()) as Manifest;
+    const same = [...m.langs.map((l) => l.lang)].sort().join() === [...langs].sort().join();
+    if (m.schema !== SCHEMA || !same || Date.now() - Date.parse(m.built) > 6.5 * 864e5) return null;
+    for (const f of [m.core, ...m.langs]) {
+      const b = new Uint8Array(await (await fetch(new URL(f.name, base), { headers })).arrayBuffer());
+      if (createHash('sha256').update(b).digest('hex') !== f.sha256) return null;
+      writeFileSync(`${OUT}/${f.name}`, b);
+    }
+    return m;
+  } catch (e) {
+    console.warn(`Nothing to reuse: ${e instanceof Error ? e.message : e}`);
+    return null;
+  }
+}
+
+mkdirSync(TMP, { recursive: true });
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const manifest: Manifest = {
-  schema: SCHEMA, version: new Date().toISOString(), source: cards.updated,
-  core: publish('core'), langs: langs.map((l) => publish(`lang-${l}`, l)),
-};
+const old = reuse ? await published(reuse) : null;
+const cards = await bulk('default_cards');
+
+const db = (name: string) => { const p = `${TMP}/${name}.sqlite`; rmSync(p, { force: true }); return p; };
+let base: Pick<Manifest, 'built' | 'source' | 'core' | 'langs'>;
+if (old) {
+  base = old;
+  writeFileSync(db('core'), gunzipSync(readFileSync(`${OUT}/${old.core.name}`)));
+  console.log(`Kept the catalogue of ${old.built}`);
+} else {
+  const all = await bulk('all_cards');
+  const core = new CoreBuilder(db('core'));
+  for await (const c of lines(cards.path)) core.add(c);
+  core.finish().close();
+  if (core.count < 90_000) throw new Error(`Only ${core.count} prints; something is wrong with the source`);
+  const builders = new Map(langs.map((l) => [l, new LangBuilder(core, db(`lang-${l}`))]));
+  for await (const c of lines(all.path, new RegExp(`"lang":"(${langs.join('|')})"`))) builders.get(c.lang)?.add(c);
+  builders.forEach((b) => b.finish().close());
+  builders.forEach((b, l) => console.log(`${l}: ${b.count} prints, ${b.missing} without a counterpart`));
+  base = {
+    built: new Date().toISOString(), source: cards.updated,
+    core: publish('core', readFileSync(`${TMP}/core.sqlite`)), langs: langs.map((l) => publish(`lang-${l}`, readFileSync(`${TMP}/lang-${l}.sqlite`), l)),
+  };
+}
+
+const file = new DatabaseSync(`${TMP}/core.sqlite`, { readOnly: true });
+const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; sid: string }[];
+file.close();
+const at = new Map(rows.map((r) => [r.sid, r.id]));
+const regular = new Uint32Array(rows.length + 1), foil = new Uint32Array(rows.length + 1);
+const cents = (s?: string | null) => (s ? Math.round(Number(s) * 100) : 0);
+let priced = 0;
+for await (const c of lines(cards.path)) {
+  const p = at.get(c.id);
+  if (!p) continue;
+  regular[p] = cents(c.prices?.eur);
+  foil[p] = cents(c.prices?.eur_foil);
+  if (regular[p] || foil[p]) priced++;
+}
+if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a price; something is wrong with the source`);
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated } };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-console.log(`${core.count} prints, core ${(manifest.core.size / 1e6).toFixed(1)} MB`);
-manifest.langs.forEach((f) => { const b = builders.get(f.lang!)!; console.log(`${f.lang}: ${b.count} prints, ${b.missing} without a counterpart, ${(f.size / 1e6).toFixed(1)} MB`); });
+for (const f of [manifest.core, ...manifest.langs, manifest.prices]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+console.log(`${rows.length} prints, ${priced} with a price`);

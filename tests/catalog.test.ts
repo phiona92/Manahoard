@@ -6,6 +6,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { CoreBuilder, LangBuilder, kindOf } from '../pipeline/convert.ts';
 import type { SfCard } from '../pipeline/convert.ts';
 import { Catalog } from '../src/data/catalog.ts';
+import type { OwnedTile } from '../src/data/catalog.ts';
+import { packPrices } from '../src/data/schema.ts';
+import type { Lookup } from '../src/domain/import.ts';
 
 let n = 0;
 /** Invented cards: the repository holds no card data. */
@@ -115,5 +118,69 @@ describe('prints', () => {
     expect(kindOf(make('x'))).toBe(0);
     expect(kindOf(make('x', { layout: 'emblem' }))).toBe(1);
     expect(kindOf(make('x', { layout: 'art_series' }))).toBe(2);
+  });
+});
+
+describe('prices', () => {
+  it('knows them by version and searches by them', () => {
+    const bolt = c.card(c.search('thunder', 'en').ids[0]!)!;
+    const aaa = bolt.prints.find((p) => p.set === 'aaa')!, bbb = bolt.prints.find((p) => p.set === 'bbb')!;
+    const regular = new Uint32Array(20), foil = new Uint32Array(20);
+    regular[aaa.p] = 250; foil[aaa.p] = 900; foil[bbb.p] = 1250;
+    c.setPrices(packPrices(regular, foil));
+    expect([c.price(aaa.p, 'nonfoil'), c.price(aaa.p, 'foil'), c.price(aaa.p, null), c.price(bbb.p, 'nonfoil'), c.price(bbb.p, null), c.price(aaa.p, 'etched')]).toEqual([2.5, 9, 2.5, null, 12.5, null]);
+    expect(names('eur>10')).toEqual(['Thunder Bolt']);
+    expect(names('eur>100')).toEqual([]);
+  });
+});
+
+describe('own cards', () => {
+  const tile = (id: string, x: Partial<OwnedTile> = {}): OwnedTile => ({ id, set: 'aaa', cn: '10', lang: 'en', finish: 'nonfoil', qty: 1, added: '1', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1 }], ...x });
+  const find = (q: string, place: string | null = null, sort: 'added' | 'value' = 'added') => c.searchOwned(q, place, sort, 'en');
+  beforeAll(() => c.setOwned([
+    tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1 }, { loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2 }] }),
+    tile('foil', { finish: 'foil', lang: 'de', added: '2', stacks: [{ loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'NM', traits: 'proxy', qty: 1 }] }),
+    tile('lost', { set: 'zzz', cn: '99', name: 'Gone From Catalogue' }),
+  ]));
+  it('uses the same search with extra filters', () => {
+    expect(find('').tiles).toEqual(['bolt', 'foil', 'lost']);
+    expect(find('donnerschlag').tiles).toEqual(['bolt', 'foil']);
+    expect(find('frei:ja').tiles).toEqual(['bolt', 'lost']);
+    expect(find('frei:nein').tiles).toEqual(['foil']);
+    expect(find('in:fo').tiles).toEqual(['bolt', 'foil']);
+    expect(find('ort:"rote box"').tiles).toEqual(['bolt', 'lost']);
+    expect(find('menge>2').tiles).toEqual(['bolt']);
+    expect(find('zustand:pl').tiles).toEqual(['bolt']);
+    expect(find('lang:de').tiles).toEqual(['foil']);
+    expect(find('is:foil').tiles).toEqual(['foil']);
+    expect(find('-is:foil set:aaa').tiles).toEqual(['bolt']);
+    expect(find('Tunder Bolt').tiles).toEqual(['bolt', 'foil']);
+    expect(c.search('frei:ja', 'en').unknown).toEqual(['frei:ja']);
+  });
+  it('counts and values what is shown, but not proxies', () => {
+    expect(find('')).toMatchObject({ cards: 5, value: 7.5 });
+    expect(find('', 'd')).toMatchObject({ tiles: ['bolt', 'foil'], cards: 3, value: 5 });
+    expect(find('', null, 'value').tiles[0]).toBe('foil');
+  });
+  it('answers by id, in the language of the card, and admits what it does not know', () => {
+    expect(c.ownedRows(['foil', 'nobody', 'lost'])).toMatchObject([{ id: 'foil', local: 'Donnerschlag', eur: 9 }, null, { id: 'lost', name: 'Gone From Catalogue', o: null, img: false }]);
+  });
+});
+
+describe('matching lists', () => {
+  const look = (x: Partial<Lookup>) => c.resolve([{ name: '', set: '', setName: '', cn: '', sid: '', finish: 'nonfoil', lang: '', ...x }])[0]!;
+  it('goes from the id over set and number to the name', () => {
+    expect(look({ sid: 'de-1' })).toMatchObject({ match: { set: 'aaa', cn: '10' }, problem: null, lang: 'de' });
+    expect(look({ set: 'aaa', cn: '10', name: 'Donnerschlag' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: null, lang: 'de' });
+    expect(look({ name: 'den mother' })).toMatchObject({ match: { name: 'Den Mother' }, problem: null });
+    expect(look({ name: 'Thunder Bolt', setName: 'second set' })).toMatchObject({ match: { set: 'bbb', cn: '11' } });
+  });
+  it('asks when it is not sure', () => {
+    expect(look({ name: 'Thunder Bolt' })).toMatchObject({ problem: 'several', options: { length: 3 } });
+    expect(look({ name: 'Den Mothre' })).toMatchObject({ match: { name: 'Den Mother' }, problem: 'spelling' });
+    expect(look({ set: 'aaa', cn: '10', name: 'Thunder Blot' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: 'spelling' });
+    expect(look({ set: 'aaa', cn: '10', name: 'Den Mother' }).match).toMatchObject({ name: 'Den Mother' });
+    expect(look({ set: 'aaa', cn: '10', finish: 'foil' })).toMatchObject({ problem: 'finish' });
+    expect(look({ name: 'Zzyzx Qwrt' })).toEqual({ match: null, problem: 'missing', options: [] });
   });
 });

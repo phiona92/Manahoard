@@ -2,7 +2,15 @@
 
 Search, scan and organise your Magic: The Gathering collection. Everything stays on your device: no account, no server, no tracking.
 
-**Status:** early. Card search works in English and German, also without a connection. Collection, decks, sync and the scanner follow; see [docs/PLAN.md](docs/PLAN.md) (German).
+**Status:** early. These parts work, also without a connection:
+
+- Card search in English and German
+- Your collection in folders, boxes and decks, with undo for everything
+- Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
+- Export to ManaBox CSV or text, and full backups
+- Current Cardmarket prices, updated daily
+
+Decklists, sync and the scanner follow; see [docs/PLAN.md](docs/PLAN.md) (German).
 
 ## Run it
 
@@ -20,7 +28,7 @@ npm run catalog
 npm run dev
 ```
 
-`npm run catalog` downloads about 275 MB from Scryfall and builds the card catalogue, about 26 MB. It is not part of the repository. For other card languages, name them: `npm run catalog -- de fr`.
+`npm run catalog` downloads about 275 MB from Scryfall and builds the card catalogue, about 26 MB. It is not part of the repository. For other card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
 
 | Command | What it does |
 | --- | --- |
@@ -40,16 +48,25 @@ Words match card names in every installed language; typing errors are forgiven. 
 | Set, rarity, artist | `set:mh2`, `r>=rare`, `a:guay` |
 | Format, language | `f:commander`, `lang:de` |
 | Traits | `is:gamechanger`, `is:commander`, `is:foil`, `is:token` |
+| Price in euros | `eur<=5` |
+
+In your own collection also:
+
+| Filter | Example |
+| --- | --- |
+| Not in a deck and not lent | `free:yes` |
+| In a folder, in a deck | `loc:"red box"`, `in:elves` |
+| Number of copies, condition | `qty>4`, `cond:nm` |
 
 ## How the code is organised
 
 - `pipeline` turns Scryfall's bulk files into the catalogue.
-- `src/domain` holds logic without interface or storage.
-- `src/data` runs the catalogue as SQLite in a worker.
+- `src/domain` holds logic without interface or storage. The collection is a journal of moves (`stock.ts`); what lies where is the sum of it.
+- `src/data` runs the catalogue as SQLite in a worker (`catalog.ts`) and keeps the user's data in IndexedDB (`db.ts`).
 - `src/ui` contains the React components.
 
 ## Licence and legal
 
 The code is available under the [MIT License](LICENSE). Libraries and their licences are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Manahoard is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and pictures come from [Scryfall](https://scryfall.com), which does not endorse Manahoard.
+Manahoard is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data, pictures and Cardmarket prices come from [Scryfall](https://scryfall.com), which does not endorse Manahoard.

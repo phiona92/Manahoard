@@ -10,7 +10,7 @@ const TYPES = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'pla
 const FORMATS = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
 
 /** The buttons only write into the search text, so typing and tapping always agree. */
-export function Filters({ text, onChange, ready }: { text: string; onChange: (s: string) => void; ready: boolean }) {
+export function Filters({ text, onChange, ready, own }: { text: string; onChange: (s: string) => void; ready: boolean; own: boolean }) {
   const get = (k: string) => getFilter(text, k)?.toLowerCase() ?? null;
   const set = (k: string, v: string | null) => onChange(setFilter(text, k, v));
   const colour = get('c');
@@ -25,6 +25,8 @@ export function Filters({ text, onChange, ready }: { text: string; onChange: (s:
   };
   return (
     <div className="filters">
+      {own && <button className="btn pill" aria-pressed={!!get('free')} onClick={() => set('frei', get('free') ? null : 'ja')}>{t('free')}</button>}
+      {own && <button className="btn pill" aria-pressed={get('in') === '*'} onClick={() => set('in', get('in') === '*' ? null : '*')}>{t('inDecks')}</button>}
       <Filter label={colour ? `${t('colour')}: ${colour === 'c' ? t('colourless') : colour.toUpperCase()}` : t('colour')} active={!!colour}>
         {() => <div className="colours">
           {[...COLORS].map((l) => <button key={l} className="btn" aria-pressed={!!colour && colour !== 'c' && colour.includes(l.toLowerCase())} onClick={() => toggle(l.toLowerCase())}><span className="mana" data-c={l} aria-hidden>{l}</span>{t(l as Key)}</button>)}

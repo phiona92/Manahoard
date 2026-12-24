@@ -1,0 +1,128 @@
+/**
+ * The collection is a journal of moves; what lies where is the sum of it.
+ * A move names both ends, so shuffling cards around can never create or lose one.
+ */
+export type Finish = 'nonfoil' | 'foil' | 'etched';
+export const FINISHES: Finish[] = ['nonfoil', 'foil', 'etched'];
+/** Cardmarket's scale. */
+export type Condition = 'MT' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
+export const CONDITIONS: Condition[] = ['MT', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'];
+export const TRAITS = ['proxy', 'altered', 'misprint', 'signed'] as const;
+export type Trait = (typeof TRAITS)[number];
+
+export interface Copy { set: string; cn: string; lang: string; finish: Finish; cond: Condition; traits: Trait[]; loc: string }
+/** All fields in a fixed order. Equal cards in the same place get the same key on every device. */
+export type StackKey = string;
+
+export type LocationKind = 'box' | 'binder' | 'deck' | 'lent' | 'unsorted';
+export interface Location { id: string; kind: LocationKind; name: string; color?: string; code?: string; at: string; deleted?: boolean }
+export const UNSORTED: Location = { id: 'unsorted', kind: 'unsorted', name: '', at: '' };
+
+export interface Move {
+  id: string; batch: string;
+  /** Sorts by time across devices, see clock.ts. */
+  at: string;
+  qty: number; from: StackKey | null; to: StackKey | null;
+  /** Name at the time, in case the catalogue ever loses the card. */
+  name?: string;
+  price?: number; currency?: string;
+}
+export type BatchKind = 'import' | 'add' | 'remove' | 'move' | 'edit' | 'undo';
+export interface Batch { id: string; at: string; kind: BatchKind; label: string; undoes?: string }
+
+const SEP = '|';
+export const keyOf = (c: Copy): StackKey =>
+  [c.set, c.cn, c.lang, c.finish, c.cond, TRAITS.filter((t) => c.traits.includes(t)).map((t) => t[0]).join(''), c.loc].join(SEP);
+export function copyOf(key: StackKey): Copy {
+  const [set = '', cn = '', lang = '', finish, cond, traits = '', ...loc] = key.split(SEP);
+  return { set, cn, lang, finish: finish as Finish, cond: cond as Condition, traits: TRAITS.filter((t) => traits.includes(t[0]!)), loc: loc.join(SEP) };
+}
+
+export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; price?: number; currency?: string }
+
+export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
+  const all = new Map<StackKey, Stack>();
+  const get = (key: StackKey) => {
+    let s = all.get(key);
+    if (!s) all.set(key, s = { ...copyOf(key), key, qty: 0, added: '' });
+    return s;
+  };
+  for (const m of moves) {
+    if (m.from) get(m.from).qty -= m.qty;
+    if (!m.to) continue;
+    const s = get(m.to);
+    s.qty += m.qty;
+    if (m.name) s.name = m.name;
+    if (m.at > s.added) s.added = m.at;
+    if (m.price !== undefined) { s.price = m.price; s.currency = m.currency; }
+  }
+  // Below zero stays visible: two devices moved the same card, and only its owner knows where it is.
+  for (const [k, s] of all) if (s.qty === 0) all.delete(k);
+  return all;
+}
+
+/** One tile on screen: the same print in the same language and finish, wherever the copies lie. */
+export interface Tile { id: string; set: string; cn: string; lang: string; finish: Finish; qty: number; added: string; name?: string; stacks: Stack[] }
+
+export const tileId = (c: Pick<Copy, 'set' | 'cn' | 'lang' | 'finish'>) => [c.set, c.cn, c.lang, c.finish].join(SEP);
+
+/** Loose cards first: nobody wants "one less" to pull a card out of a deck. */
+const ORDER: Record<LocationKind, number> = { unsorted: 0, box: 1, binder: 1, deck: 2, lent: 3 };
+
+export function tilesOf(stock: Map<StackKey, Stack>, places: Map<string, Location>): Tile[] {
+  const tiles = new Map<string, Tile>();
+  for (const s of stock.values()) {
+    const id = tileId(s);
+    let t = tiles.get(id);
+    if (!t) tiles.set(id, t = { id, set: s.set, cn: s.cn, lang: s.lang, finish: s.finish, qty: 0, added: '', name: s.name, stacks: [] });
+    t.qty += s.qty;
+    if (s.added > t.added) t.added = s.added;
+    t.stacks.push(s);
+  }
+  const rank = (s: Stack) => ORDER[places.get(s.loc)?.kind ?? 'unsorted'];
+  for (const t of tiles.values()) t.stacks.sort((a, b) => rank(a) - rank(b) || (places.get(a.loc)?.name ?? '').localeCompare(places.get(b.loc)?.name ?? '') || (a.key < b.key ? -1 : 1));
+  return [...tiles.values()];
+}
+
+/** A move without its administrative part. */
+export type Draft = Pick<Move, 'qty' | 'from' | 'to' | 'name' | 'price' | 'currency'>;
+
+/** The same copies with some properties changed; also used for putting them elsewhere. */
+export function change(s: Stack, qty: number, patch: Partial<Copy>): Draft[] {
+  const to = keyOf({ ...copyOf(s.key), ...patch });
+  const n = Math.min(qty, s.qty);
+  return to === s.key || n <= 0 ? [] : [{ qty: n, from: s.key, to, name: s.name, price: s.price, currency: s.currency }];
+}
+
+export const inverse = (moves: Move[]): Draft[] => moves.map(({ qty, from, to, name }) => ({ qty, from: to, to: from, name }));
+
+/**
+ * What undo and redo would act on. Both only add batches, so they travel to other devices as well.
+ * An undo names the batch it takes back; a redo names that undo.
+ */
+export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | null } {
+  const sorted = [...batches].sort((a, b) => (a.at < b.at ? -1 : 1));
+  const byId = new Map(sorted.map((b) => [b.id, b]));
+  /** The change in effect and the batch that currently carries it: itself, or its latest redo. */
+  const done: { root: Batch; by: Batch }[] = [];
+  let undone: { root: Batch; by: Batch }[] = [];
+  for (const b of sorted) {
+    if (b.kind !== 'undo') { done.push({ root: b, by: b }); undone = []; continue; }
+    const target = byId.get(b.undoes ?? '');
+    if (!target) continue;
+    const from = done.findIndex((x) => x.by.id === target.id);
+    if (from >= 0) { undone.push({ root: done[from]!.root, by: b }); done.splice(from, 1); continue; }
+    const back = undone.findIndex((x) => x.by.id === target.id);
+    if (back >= 0) { done.push({ root: undone[back]!.root, by: b }); undone.splice(back, 1); }
+  }
+  const show = (x?: { root: Batch; by: Batch }) => (x ? { ...x.by, label: x.root.label } : null);
+  return { undo: show(done.at(-1)), redo: show(undone.at(-1)) };
+}
+
+/** Keeps the old order of a list: what vanished gives its place to what is new. */
+export function steady(before: string[], now: string[]): string[] {
+  const left = new Set(now), known = new Set(before);
+  const fresh = now.filter((id) => !known.has(id));
+  const out = before.flatMap((id) => { const x = left.has(id) ? id : fresh.shift(); return x === undefined ? [] : [x]; });
+  return [...out, ...fresh];
+}

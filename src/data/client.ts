@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { Card, Found, Row } from './catalog.ts';
+import type { Lookup, Resolved } from '../domain/import.ts';
+import type { Card, Found, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 
 export const useCatalog = create<Status>(() => ({ state: 'opening' }));
@@ -29,6 +30,12 @@ export const loadCatalog = () => call<void>('load');
 export const search = (text: string, prefer: string) => call<Found>('search', text, prefer);
 export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
 export const card = (o: number) => call<Card | null>('card', o);
+export const setOwned = (tiles: OwnedTile[]) => call<void>('setOwned', tiles);
+export const searchOwned = (text: string, place: string | null, sort: Sort, prefer: string) => call<OwnedFound>('searchOwned', text, place, sort, prefer);
+export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows', ids);
+export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);
+export const resolve = (rows: Lookup[]) => call<Resolved[]>('resolve', rows);
+export const forgetCatalog = () => call<boolean>('forget');
 export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');
 
 /** Pictures come straight from Scryfall's file server, which has no request limit. */

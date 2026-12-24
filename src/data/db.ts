@@ -1,0 +1,203 @@
+import Dexie, { liveQuery } from 'dexie';
+import type { Table } from 'dexie';
+import { create } from 'zustand';
+import { Clock, hash } from '../domain/clock.ts';
+import { deckCode, deckColor } from '../domain/import.ts';
+import type { Plan } from '../domain/import.ts';
+import { UNSORTED, change, history, inverse, stockOf, tilesOf } from '../domain/stock.ts';
+import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
+
+export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[] }
+export interface Backup { id?: number; day: string; at: number; cards: number; data: Snapshot }
+
+/** The user's own data. Nothing in here can be downloaded again. */
+class Store extends Dexie {
+  moves!: Table<Move, string>;
+  batches!: Table<Batch, string>;
+  locations!: Table<Location, string>;
+  backups!: Table<Backup, number>;
+  meta!: Table<{ key: string; value: string }, string>;
+  constructor() {
+    super('manahoard');
+    this.version(1).stores({ moves: 'id, batch', batches: 'id', locations: 'id', backups: '++id, day', meta: 'key' });
+  }
+}
+export const db = new Store();
+
+export interface Collection {
+  ready: boolean; failed: boolean;
+  stock: Map<StackKey, Stack>; tiles: Tile[]; places: Map<string, Location>;
+  undo: Batch | null; redo: Batch | null;
+}
+const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null });
+export const useCollection = create<Collection>(() => ({ ready: false, failed: false, ...nothing() }));
+
+export function derive(moves: Move[], batches: Batch[], locations: Location[]): Omit<Collection, 'ready' | 'failed'> {
+  const places = new Map([[UNSORTED.id, UNSORTED], ...locations.filter((l) => !l.deleted).map((l) => [l.id, l] as const)]);
+  const stock = stockOf(moves);
+  return { stock, tiles: tilesOf(stock, places), places, ...history(batches) };
+}
+
+let clock = new Clock('0000');
+let opened: Promise<void> | null = null;
+
+/** Loads everything and follows every change, also those made in other tabs. */
+export function openCollection(): Promise<void> {
+  return (opened ??= (async () => {
+    try {
+      let device = (await db.meta.get('device'))?.value;
+      if (!device) await db.meta.put({ key: 'device', value: device = Math.random().toString(36).slice(2, 8).padEnd(6, '0') });
+      clock = new Clock(device);
+      await new Promise<void>((ok, no) => liveQuery(() => db.transaction('r', db.moves, db.batches, db.locations, () => Promise.all([db.moves.toArray(), db.batches.toArray(), db.locations.toArray()])))
+        .subscribe({
+          next: ([moves, batches, locations]) => {
+            for (const x of [batches, locations] as { at: string }[][]) for (const b of x) clock.see(b.at);
+            useCollection.setState({ ready: true, ...derive(moves, batches, locations) });
+            ok();
+          },
+          error: no,
+        }));
+      void daily();
+    } catch {
+      useCollection.setState({ failed: true });
+    }
+  })());
+}
+
+const id = () => crypto.randomUUID();
+
+/** The one way to change what is where. Each call is one step for undo. */
+export async function commit(kind: BatchKind, label: string, drafts: Draft[], o: { locations?: Omit<Location, 'at'>[]; undoes?: string; source?: string } = {}): Promise<string | null> {
+  if (!drafts.length && !o.locations?.length) return null;
+  const at = clock.next();
+  let batch: string = id();
+  // The same file imported on two devices has to be recognised as one import, so its id comes from its content.
+  if (o.source) {
+    const base = `import-${hash(o.source)}`;
+    batch = `${base}-${await db.batches.where('id').startsWith(base).count()}`;
+  }
+  await db.transaction('rw', db.moves, db.batches, db.locations, async () => {
+    if (o.locations?.length) await db.locations.bulkPut(o.locations.map((l) => ({ ...l, at })));
+    await db.batches.add({ id: batch, at, kind, label, ...(o.undoes ? { undoes: o.undoes } : {}) });
+    await db.moves.bulkAdd(drafts.map((d, i) => ({ ...clean(d), id: `${batch}/${i}`, batch, at })));
+  });
+  keep();
+  return batch;
+}
+const clean = <T extends object>(x: T) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as T;
+
+async function takeBack(b: Batch | null) {
+  if (b) await commit('undo', b.label, inverse(await db.moves.where('batch').equals(b.id).toArray()), { undoes: b.id });
+}
+export async function undo() {
+  const b = useCollection.getState().undo;
+  // Even a step without moves, such as an import that only made folders, has to leave the list.
+  if (b && !(await db.moves.where('batch').equals(b.id).count())) await db.batches.add({ id: id(), at: clock.next(), kind: 'undo', label: b.label, undoes: b.id });
+  else await takeBack(b);
+}
+export const redo = () => takeBack(useCollection.getState().redo);
+
+export const applyPlan = (p: Plan, label: string, source: string) => commit('import', label, p.moves, { locations: p.locations, source });
+
+/* ---------- places ---------- */
+
+export async function saveLocation(l: Partial<Location> & { kind: LocationKind; name: string }): Promise<string> {
+  const { places } = useCollection.getState();
+  const decks = [...places.values()].filter((x) => x.kind === 'deck' && x.id !== l.id);
+  const key = l.id ?? `loc-${id()}`;
+  const deck = l.kind === 'deck' ? { code: (l.code?.trim() || deckCode(l.name, decks.map((d) => d.code ?? ''))).toUpperCase().slice(0, 2), color: l.color ?? deckColor(decks) } : {};
+  await db.locations.put({ id: key, kind: l.kind, name: l.name.trim(), ...deck, at: clock.next() });
+  keep();
+  return key;
+}
+
+/** The cards move to "unsorted" or leave the collection together with their folder. */
+export async function deleteLocation(l: Location, cards: 'keep' | 'remove') {
+  const stacks = [...useCollection.getState().stock.values()].filter((s) => s.loc === l.id);
+  const drafts = stacks.flatMap((s): Draft[] => cards === 'keep' && s.qty > 0 ? change(s, s.qty, { loc: UNSORTED.id })
+    : s.qty > 0 ? [{ qty: s.qty, from: s.key, to: null, name: s.name }] : [{ qty: -s.qty, from: null, to: s.key, name: s.name }]);
+  await commit(cards === 'keep' ? 'move' : 'remove', l.name, drafts);
+  await db.locations.put({ ...l, deleted: true, at: clock.next() });
+}
+
+/* ---------- backups ---------- */
+
+const KEPT = 10;
+export async function snapshot(): Promise<Snapshot> {
+  return db.transaction('r', db.moves, db.batches, db.locations, async () => ({
+    app: 'manahoard', v: 1, at: new Date().toISOString(), moves: await db.moves.toArray(), batches: await db.batches.toArray(), locations: await db.locations.toArray(),
+  }));
+}
+export async function backup(day: string) {
+  const data = await snapshot();
+  if (!data.moves.length) return;
+  const cards = [...stockOf(data.moves).values()].reduce((n, s) => n + s.qty, 0);
+  await db.transaction('rw', db.backups, async () => {
+    await db.backups.add({ day, at: Date.now(), cards, data });
+    const old = await db.backups.orderBy('id').reverse().offset(KEPT).primaryKeys();
+    await db.backups.bulkDelete(old);
+  });
+}
+/** One backup per day, renewed whenever the app goes to the background after a change. */
+let changed = false;
+async function daily() {
+  const day = new Date().toISOString().slice(0, 10);
+  const today = await db.backups.where('day').equals(day).primaryKeys();
+  if (today.length && !changed) return;
+  changed = false;
+  await backup(day);
+  await db.backups.bulkDelete(today);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && changed) void daily().catch(() => undefined); });
+
+export function readSnapshot(text: string): Snapshot {
+  const d = JSON.parse(text) as Snapshot;
+  if (d?.app !== 'manahoard' || !Array.isArray(d.moves) || !Array.isArray(d.batches) || !Array.isArray(d.locations)) throw new Error('format');
+  if (d.v !== 1) throw new Error('version');
+  return d;
+}
+
+/** Puts a saved state in place of the current one, which is itself saved first. */
+export async function restore(d: Snapshot) {
+  await backup('before');
+  // New times in the old order: what comes back is the latest word, also for devices that saw it deleted.
+  const stamps = new Map([...new Set([...d.batches, ...d.locations, ...d.moves].map((x) => x.at))].sort().map((at) => [at, clock.next()]));
+  const fresh = <T extends { at: string }>(x: T[]) => x.map((y) => ({ ...y, at: stamps.get(y.at)! }));
+  await db.transaction('rw', db.moves, db.batches, db.locations, async () => {
+    await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear()]);
+    await db.moves.bulkAdd(fresh(d.moves));
+    await db.batches.bulkAdd(fresh(d.batches));
+    await db.locations.bulkAdd(fresh(d.locations));
+  });
+}
+
+/* ---------- deleting ---------- */
+
+/** Empties the collection. A backup stays behind, so this can be taken back in the settings. */
+export async function deleteCollection() {
+  await backup('before');
+  await db.transaction('rw', db.moves, db.batches, db.locations, db.meta, async () => {
+    await Promise.all([db.moves.clear(), db.batches.clear(), db.locations.clear()]);
+    // For sync: everything older than this moment counts as gone on every device.
+    await db.meta.put({ key: 'resetAt', value: clock.next() });
+  });
+}
+
+/** Leaves the browser as if the app had never been opened. Other apps on this address keep their data. */
+export async function deleteEverything(forgetCatalog: () => Promise<unknown>) {
+  await forgetCatalog().catch(() => undefined);
+  if ('caches' in globalThis) await Promise.all((await caches.keys()).filter((k) => k.startsWith('manahoard')).map((k) => caches.delete(k)));
+  const here = new URL('.', location.href).href;
+  if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).filter((r) => r.scope === here).map((r) => r.unregister()));
+  Object.keys(localStorage).filter((k) => k.startsWith('manahoard.')).forEach((k) => localStorage.removeItem(k));
+  await db.delete();
+}
+
+/** Asks the browser once not to clear the data when space runs low. */
+let asked = false;
+function keep() {
+  changed = true;
+  if (asked) return;
+  asked = true;
+  void navigator.storage?.persist?.().catch(() => undefined);
+}

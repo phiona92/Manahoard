@@ -1,16 +1,28 @@
 /** Read access to the card catalogue. Runs inside the worker and, for tests, in Node. */
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
-import { dissimilar, parse, trigrams } from '../domain/query.ts';
+import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
+import type { Lookup, Match, Resolved } from '../domain/import.ts';
+import { FLAG, RARITIES, unpackPrices } from './schema.ts';
 
 export interface Row {
   o: number; name: string; local: string | null; type: string; localType: string | null; mana: string;
   p: number; sid: string; set: string; cn: string; lang: string;
   /** False if Scryfall has no picture at all. */
   img: boolean;
+  eur: number | null;
 }
+/** What the catalogue is told about a tile of the collection. */
+export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number }[] }
+export type Sort = 'added' | 'name' | 'value' | 'set' | 'qty';
+/** Tiles are named by id: positions shift with every change, and a late answer would describe the wrong card. */
+export interface OwnedFound { tiles: string[]; unknown: string[]; cards: number; value: number }
+export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null }
+export interface PrintInfo { p: number; o: number; name: string; setName: string; sid: string; rarity: string }
+
 export interface PrintRow {
   p: number; sid: string; set: string; setName: string; cn: string; rarity: number; released: string; artist: string; flags: number; img: number;
+  eur: number | null; eurFoil: number | null;
   /** Other languages this print exists in, with their own Scryfall id. */
   langs: { lang: string; sid: string; img: number }[];
 }
@@ -27,11 +39,28 @@ export class Catalog {
   langs: string[] = [];
   private db: Database;
   private s: Sqlite3Static;
+  private prices: { regular: Uint32Array; foil: Uint32Array } | null = null;
 
   constructor(s: Sqlite3Static, core: Uint8Array) {
     this.s = s;
     this.db = new s.oo1.DB();
     this.load('main', core);
+    // eur(print, finish); without a finish, whichever is cheaper.
+    this.db.createFunction('eur', (_: number, p: unknown, finish: unknown) => (p === null ? null : this.price(Number(p), finish as string | null)), { arity: 2, deterministic: false });
+    this.db.exec(`ATTACH ':memory:' AS own;
+      CREATE TABLE own.tile(i INTEGER PRIMARY KEY, id TEXT UNIQUE, p INTEGER, o INTEGER, lang TEXT, finish TEXT, qty INTEGER, added TEXT, name TEXT);
+      CREATE TABLE own.stack(i INTEGER, loc TEXT, place TEXT, kind TEXT, code TEXT, cond TEXT, traits TEXT, qty INTEGER);
+      CREATE INDEX own.stack_i ON stack(i);`);
+  }
+
+  setPrices(bytes: Uint8Array) { this.prices = unpackPrices(bytes); }
+
+  /** Euro; null if Cardmarket has no price for this print in this finish. */
+  price(p: number, finish: string | null): number | null {
+    if (!this.prices) return null;
+    const a = this.prices.regular[p] || 0, b = this.prices.foil[p] || 0;
+    const c = finish === 'nonfoil' ? a : finish === 'foil' ? b : finish === 'etched' ? 0 : a && b ? Math.min(a, b) : a || b;
+    return c ? c / 100 : null;
   }
 
   private load(schema: string, bytes: Uint8Array) {
@@ -112,7 +141,7 @@ export class Catalog {
     const l = this.langs.includes(prefer) ? prefer : null;
     const st = this.db.prepare(`SELECT o.id o, o.name, ${l ? 'c.name' : 'NULL'} local, o.type, ${l ? 'c.type' : 'NULL'} localType, o.mana, p.id p, p.set_ "set", p.cn,
       ${l ? 'CASE WHEN l.img > 0 THEN l.sid ELSE p.sid END' : 'p.sid'} sid, ${l ? `CASE WHEN l.img > 0 THEN '${l}' ELSE 'en' END` : "'en'"} lang,
-      (p.img > 0 ${l ? 'OR ifnull(l.img,0) > 0' : ''}) img
+      (p.img > 0 ${l ? 'OR ifnull(l.img,0) > 0' : ''}) img, eur(p.id, NULL) eur
       FROM main.oracle o JOIN main.print p ON p.id = ? ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.lprint l ON l.p = p.id` : ''} WHERE o.id = ?`);
     try {
       return ids.flatMap((id, i) => {
@@ -127,7 +156,7 @@ export class Catalog {
   card(o: number): Card | null {
     const c = this.all<Omit<Card, 'local' | 'prints' | 'tokens'>>('SELECT id o, oid, name, type, text, mana, pt, legal, gc FROM main.oracle WHERE id = ?', [o])[0];
     if (!c) return null;
-    const prints = this.all<Omit<PrintRow, 'langs'>>(`SELECT p.id p, p.sid, p.set_ "set", s.name setName, p.cn, p.rarity, p.released, p.artist, p.flags, p.img
+    const prints = this.all<Omit<PrintRow, 'langs' | 'eur' | 'eurFoil'>>(`SELECT p.id p, p.sid, p.set_ "set", s.name setName, p.cn, p.rarity, p.released, p.artist, p.flags, p.img
       FROM main.print p JOIN main.sets s ON s.code = p.set_ WHERE p.o = ? ORDER BY p.released DESC, p.set_, length(p.cn), p.cn`, [o]);
     const more = new Map<number, PrintRow['langs']>();
     for (const l of this.langs) {
@@ -138,9 +167,153 @@ export class Catalog {
     return {
       ...c, gc: !!c.gc,
       local: this.langs.flatMap((lang) => this.all<{ name: string; type: string; text: string }>(`SELECT name, type, text FROM ${lang}.card WHERE o = ?`, [o]).map((x) => ({ lang, ...x }))),
-      prints: prints.map((p) => ({ ...p, langs: more.get(p.p) ?? [] })),
+      prints: prints.map((p) => ({ ...p, eur: this.price(p.p, 'nonfoil'), eurFoil: this.price(p.p, 'foil'), langs: more.get(p.p) ?? [] })),
       tokens: this.all('SELECT t.id o, t.name, t.pt FROM main.makes m JOIN main.oracle t ON t.id = m.token WHERE m.o = ? ORDER BY t.name', [o]),
     };
+  }
+
+  /* ---------- the user's own cards ---------- */
+
+  /** Print row of a set and number. Upper and lower case differ between apps. */
+  private print(set: string, cn: string): { p: number; o: number } | null {
+    return this.all<{ p: number; o: number }>('SELECT id p, o FROM main.print WHERE set_ = ? AND cn = ? COLLATE NOCASE', [set, cn])[0] ?? null;
+  }
+
+  setOwned(tiles: OwnedTile[]) {
+    this.db.exec('BEGIN; DELETE FROM own.tile; DELETE FROM own.stack;');
+    const find = this.db.prepare('SELECT id, o FROM main.print WHERE set_ = ? AND cn = ?');
+    const tile = this.db.prepare('INSERT INTO own.tile VALUES(?,?,?,?,?,?,?,?,?)');
+    const stack = this.db.prepare('INSERT INTO own.stack VALUES(?,?,?,?,?,?,?,?)');
+    try {
+      tiles.forEach((t, i) => {
+        find.bind([t.set, t.cn]);
+        const [p, o] = find.step() ? (find.get([]) as [number, number]) : [null, null];
+        find.reset();
+        tile.bind([i, t.id, p, o, t.lang, t.finish, t.qty, t.added, t.name ?? null]).stepReset();
+        for (const x of t.stacks) stack.bind([i, x.loc, fold(x.place), x.kind, x.code.toLowerCase(), x.cond, x.traits, x.qty]).stepReset();
+      });
+    } finally { for (const st of [find, tile, stack]) st.finalize(); this.db.exec('COMMIT'); }
+  }
+
+  /** `place` narrows to one location; its copies alone then count. */
+  searchOwned(text: string, place: string | null, sort: Sort, prefer: string): OwnedFound {
+    const q = parse(text, this.langs, true);
+    const qty = place ? '(SELECT sum(y.qty) FROM own.stack y WHERE y.i = x.i AND y.loc = ?)' : 'x.qty';
+    const n = fold(q.name);
+    const local = this.langs.includes(prefer) ? `ifnull(${prefer}c.name, ifnull(o.name, x.name))` : 'ifnull(o.name, x.name)';
+    const order: Record<Sort, string> = {
+      added: 'x.added DESC, x.i', name: `${local} COLLATE NOCASE, p.set_`, value: 'eur(p.id, x.finish) DESC, x.i', qty: 'n DESC, x.i',
+      set: 's.released DESC, p.set_, length(p.cn), p.cn',
+    };
+    const run = (conds: Cond[], first = '', firstArgs: Param[] = []) => {
+      const w = join(place ? [...conds, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }] : conds);
+      return this.db.selectArrays(`SELECT x.id, ${qty} n, eur(p.id, x.finish), (SELECT ifnull(sum(y.qty),0) FROM own.stack y WHERE y.i = x.i AND y.traits LIKE '%proxy%' ${place ? 'AND y.loc = ?' : ''}) FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o
+        LEFT JOIN main.sets s ON s.code = p.set_ ${this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = x.o`).join(' ')}
+        ${w.sql && `WHERE ${w.sql}`} ORDER BY ${first} ${order[sort]}`, [...(place ? [place, place] : []), ...w.args, ...firstArgs]) as [string, number, number | null, number][];
+    };
+    const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
+    let hits = run(q.card, n ? `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC,` : '', n ? names.map(() => `${q.name.replace(/[%_\\]/g, '\\$&')}%`) : []);
+    if (!hits.length && q.name.length > 2) {
+      const near = this.near(q.name, 60);
+      if (near.length) hits = run([...parse(this.withoutNames(text), this.langs, true).card, { sql: `x.o IN (${near.map((x) => x.o).join(',')})`, args: [] }]);
+    }
+    let cards = 0, value = 0;
+    // Proxies are cards, but worth nothing.
+    for (const [, k, eur, proxies] of hits) { cards += k; value += Math.max(0, k - proxies) * (eur ?? 0); }
+    return { tiles: hits.map((x) => x[0]), unknown: q.unknown, cards, value };
+  }
+
+  /** Names and pictures in the language of the actual card, not of the interface. */
+  ownedRows(ids: string[]): (OwnedRow | null)[] {
+    if (!ids.length) return [];
+    const list = ids.map(() => '?').join(',');
+    const base = new Map(this.all<Omit<OwnedRow, 'img'> & { img: number; lang: string }>(`SELECT x.id, x.o, x.p, x.lang, ifnull(o.name, ifnull(x.name, '?')) name, NULL local, ifnull(o.type,'') type, ifnull(p.sid,'') sid, ifnull(p.img,0) img, eur(p.id, x.finish) eur
+      FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o WHERE x.id IN (${list})`, ids).map((r) => [r.id, r]));
+    for (const l of this.langs) {
+      for (const r of this.all<{ id: string; name: string | null; type: string | null; sid: string | null; img: number | null }>(`SELECT x.id, c.name, c.type, l.sid, l.img FROM own.tile x LEFT JOIN ${l}.card c ON c.o = x.o LEFT JOIN ${l}.lprint l ON l.p = x.p
+        WHERE x.lang = '${l}' AND x.id IN (${list})`, ids)) {
+        const b = base.get(r.id)!;
+        b.local = r.name;
+        if (r.type) b.type = r.type;
+        if (r.img) { b.sid = r.sid!; b.img = r.img; }
+      }
+    }
+    return ids.map((id) => { const b = base.get(id); if (!b) return null; const { lang: _, ...row } = b; return { ...row, img: row.img > 0 }; });
+  }
+
+  /** For exports. */
+  printInfo(prints: [set: string, cn: string][]): (PrintInfo | null)[] {
+    const st = this.db.prepare('SELECT p.id p, p.o, o.name, s.name setName, p.sid, p.rarity FROM main.print p JOIN main.oracle o ON o.id = p.o JOIN main.sets s ON s.code = p.set_ WHERE p.set_ = ? AND p.cn = ?');
+    try {
+      return prints.map(([set, cn]) => {
+        st.bind([set, cn]);
+        const r = st.step() ? (st.get({}) as unknown as PrintInfo & { rarity: number }) : null;
+        st.reset();
+        return r && { ...r, rarity: RARITIES[r.rarity] ?? '' };
+      });
+    } finally { st.finalize(); }
+  }
+
+  /** Finds the prints a list means, from the surest sign to the vaguest. */
+  resolve(rows: Lookup[]): Resolved[] {
+    const cache = new Map<string, Resolved>();
+    return rows.map((r) => {
+      const k = JSON.stringify([r.sid, r.set, r.setName, r.cn, r.name, r.finish]);
+      let x = cache.get(k);
+      if (!x) cache.set(k, x = this.resolveOne(r));
+      return x;
+    });
+  }
+
+  private match(ids: number[]): Match[] {
+    if (!ids.length) return [];
+    return this.all<Match & { flags: number }>(`SELECT p.set_ "set", p.cn, o.name, s.name setName, p.released, p.flags & 7 finishes FROM main.print p JOIN main.oracle o ON o.id = p.o JOIN main.sets s ON s.code = p.set_
+      WHERE p.id IN (${ids.join(',')}) ORDER BY p.ord, p.id`);
+  }
+
+  private resolveOne(r: Lookup): Resolved {
+    const sure = (p: number, problem: Resolved['problem'] = null, lang?: string): Resolved => {
+      const m = this.match([p])[0]!;
+      const lacks = !(m.finishes & FLAG[r.finish]);
+      return { match: m, problem: problem ?? (lacks ? 'finish' : null), options: [m], ...(lang ? { lang } : {}) };
+    };
+    // 1. The id. ManaBox gives the English one for every language, so it never decides the language.
+    if (r.sid) {
+      for (const [db, sql] of [['main', 'SELECT id p FROM main.print WHERE sid = ?'], ...this.langs.map((l) => [l, `SELECT p FROM ${l}.lprint WHERE sid = ?`])] as const) {
+        const hit = this.all<{ p: number }>(sql, [r.sid])[0];
+        if (hit) return sure(hit.p, null, r.lang || db === 'main' ? undefined : db);
+      }
+    }
+    const set = r.set || (r.setName ? this.all<{ code: string }>('SELECT code FROM main.sets WHERE name = ? COLLATE NOCASE', [r.setName])[0]?.code ?? '' : '');
+    const exact = this.byName(r.name);
+    // 2. Set and number, as long as the name does not contradict.
+    if (set && r.cn) {
+      const hit = this.print(set, r.cn);
+      if (hit && (!r.name || exact.some((x) => x.o === hit.o))) return sure(hit.p, null, exact.find((x) => x.o === hit.o)?.lang);
+      if (hit && this.near(r.name, 20).some((x) => x.o === hit.o)) return sure(hit.p, 'spelling');
+    }
+    // 3. The name, first within the set.
+    const of = (cards: { o: number; lang: string }[], problem: Resolved['problem']): Resolved | null => {
+      if (!cards.length) return null;
+      const o = cards.map((x) => x.o).join(',');
+      let ids = set ? this.all<{ id: number }>(`SELECT id FROM main.print WHERE o IN (${o}) AND set_ = ?`, [set]) : [];
+      const inSet = ids.length > 0;
+      if (!inSet) ids = this.all<{ id: number }>(`SELECT id FROM main.print WHERE o IN (${o})`);
+      const options = this.match(ids.map((x) => x.id)).sort((a, b) => Number(!(a.finishes & FLAG[r.finish])) - Number(!(b.finishes & FLAG[r.finish])));
+      const clear = options.length === 1 && (inSet || !set);
+      return { match: options[0]!, problem: clear ? problem : problem === 'spelling' && options.length === 1 ? problem : 'several', options: options.slice(0, 200), ...(cards[0]!.lang !== 'en' ? { lang: cards[0]!.lang } : {}) };
+    };
+    return of(exact.slice(0, 1), null) ?? of(this.near(r.name, 1), 'spelling') ?? { match: null, problem: 'missing', options: [] };
+  }
+
+  /** Exact names in any language, also just the front of a double-faced card. */
+  private byName(name: string): { o: number; lang: string }[] {
+    const words = (name.match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+    if (!words) return [];
+    const n = fold(name);
+    return ['main', ...this.langs].flatMap((d) =>
+      this.all<{ o: number; name: string; kind: number }>(`SELECT o.id o, ${d === 'main' ? 'o.name' : 'c.name'} name, o.kind FROM main.oracle o ${d === 'main' ? '' : `JOIN ${d}.card c ON c.o = o.id`} WHERE o.id IN (SELECT rowid FROM ${d}.fts WHERE fts MATCH ?) ORDER BY o.kind, o.rank`, [`name : "${words}"`])
+        .filter((x) => fold(x.name) === n || fold(x.name.split(' // ')[0]!) === n || fold(x.name.replace(' // ', '/')) === n).map((x) => ({ o: x.o, lang: d === 'main' ? 'en' : d })));
   }
 
   sets(): { code: string; name: string; released: string }[] { return this.all('SELECT code, name, released FROM main.sets ORDER BY released DESC, name'); }

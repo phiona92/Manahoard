@@ -1,0 +1,100 @@
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { Clock, timeOf } from '../src/domain/clock.ts';
+import { UNSORTED, change, copyOf, history, inverse, keyOf, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
+import type { Batch, Copy, Draft, Location, Move } from '../src/domain/stock.ts';
+
+const copy = (x: Partial<Copy> = {}): Copy => ({ set: 'aaa', cn: '1', lang: 'en', finish: 'nonfoil', cond: 'NM', traits: [], loc: 'box', ...x });
+let n = 0;
+const moves = (...d: Draft[]): Move[] => d.map((x) => ({ ...x, id: String(++n), batch: 'b', at: String(n).padStart(6, '0') }));
+const put = (qty: number, x: Partial<Copy> = {}): Draft => ({ qty, from: null, to: keyOf(copy(x)) });
+const total = (m: Move[]) => [...stockOf(m).values()].reduce((a, s) => a + s.qty, 0);
+
+const anyCopy = fc.record({ set: fc.constantFrom('aaa', 'bbb'), cn: fc.constantFrom('1', '12★', 'A-3'), lang: fc.constantFrom('en', 'de'), finish: fc.constantFrom('nonfoil' as const, 'foil' as const), cond: fc.constantFrom('NM' as const, 'PL' as const), traits: fc.subarray(['proxy', 'altered', 'misprint', 'signed'] as const), loc: fc.constantFrom('box', 'deck', 'unsorted') });
+const anyMove = fc.record({ qty: fc.integer({ min: 1, max: 9 }), from: fc.option(anyCopy.map(keyOf)), to: fc.option(anyCopy.map(keyOf)) });
+
+describe('journal', () => {
+  it('keeps every property of a card in its key', () => {
+    fc.assert(fc.property(anyCopy, (c) => { expect(copyOf(keyOf(c))).toEqual(c); }));
+  });
+  it('gives the same stock in any order and however often a move arrives', () => {
+    fc.assert(fc.property(fc.array(anyMove, { maxLength: 30 }), fc.integer({ min: 0, max: 29 }), (d, cut) => {
+      const m = moves(...d);
+      const union = (...lists: Move[][]) => [...new Map(lists.flat().map((x) => [x.id, x])).values()];
+      const qty = (x: Move[]) => Object.fromEntries([...stockOf(x)].map(([k, s]) => [k, s.qty]).sort());
+      const a = m.slice(0, cut), b = m.slice(Math.max(0, cut - 5));
+      expect(qty(union(a, b))).toEqual(qty(m));
+      expect(qty(union(b, a, b))).toEqual(qty(m));
+    }));
+  });
+  it('never creates or loses cards by moving them', () => {
+    fc.assert(fc.property(fc.array(anyMove.filter((x) => !!x.from && !!x.to), { maxLength: 30 }), (d) => { expect(total(moves(put(5), ...d))).toBe(5); }));
+  });
+  it('is back to where it was after taking everything back', () => {
+    fc.assert(fc.property(fc.array(anyMove, { maxLength: 20 }), (d) => { const m = moves(...d); expect(stockOf([...m, ...moves(...inverse(m))]).size).toBe(0); }));
+  });
+  it('shows a card moved on two devices as a question, not as two cards', () => {
+    const start = moves(put(1));
+    const s = [...stockOf(start).values()][0]!;
+    const both = [...start, ...moves(...change(s, 1, { loc: 'deckA' })), ...moves(...change(s, 1, { loc: 'deckB' }))];
+    expect(total(both)).toBe(1);
+    expect(stockOf(both).get(keyOf(copy()))!.qty).toBe(-1);
+  });
+  it('splits a pile when part of it changes and joins equal piles again', () => {
+    let m = moves(put(4));
+    const s = stockOf(m).get(keyOf(copy()))!;
+    m = [...m, ...moves(...change(s, 1, { cond: 'PL' }))];
+    expect([...stockOf(m).values()].map((x) => [x.cond, x.qty])).toEqual([['NM', 3], ['PL', 1]]);
+    m = [...m, ...moves(...change(stockOf(m).get(keyOf(copy({ cond: 'PL' })))!, 1, { cond: 'NM' }))];
+    expect([...stockOf(m).values()].map((x) => x.qty)).toEqual([4]);
+    expect(change(s, 2, {})).toEqual([]);
+  });
+});
+
+describe('tiles', () => {
+  const places = new Map<string, Location>([UNSORTED, { id: 'box', kind: 'box' as const, name: 'Red', at: '' }, { id: 'deck', kind: 'deck' as const, name: 'Elves', at: '' }].map((l) => [l.id, l]));
+  it('gathers the same print from all places, loose cards first', () => {
+    const [t, ...rest] = tilesOf(stockOf(moves(put(1, { loc: 'deck' }), put(2), put(3, { loc: 'unsorted' }), put(1, { cond: 'PL' }))), places);
+    expect(rest).toEqual([]);
+    expect(t!.qty).toBe(7);
+    expect(t!.stacks.map((s) => s.loc)).toEqual(['unsorted', 'box', 'box', 'deck']);
+  });
+  it('keeps foils and other languages apart', () => {
+    expect(tilesOf(stockOf(moves(put(1), put(1, { finish: 'foil' }), put(1, { lang: 'de' }))), places)).toHaveLength(3);
+  });
+  it('does not reorder a list under the finger', () => {
+    expect(steady(['a', 'b', 'c'], ['c', 'a', 'b'])).toEqual(['a', 'b', 'c']);
+    expect(steady(['a', 'b', 'c'], ['x', 'c', 'a'])).toEqual(['a', 'x', 'c']);
+    expect(steady(['a'], ['b', 'a', 'c'])).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('undo and redo', () => {
+  const b = (id: string, kind: Batch['kind'] = 'add', undoes?: string): Batch => ({ id, at: id, kind, label: id, ...(undoes ? { undoes } : {}) });
+  const ids = (list: Batch[]) => { const h = history(list); return [h.undo?.id, h.redo?.id]; };
+  it('walks back and forth', () => {
+    expect(ids([])).toEqual([undefined, undefined]);
+    expect(ids([b('1'), b('2')])).toEqual(['2', undefined]);
+    expect(ids([b('1'), b('2'), b('3', 'undo', '2')])).toEqual(['1', '3']);
+    expect(ids([b('1'), b('2'), b('3', 'undo', '2'), b('4', 'undo', '1')])).toEqual([undefined, '4']);
+    expect(ids([b('1'), b('2'), b('3', 'undo', '2'), b('4', 'undo', '3')])).toEqual(['4', undefined]);
+    expect(ids([b('1'), b('2'), b('3', 'undo', '2'), b('4', 'undo', '3'), b('5', 'undo', '4')])).toEqual(['1', '5']);
+  });
+  it('forgets the way forward after a new change, and keeps the first name', () => {
+    expect(ids([b('1'), b('2', 'undo', '1'), b('3')])).toEqual(['3', undefined]);
+    expect(history([b('1'), b('2', 'undo', '1')]).redo!.label).toBe('1');
+  });
+});
+
+describe('clock', () => {
+  it('always moves forward, even if the system clock does not', () => {
+    let now = 1000;
+    const c = new Clock('dev', () => now);
+    const a = c.next(), b = c.next();
+    now = 500;
+    const d = c.next();
+    expect([a, b, d]).toEqual([a, b, d].sort());
+    c.see(new Clock('other', () => 9e12).next());
+    expect(timeOf(c.next())).toBe(9e12);
+  });
+});

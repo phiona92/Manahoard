@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { CORE_INDEX_SQL, CORE_SQL, FLAG, FORMATS, LANG_SQL, RARITIES, colorMask } from '../src/data/schema.ts';
+import { CORE_INDEX_SQL, CORE_SQL, FLAG, FORMATS, LANG_INDEX_SQL, LANG_SQL, RARITIES, colorMask } from '../src/data/schema.ts';
 
 export interface SfFace {
   name: string; printed_name?: string; type_line?: string; printed_type_line?: string;
@@ -12,6 +12,7 @@ export interface SfCard extends SfFace {
   game_changer?: boolean; edhrec_rank?: number; games: string[]; finishes: string[]; promo?: boolean; full_art?: boolean; reserved?: boolean;
   security_stamp?: string; promo_types?: string[];
   image_status: string; border_color: string; frame: string; frame_effects?: string[]; variation?: boolean;
+  prices?: { eur?: string | null; eur_foil?: string | null };
   card_faces?: SfFace[]; all_parts?: { id: string; component: string }[];
 }
 
@@ -182,6 +183,7 @@ export class LangBuilder {
       this.db.prepare('INSERT INTO fts(rowid,name,type,text) VALUES(?,?,?,?)').run(o, x.name, x.type, x.text);
       this.db.prepare('INSERT INTO tri(rowid,name) VALUES(?,?)').run(o, x.name);
     }
+    this.db.exec(LANG_INDEX_SQL);
     for (const t of ['fts', 'tri']) this.db.exec(`INSERT INTO ${t}(${t}) VALUES('optimize')`);
     this.db.exec('COMMIT; VACUUM');
     return this.db;

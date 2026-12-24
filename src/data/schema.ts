@@ -1,7 +1,7 @@
 /** The catalogue's tables. Shared by the pipeline that writes them and the tests that read them. */
 
 /** Raise this when tables change; the app only opens files of its own version. */
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export const CORE_SQL = `
 CREATE TABLE oracle(id INTEGER PRIMARY KEY, oid TEXT, name TEXT, type TEXT, text TEXT, mana TEXT, mv REAL,
@@ -28,6 +28,7 @@ CREATE TABLE lprint(p INTEGER PRIMARY KEY, sid TEXT, img INTEGER);
 CREATE VIRTUAL TABLE fts USING fts5(name, type, text, content='', tokenize='unicode61 remove_diacritics 2');
 CREATE VIRTUAL TABLE tri USING fts5(name, content='', tokenize='trigram remove_diacritics 1');
 `;
+export const LANG_INDEX_SQL = 'CREATE INDEX lprint_sid ON lprint(sid);';
 
 /** Bit per colour, in the usual order. */
 export const COLORS = 'WUBRG';
@@ -47,4 +48,19 @@ export const RARITIES = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bon
 export const FLAG = { nonfoil: 1, foil: 2, etched: 4, promo: 8, fullart: 16, reserved: 32, backFace: 64 } as const;
 
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
-export interface Manifest { schema: number; version: string; source: string; core: CatalogFile; langs: CatalogFile[] }
+/** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
+export interface PriceFile extends CatalogFile { asOf: string }
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile }
+
+/** Two runs of euro cents, regular then foil; 0 means unknown. */
+export function packPrices(regular: Uint32Array, foil: Uint32Array): Uint8Array {
+  const out = new Uint32Array(regular.length * 2);
+  out.set(regular);
+  out.set(foil, regular.length);
+  return new Uint8Array(out.buffer);
+}
+export function unpackPrices(b: Uint8Array): { regular: Uint32Array; foil: Uint32Array } {
+  const all = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  const n = all.length / 2;
+  return { regular: all.subarray(0, n), foil: all.subarray(n) };
+}
