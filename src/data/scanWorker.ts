@@ -1,0 +1,27 @@
+/// <reference lib="webworker" />
+import { toGray } from '../../scanner/image.ts';
+import type { Quad } from '../../scanner/image.ts';
+import { HashIndex } from '../../scanner/hash.ts';
+import { isSure, recognise } from '../../scanner/recognise.ts';
+
+export type ToScanner = { type: 'index'; hashes: Uint32Array; cards: Int32Array } | { type: 'frame'; id: number; rgba: Uint8ClampedArray; w: number; h: number };
+export interface Seen {
+  id: number; quad: Quad | null; look: number | null; score: number; lead: number; sure: boolean; upsideDown: boolean;
+  /** Milliseconds spent on corners, fingerprint and search. */
+  ms: [number, number, number];
+  hits: { look: number; score: number }[];
+}
+let index: HashIndex | null = null;
+let cards = new Int32Array();
+
+self.onmessage = ({ data }: MessageEvent<ToScanner>) => {
+  if (data.type === 'index') { index = new HashIndex(data.hashes); cards = data.cards as Int32Array<ArrayBuffer>; return; }
+  if (!index) return;
+  const r = recognise(toGray(data.rgba, data.w, data.h), index, cards);
+  const seen: Seen = r ? {
+    // Looks are numbered from 1 in the catalogue.
+    id: data.id, quad: r.quad, look: r.hits[0] ? r.hits[0].look + 1 : null, score: r.score, lead: r.lead, sure: isSure(r), upsideDown: r.upsideDown,
+    ms: [r.ms.corners, r.ms.hash, r.ms.search], hits: r.hits.slice(0, 5).map((h) => ({ look: h.look + 1, score: Math.round(h.score * 1000) / 1000 })),
+  } : { id: data.id, quad: null, look: null, score: 0, lead: 0, sure: false, upsideDown: false, ms: [0, 0, 0], hits: [] };
+  self.postMessage(seen);
+};

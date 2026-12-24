@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useCollection } from '../data/db.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Condition, Finish, Trait } from '../domain/stock.ts';
-import { usePrefs } from '../store.ts';
+import { open, usePrefs, useUi } from '../store.ts';
 import { add, placeName } from './actions.ts';
 import { CopyFields } from './Dialogs.tsx';
 import { card } from '../data/client.ts';
@@ -15,7 +15,7 @@ import { Mana, Modal } from './controls.tsx';
 
 const SHOWN = 24;
 
-export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number; prefer: string; onOpen: (o: number, p: number) => void; onClose: () => void }) {
+export function Detail({ o, p, prefer, adding, onOpen, onClose }: { o: number; p: number; prefer: string; adding?: boolean; onOpen: (o: number, p: number) => void; onClose: () => void }) {
   const [c, setCard] = useState<Card | null>(null);
   const [back, setBack] = useState(false);
   const [all, setAll] = useState(false);
@@ -32,8 +32,8 @@ export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number
   const texts = (local?.text || c.text).split('\n//\n');
   const list = all ? c.prints : c.prints.slice(0, SHOWN);
   return (
-    <Modal wide title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
-      <div className="detail">
+    <Modal wide back={adding ? () => open({ type: 'add', text: useUi.getState().addText }) : undefined} title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
+      <div className={adding ? 'detail adding' : 'detail'}>
         <div className="detail-art">
           <CardArt sid={own?.sid ?? print.sid} name={name} type={local?.type || c.type} size="display" back={back && !!(print.flags & FLAG.backFace)} img={!!own || print.img > 0} />
           {(print.flags & FLAG.backFace) !== 0 && <button className="btn" onClick={() => setBack(!back)}><RotateCw />{t('turn')}</button>}
@@ -47,7 +47,7 @@ export function Detail({ o, p, prefer, onOpen, onClose }: { o: number; p: number
             {c.gc && <span className="tag warn">{t('gameChanger')}</span>}
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
-          <AddBox key={print.p} print={print} name={c.name} label={name} lang={own ? prefer : 'en'} />
+          <AddBox key={print.p} adding={adding} print={print} name={c.name} label={name} lang={own ? prefer : 'en'} />
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">
@@ -71,7 +71,7 @@ function Price({ x }: { x: PrintRow }) {
 }
 
 /** Puts copies of the shown print into the collection. */
-function AddBox({ print, name, label, lang }: { print: PrintRow; name: string; label: string; lang: string }) {
+function AddBox({ print, name, label, lang, adding }: { adding?: boolean; print: PrintRow; name: string; label: string; lang: string }) {
   const { places, tiles } = useCollection();
   const target = usePrefs((s) => s.target);
   const finishes = (['nonfoil', 'foil', 'etched'] as Finish[]).filter((f) => print.flags & FLAG[f]);
@@ -80,12 +80,12 @@ function AddBox({ print, name, label, lang }: { print: PrintRow; name: string; l
   const loc = places.has(target) ? target : UNSORTED.id;
   const have = tiles.filter((x) => x.set === print.set && x.cn === print.cn).reduce((k, x) => k + x.qty, 0);
   return (
-    <details className="panel add">
+    <details className="panel add" open={adding || undefined}>
       <summary>{t('addTitle')}<span className="soft">{have ? t('owned', { n: num(have) }) : t('notOwned')}</span></summary>
       <CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
       <div className="fields"><label>{t('place')}<select value={loc} onChange={(e) => usePrefs.setState({ target: e.target.value })}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>
         <label>{t('copies')}<span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span></label></div>
-      <button className="btn primary" onClick={() => { void add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); }}>{n === 1 ? t('add1') : t('addN', { n })}</button>
+      <button className="btn primary" onClick={() => { void add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); if (adding) open({ type: 'add', text: '' }); }}>{n === 1 ? t('add1') : t('addN', { n })}</button>
     </details>
   );
 }

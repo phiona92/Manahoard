@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 const CSP = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
-  "img-src 'self' data: https://cards.scryfall.io", "connect-src 'self' https://cards.scryfall.io", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
+  "img-src 'self' data: https://cards.scryfall.io", "media-src 'self' blob:", "connect-src 'self' https://cards.scryfall.io", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
 export default defineConfig({

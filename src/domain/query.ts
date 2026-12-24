@@ -26,7 +26,6 @@ const KEYS: Record<string, string> = {
 const OWN_KEYS: Record<string, string> = {
   loc: 'loc', ort: 'loc', in: 'in', free: 'free', frei: 'free', qty: 'qty', menge: 'qty', cond: 'cond', zustand: 'cond',
 };
-const keyOf = (k: string) => KEYS[k] ?? OWN_KEYS[k];
 const LANGS: Record<string, string> = { deutsch: 'de', german: 'de', englisch: 'en', english: 'en' };
 const COLOR_WORDS: Record<string, string> = {
   white: 'w', blue: 'u', black: 'b', red: 'r', green: 'g', weiß: 'w', weiss: 'w', blau: 'u', schwarz: 'b', rot: 'r', grün: 'g', gruen: 'g',
@@ -100,7 +99,7 @@ export function parse(text: string, extra: string[], own = false): Parsed {
         break;
       }
       case 't': {
-        const match = ftsWords(value);
+        const match = value.split(',').map(ftsWords).filter(Boolean).map((x) => `(${x})`).join(' OR ');
         if (match) card = inText('type', match);
         if (/^(token|emblem|spielstein)/i.test(value)) r.kinds = true;
         break;
@@ -132,9 +131,8 @@ export function parse(text: string, extra: string[], own = false): Parsed {
       case 'cn': print = { sql: 'p.cn = ?', args: [value] }; break;
       case 'a': print = { sql: 'p.artist LIKE ?', args: [`%${value}%`] }; break;
       case 'r': {
-        const v = value.toLowerCase();
-        const i = RARITIES.findIndex((x) => x === v || (v.length === 1 && x[0] === v));
-        if (i >= 0) print = { sql: `p.rarity ${op === ':' ? '=' : op} ?`, args: [i] };
+        const all = value.toLowerCase().split(',').map((v) => RARITIES.findIndex((x) => x === v || (v.length === 1 && x[0] === v)));
+        if (all.every((i) => i >= 0)) print = all.length > 1 ? { sql: `p.rarity IN (${all.join()})`, args: [] } : { sql: `p.rarity ${op === ':' ? '=' : op} ?`, args: [all[0]!] };
         break;
       }
       case 'eur': {
@@ -201,16 +199,4 @@ export function trigrams(s: string): string {
   const out = new Set<string>();
   for (let i = 0; i + 3 <= t.length; i++) out.add(`"${t.slice(i, i + 3)}"`);
   return [...out].join(' OR ');
-}
-
-/** Replaces one filter in the search text; the text stays the only place where filters live. */
-export function setFilter(text: string, key: string, value: string | null): string {
-  const same = keyOf(key);
-  const kept = [...text.matchAll(/-?(?:[\p{L}]+(?::|<=|>=|!=|=|<|>))?(?:"[^"]*"?|[^\s"]+)/gu)].map((m) => m[0])
-    .filter((raw) => { const t = terms(raw)[0]; return !(t && !t.neg && t.key && keyOf(t.key) === same); });
-  if (value) kept.push(`${key}:${/\s/.test(value) ? `"${value}"` : value}`);
-  return kept.join(' ');
-}
-export function getFilter(text: string, key: string): string | null {
-  return terms(text).find((t) => !t.neg && t.key && keyOf(t.key) === keyOf(key))?.value ?? null;
 }

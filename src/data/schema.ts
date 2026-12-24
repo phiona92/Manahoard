@@ -1,13 +1,14 @@
 /** The catalogue's tables. Shared by the pipeline that writes them and the tests that read them. */
 
 /** Raise this when tables change; the app only opens files of its own version. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export const CORE_SQL = `
 CREATE TABLE oracle(id INTEGER PRIMARY KEY, oid TEXT, name TEXT, type TEXT, text TEXT, mana TEXT, mv REAL,
   colors INTEGER, ci INTEGER, kw TEXT, legal TEXT, gc INTEGER, commander INTEGER, kind INTEGER, rank INTEGER, pt TEXT, best INTEGER);
 CREATE TABLE print(id INTEGER PRIMARY KEY, sid TEXT, o INTEGER, set_ TEXT, cn TEXT, rarity INTEGER, released TEXT,
-  artist TEXT, flags INTEGER, img INTEGER, ord INTEGER);
+  artist TEXT, flags INTEGER, img INTEGER, ord INTEGER, look INTEGER);
+CREATE TABLE look(id INTEGER PRIMARY KEY, sid TEXT, o INTEGER);
 CREATE TABLE sets(code TEXT PRIMARY KEY, name TEXT, released TEXT);
 CREATE TABLE makes(o INTEGER, token INTEGER, PRIMARY KEY(o, token)) WITHOUT ROWID;
 CREATE VIRTUAL TABLE fts USING fts5(name, type, text, content='', tokenize='unicode61 remove_diacritics 2');
@@ -18,6 +19,7 @@ CREATE INDEX print_o ON print(o, ord);
 CREATE INDEX print_set ON print(set_, cn);
 CREATE INDEX print_sid ON print(sid);
 CREATE INDEX makes_token ON makes(token);
+CREATE INDEX print_look ON print(look);
 `;
 
 /** One file per extra language. \`o\` and \`p\` point into the core file of the same build. */
@@ -50,7 +52,26 @@ export const FLAG = { nonfoil: 1, foil: 2, etched: 4, promo: 8, fullart: 16, res
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
-export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile }
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile }
+
+/**
+ * Scanner file: number of looks, then for each the 16 bytes of the print whose picture it was made from,
+ * then twelve words of fingerprint each. Looks are numbered from 0, `look.id` in the core file from 1.
+ */
+export function packScan(sids: string[], hashes: Uint32Array): Uint8Array {
+  const out = new Uint8Array(4 + sids.length * 16 + hashes.byteLength);
+  new DataView(out.buffer).setUint32(0, sids.length, true);
+  sids.forEach((s, i) => { const hex = s.replaceAll('-', ''); for (let k = 0; k < 16; k++) out[4 + i * 16 + k] = parseInt(hex.slice(2 * k, 2 * k + 2), 16); });
+  out.set(new Uint8Array(hashes.buffer, hashes.byteOffset, hashes.byteLength), 4 + sids.length * 16);
+  return out;
+}
+export function unpackScan(b: Uint8Array): { sids: () => string[]; hashes: Uint32Array } {
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true);
+  return {
+    hashes: new Uint32Array(b.slice(4 + n * 16).buffer),
+    sids: () => Array.from({ length: n }, (_, i) => { const x = Array.from(b.subarray(4 + i * 16, 20 + i * 16), (v) => v.toString(16).padStart(2, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`; }),
+  };
+}
 
 /** Two runs of euro cents, regular then foil; 0 means unknown. */
 export function packPrices(regular: Uint32Array, foil: Uint32Array): Uint8Array {

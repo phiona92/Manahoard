@@ -4,13 +4,14 @@ import { CORE_INDEX_SQL, CORE_SQL, FLAG, FORMATS, LANG_INDEX_SQL, LANG_SQL, RARI
 export interface SfFace {
   name: string; printed_name?: string; type_line?: string; printed_type_line?: string;
   oracle_text?: string; printed_text?: string; mana_cost?: string; colors?: string[];
-  oracle_id?: string; power?: string; toughness?: string; loyalty?: string; defense?: string; image_uris?: object; artist?: string;
+  oracle_id?: string; power?: string; toughness?: string; loyalty?: string; defense?: string; image_uris?: object; artist?: string; illustration_id?: string;
 }
 export interface SfCard extends SfFace {
   id: string; lang: string; layout: string; set: string; set_name: string; set_type: string; collector_number: string;
   released_at: string; rarity: string; cmc?: number; color_identity: string[]; keywords?: string[]; legalities: Record<string, string>;
   game_changer?: boolean; edhrec_rank?: number; games: string[]; finishes: string[]; promo?: boolean; full_art?: boolean; reserved?: boolean;
   security_stamp?: string; promo_types?: string[];
+  illustration_id?: string;
   image_status: string; border_color: string; frame: string; frame_effects?: string[]; variation?: boolean;
   prices?: { eur?: string | null; eur_foil?: string | null };
   card_faces?: SfFace[]; all_parts?: { id: string; component: string }[];
@@ -59,6 +60,8 @@ export class CoreBuilder {
   /** Scryfall id of any print to oracle row, to resolve "makes this token". */
   private bySid = new Map<string, number>();
   private prints = new Map<number, { id: number; plain: number; released: string }[]>();
+  /** Everything the camera could tell apart, to the prints that look like that. */
+  private looks = new Map<string, { id: number; o: number; img: number }[]>();
   /** "set/number" to print row; the same in every language. */
   byNumber = new Map<string, number>();
   private kinds = new Map<number, number>();
@@ -104,8 +107,12 @@ export class CoreBuilder {
     if (c.full_art) flags |= FLAG.fullart;
     if (c.reserved) flags |= FLAG.reserved;
     if (c.card_faces?.[1]?.image_uris) flags |= FLAG.backFace;
-    this.db.prepare('INSERT INTO print VALUES(?,?,?,?,?,?,?,?,?,?,0)').run(
+    this.db.prepare('INSERT INTO print VALUES(?,?,?,?,?,?,?,?,?,?,0,NULL)').run(
       id, c.id, o, c.set, c.collector_number, RARITIES.indexOf(c.rarity as 'rare'), c.released_at, c.artist ?? f[0]!.artist ?? '', flags, imageOf(c));
+    const art = c.illustration_id ?? f[0]!.illustration_id;
+    const look = [o, art ?? c.id, c.frame, c.border_color, !!c.full_art, [...(c.frame_effects ?? [])].sort().join('+'), c.layout].join('|');
+    const same = this.looks.get(look);
+    if (same) same.push({ id, o, img: imageOf(c) }); else this.looks.set(look, [{ id, o, img: imageOf(c) }]);
     this.bySid.set(c.id, o);
     this.byNumber.set(`${c.set}/${c.collector_number}`, id);
     const list = this.prints.get(o) ?? [];
@@ -122,6 +129,15 @@ export class CoreBuilder {
     }
     const card = this.db.prepare('UPDATE oracle SET kind=?, best=? WHERE id=?');
     for (const [o, kind] of this.kinds) card.run(kind, this.prints.get(o)![0]!.id, o);
+    const setLook = this.db.prepare('UPDATE print SET look=? WHERE id=?');
+    const addLook = this.db.prepare('INSERT INTO look SELECT ?, sid, o FROM print WHERE id=?');
+    let look = 0;
+    for (const group of this.looks.values()) {
+      const shown = group.filter((p) => p.img > 0).sort((a, b) => b.img - a.img || a.id - b.id)[0];
+      if (!shown) continue;
+      addLook.run(++look, shown.id);
+      for (const p of group) setLook.run(look, p.id);
+    }
     const makes = this.db.prepare('INSERT OR IGNORE INTO makes VALUES(?,?)');
     for (const [o, sid] of this.parts) {
       const token = this.bySid.get(sid);

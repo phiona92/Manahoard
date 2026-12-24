@@ -65,6 +65,23 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 
 **Was das nicht leistet:** Es erkennt die Karte und ihr Bild, nicht die Sprache und nicht die Auflage bei gleichem Bild. Dafür bleiben Nummer, Titel und das Symbol von The List nötig. Die Störungen waren künstlich, echte Fotos können schlechter abschneiden.
 
+## Phase 0b: Ecken und Live-Erkennung
+
+**Aufbau.** 300 künstliche Kamerabilder mit 900×1200 Punkten: Karten schräg und gedreht auf dunklem Tisch, hellem Tisch, Holz, Spielmatte und zwischen anderen Karten, fast die Hälfte in Hüllen, dazu Schatten, Spiegelung, Unschärfe, Rauschen. Verglichen mit 10.381 Fassungen, je ein einzelnes Bild.
+
+| Stand der Eckensuche | Karte richtig | sicher erkannt | davon falsch |
+| --- | --- | --- | --- |
+| Erste Fassung | 88,3 % | 87,3 % | 0 |
+| Prüft auch Rahmen, Hülle und schwarzen Fuß als mögliche Lage | 90,3 % | 90,0 % | 0 |
+| Erlaubt mehr Schräglage, verschiedenere Vorschläge | **96,3 %** | **96,0 %** | **0** |
+| Zum Vergleich: echte Ecken vorgegeben | 100 % | 100 % | 0 |
+
+- **Eigene Eckensuche statt Modell.** Das Eckenmodell aus dem Auftrag traf auf denselben Bildern nur in 23 % der Fälle genau genug und brauchte hier 1,2 s je Bild ohne GPU. Einschränkung: Eingabeformat nach Modellkarte, eine zweite Variante mit Rand war schlechter.
+- **Ohne ONNX Runtime und OpenCV.** Der Scanner besteht aus rund 10 kB eigenem Code und einem Index von 4,6 MB.
+- **Zeit je Bild** hier in Node: 57 ms Ecken, 47 ms Merkmale, 2 ms Suche.
+- **Gezählt wird** erst nach zwei gleichen Antworten hintereinander. Eine liegende Karte zählt nicht erneut.
+- **Die Testseite** speichert je Karte das entzerrte Bild, die unterste Zeile in voller Schärfe, eine kleine Übersicht und die Antwort. Daran entscheidet sich, wie die Sammlernummer gelesen wird.
+
 ## Entscheidungen
 
 - **Design:** Es gelten die Mockups in `design/`. Eine zwischenzeitliche Entscheidung für den Look von Overboard ist aufgehoben, Overboard zieht später nach.
@@ -74,7 +91,8 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
 - **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
 - **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
-- **Filterknöpfe schreiben in den Suchtext.** So gibt es nur eine Quelle für Filter, und man lernt die Befehle nebenbei.
+- **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.
+- **Sprache:** Die App folgt der Systemsprache, sonst Englisch.
 - **Katalogdateien enden auf `.bin`** statt `.gz`, weil manche Server `.gz` unterwegs entpacken und die Prüfsumme dann nicht passt.
 
 ## Noch zu prüfen

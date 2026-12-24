@@ -11,8 +11,9 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
 - Export to ManaBox CSV or text, and full backups
 - Current Cardmarket prices, updated daily
+- A test version of the scanner that recognises cards by their picture, on the device and without any AI model
 
-Decklists, sync and the scanner follow; see [docs/PLAN.md](docs/PLAN.md) (German).
+Decklists, sync and the finished scanner follow; see [docs/PLAN.md](docs/PLAN.md) (German).
 
 ## Run it
 
@@ -30,7 +31,7 @@ npm run catalog
 npm run dev
 ```
 
-`npm run catalog` downloads about 275 MB from Scryfall and builds the card catalogue, about 26 MB. It is not part of the repository. For other card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
+`npm run catalog` downloads about 275 MB from Scryfall, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 35 MB. It is not part of the repository. For other card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
 
 | Command | What it does |
 | --- | --- |
@@ -40,7 +41,9 @@ npm run dev
 
 ## Search
 
-Words match card names in every installed language; typing errors are forgiven. These filters can be combined, and a leading `-` excludes:
+Words match card names in every installed language; typing errors are forgiven. The filter button next to the search field opens everything else.
+
+If you prefer to type, the search field also understands these commands, and a leading `-` excludes:
 
 | Filter | Example |
 | --- | --- |
@@ -63,6 +66,7 @@ In your own collection also:
 ## How the code is organised
 
 - `pipeline` turns Scryfall's bulk files into the catalogue.
+- `scanner` finds a card in a camera picture and recognises it. It knows nothing of the app and can be tested on its own.
 - `src/domain` holds logic without interface or storage. The collection is a journal of moves (`stock.ts`); what lies where is the sum of it.
 - `src/data` runs the catalogue as SQLite in a worker (`catalog.ts`) and keeps the user's data in IndexedDB (`db.ts`).
 - `src/ui` contains the React components.

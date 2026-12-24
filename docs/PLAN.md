@@ -146,7 +146,7 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 | Phase | Inhalt | Fertig, wenn |
 | --- | --- | --- |
 | 0a ✓ | Bilderkennung gegen alle 72.000 Fassungen mit künstlich verzerrten Bildern | Erledigt: eigenes Verfahren statt fertigem Modell |
-| 0b | Ecken finden, Nummer lesen, Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
+| 0b | Ecken finden ✓, Testseite ✓, danach Nummer lesen. Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
 | 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
 | 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
 | 3 | Decks mit Import, Marker, Ziehliste, Commander-Prüfung | Zuteilung vollständig getestet |

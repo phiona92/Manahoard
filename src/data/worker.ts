@@ -4,7 +4,7 @@ import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import type { Lookup } from '../domain/import.ts';
 import { Catalog } from './catalog.ts';
 import type { OwnedTile, Sort } from './catalog.ts';
-import { SCHEMA } from './schema.ts';
+import { SCHEMA, unpackScan } from './schema.ts';
 import type { CatalogFile, Manifest } from './schema.ts';
 
 export type Status =
@@ -100,7 +100,7 @@ async function load() {
     try {
       for (const [name, blob] of got) await store.put(base + name, new Response(blob));
       await store.put(MANIFEST, new Response(JSON.stringify(m)));
-      for (const k of await store.keys()) if (k.url !== MANIFEST && !files.some((f) => k.url === base + f.name)) await store.delete(k);
+      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
     } catch { /* storage full: works now, loads again next time */ }
   } catch (e) {
     if (!open) post({ status: { state: 'failed', reason: e instanceof Damaged ? 'damaged' : !navigator.onLine || e instanceof TypeError ? 'offline' : 'other' } });
@@ -116,6 +116,19 @@ const api: Record<string, (...a: never[]) => unknown> = {
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
+  look: (id: number, prefer: string) => open!.look(id, prefer),
+  /** The scanner's file belongs to one catalogue, so both are handed out together. */
+  scanIndex: async () => {
+    const f = current?.scan;
+    if (!f) return null;
+    const store = await caches.open(STORE);
+    let blob = await (await store.match(base + f.name))?.blob();
+    if (!blob) {
+      blob = await download(f, () => undefined);
+      await store.put(base + f.name, new Response(blob)).catch(() => undefined);
+    }
+    return { hashes: unpackScan(await unpack(blob)).hashes, cards: open!.lookCards() };
+  },
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
   searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),

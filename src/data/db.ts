@@ -10,6 +10,9 @@ import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, Stac
 export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[] }
 export interface Backup { id?: number; day: string; at: number; cards: number; data: Snapshot }
 
+/** One photo of the scanner test, with what was recognised and what it really was. */
+export interface Shot { id?: number; at: number; info: Record<string, unknown>; card: ArrayBuffer; line: ArrayBuffer; frame: ArrayBuffer }
+
 /** The user's own data. Nothing in here can be downloaded again. */
 class Store extends Dexie {
   moves!: Table<Move, string>;
@@ -17,9 +20,11 @@ class Store extends Dexie {
   locations!: Table<Location, string>;
   backups!: Table<Backup, number>;
   meta!: Table<{ key: string; value: string }, string>;
+  shots!: Table<Shot, number>;
   constructor() {
     super('manahoard');
     this.version(1).stores({ moves: 'id, batch', batches: 'id', locations: 'id', backups: '++id, day', meta: 'key' });
+    this.version(2).stores({ shots: '++id' });
   }
 }
 export const db = new Store();

@@ -1,5 +1,5 @@
-import { FolderOpen, Layers, Search, Settings as Gear, SlidersHorizontal, X } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { FilterX, FolderOpen, Layers, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
 import type { Found, OwnedFound, Sort } from '../data/catalog.ts';
@@ -9,11 +9,13 @@ import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
 import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
 import { mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
-import { ActionBar, ActionSheet, UndoButtons } from './Bar.tsx';
+import { ActionBar, ActionSheet } from './Bar.tsx';
 import { Modal, useDebounced } from './controls.tsx';
 import { Detail } from './Detail.tsx';
 import { EditDialog, LocationDialog, MoveDialog } from './Dialogs.tsx';
-import { Filters } from './Filters.tsx';
+import { active, toQuery } from '../domain/filters.ts';
+import { AddDialog } from './Add.tsx';
+import { FilterPane, resetFilters } from './FilterPane.tsx';
 import { CatalogGrid, OwnedGrid } from './Grid.tsx';
 import { ImportDialog } from './Import.tsx';
 import { Nav } from './Nav.tsx';
@@ -41,6 +43,9 @@ function useMedia(q: string) {
   return on;
 }
 
+// Loaded when first opened: most visits never scan.
+const Scan = lazy(() => import('./Scan.tsx'));
+
 const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['added', 'sAdded'], ['name', 'sName'], ['value', 'sValue'], ['set', 'sSet'], ['qty', 'sQty']];
 
 export function App() {
@@ -48,9 +53,8 @@ export function App() {
   const { cards, prices, byName: grouped } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
-  const { view, dialog: d, text, toast } = useUi();
+  const { view, dialog: d, text, toast, filters, pane } = useUi();
   const phone = useMedia('(max-width: 700px)');
-  const query = useDebounced(text, 90);
   const [found, setFound] = useState<Found | null>(null);
   const [own, setOwn] = useState<{ f: OwnedFound; tiles: Map<string, Tile>; place: string | null; asked: string } | null>(null);
   const [sort, setSort] = useState<Sort>('added');
@@ -59,6 +63,9 @@ export function App() {
   const version = status.state === 'ready' ? status.version : null;
   const lang = locale();
   const catalog = view.kind === 'catalog';
+  const scanning = view.kind === 'scan';
+  const query = useDebounced(`${text} ${toQuery(filters, !catalog)}`.trim(), 90);
+  const set = active(filters, !catalog);
   const place = view.kind === 'place' ? view.id : null;
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -77,7 +84,7 @@ export function App() {
     void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty }; }) })));
   }, [tiles, places, lang]);
   useEffect(() => {
-    if (!version || catalog || !mine.ready) return;
+    if (!version || catalog || scanning || !mine.ready) return;
     let live = true;
     const asked = JSON.stringify([query, place, sort, cards, grouped]);
     void searchOwned(query, place, sort, cards, grouped).then((f) => {
@@ -89,7 +96,7 @@ export function App() {
       setOwn((old) => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked }));
     });
     return () => { live = false; };
-  }, [query, cards, version, catalog, place, sort, grouped, tiles, places, mine.ready, lang]);
+  }, [query, cards, version, catalog, scanning, place, sort, grouped, tiles, places, mine.ready, lang]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -112,49 +119,63 @@ export function App() {
     : own ? [cardsText(own.f.cards), prices && own.f.value > 0 && t('worth', { v: euro(own.f.value) })].filter(Boolean).join(', ') : '';
   const collectionEmpty = mine.ready && !tiles.length;
 
+  const filterButtons = <>
+    <button className="btn icon filterer" aria-pressed={set > 0 || pane} aria-expanded={phone ? undefined : pane} onClick={() => (phone ? open({ type: 'filters' }) : useUi.setState({ pane: !pane }))} aria-label={set ? t('filtersOn', { n: set }) : t('filters')} title={t('filters')}><SlidersHorizontal />{set > 0 && <span className="dot">{set}</span>}</button>
+    {(set > 0 || (text && !phone)) && <button className="btn icon" onClick={() => { resetFilters(); setText(''); }} aria-label={t('reset')} title={t('reset')}><FilterX /></button>}
+  </>;
+
+  if (scanning) return <><Suspense fallback={<div className="app scan" />}><Scan /></Suspense>{d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} onOpen={(o, p) => open({ type: 'card', o, p })} onClose={close} />}</>;
+
   return (
     <div className="app">
       <header className="top">
         <h1 className="brand">Manahoard</h1>
         <label className="find">
           <Search aria-hidden />
-          <input ref={input} type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label={t('search')} placeholder={t(phone ? 'search' : 'placeholder')} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') input.current?.blur(); }} />
+          <input ref={input} type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label={t('search')} placeholder={t('placeholder')} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') input.current?.blur(); }} />
           {text && <button className="clear" onClick={() => { setText(''); input.current?.focus(); }} aria-label={t('clear')}><X /></button>}
         </label>
-        {phone ? <UndoButtons /> : <>
+        {filterButtons}
+        {phone ? <button className="btn icon primary" onClick={() => open({ type: 'add' })} aria-label={t('addCard')}><Plus /></button> : <>
+          <button className="btn primary" onClick={() => show({ kind: 'scan' })}><ScanLine />{t('scanCards')}</button>
+          <button className="btn" onClick={() => open({ type: 'add' })}><Plus />{t('addCard')}</button>
           <button className="btn" onClick={() => open({ type: 'import' })}>{t('importIt')}</button>
           <button className="btn icon" onClick={() => open({ type: 'settings' })} aria-label={t('settings')}><Gear /></button></>}
       </header>
       <div className="cols">
         {!phone && <Nav />}
         <main>
+          {pane && !phone && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
           <div className="bar">
-            {!phone && <h2 className="title">{title}</h2>}
-            <Filters text={text} onChange={setText} ready={!!version} own={!catalog} />
+            <div className="heading"><h2 className="title">{title}</h2>{count && !(collectionEmpty && !catalog) && <p className="count" role="status">{count}</p>}</div>
             <span className="gap" />
-            {!catalog && !collectionEmpty && <button className="btn pill stacker" aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }}><Layers aria-hidden />{t('byName')}</button>}
-            {!catalog && !collectionEmpty && <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select>}
+            {!catalog && !collectionEmpty && <>
+              {phone && <button className="btn icon" disabled={!mine.undo} onClick={() => void undo()} aria-label={t('undo')}><Undo2 /></button>}
+              <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} aria-label={t('byName')} title={t('byName')}><Layers aria-hidden />{!phone && t('byName')}</button>
+              <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select></>}
           </div>
-          {count && !(collectionEmpty && !catalog) && <p className="count" role="status">{phone && !catalog && <b>{title}: </b>}{count}</p>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {!!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {!version ? <Waiting />
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${cards}`} found={shown} prefer={cards} owned={byName} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
-                : own && (own.f.tiles.length ? <OwnedGrid key={own.asked} found={own.f} tiles={own.tiles} place={own.place} /> : query ? <Nothing /> : <div className="empty"><p>{t('emptyPlace')}</p></div>)}
+                : own && (own.f.tiles.length ? <OwnedGrid key={own.asked} found={own.f} tiles={own.tiles} place={own.place} /> : query ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p></div>)}
         </main>
       </div>
       {!catalog && !collectionEmpty && (phone ? <ActionSheet /> : <ActionBar />)}
       {phone && <nav className="tabbar" aria-label="Manahoard">
         <button aria-current={view.kind !== 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'all' })}><Layers />{t('cardsTab')}</button>
         <button onClick={() => open({ type: 'places' })}><FolderOpen />{t('placesTab')}</button>
+        <button className="scan-tab" onClick={() => show({ kind: 'scan' })}><ScanLine />{t('scanTab')}</button>
         <button aria-current={catalog ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><Search />{t('catalogTab')}</button>
-        <button onClick={() => open({ type: 'settings' })}><SlidersHorizontal />{t('moreTab')}</button>
+        <button onClick={() => open({ type: 'settings' })}><Gear />{t('moreTab')}</button>
       </nav>}
-      {toast ? <div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.undo && <button onClick={() => void undo()}>{t('undo')}</button>}</div>
+      {toast ? <div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.undo && <button onClick={() => void (toast.undo === 'redo' ? redo() : undo())}>{t(toast.undo)}</button>}</div>
         : fresh && <div className="toast" role="status"><span>{t('update')}</span><button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></div>}
-      {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} onOpen={(o, p) => open({ type: 'card', o, p })} onClose={close} />}
+      {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} onOpen={(o, p) => open({ type: 'card', o, p, adding: d.adding })} onClose={close} />}
+      {d?.type === 'add' && <AddDialog text={d.text} />}
+      {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
       {d?.type === 'places' && <Modal title={t('folders')} onClose={close}><Nav sheet /><div className="foot"><button className="btn" onClick={() => open({ type: 'import' })}>{t('importIt')}</button></div></Modal>}
@@ -165,12 +186,12 @@ export function App() {
   );
 }
 
-const Nothing = () => <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p></div>;
+const Nothing = ({ find }: { find?: string }) => <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p>{find?.trim() && <button className="btn" onClick={() => open({ type: 'add', text: find })}>{t('findToAdd', { q: find.trim() })}</button>}</div>;
 const Empty = () => (
   <div className="empty">
     <p><b>{t('emptyTitle')}</b></p><p>{t('emptyText')}</p>
     {isUninstalledIos() && <p className="hint warn flat">{t('iosHint')}</p>}
-    <div className="wrap"><button className="btn primary" onClick={() => open({ type: 'import' })}>{t('importIt')}</button><button className="btn" onClick={() => show({ kind: 'catalog' })}>{t('toCatalog')}</button></div>
+    <div className="wrap"><button className="btn primary" onClick={() => open({ type: 'import' })}>{t('importIt')}</button><button className="btn" onClick={() => open({ type: 'add' })}>{t('addCard')}</button></div>
   </div>
 );
 

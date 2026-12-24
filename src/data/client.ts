@@ -35,6 +35,9 @@ export const searchOwned = (text: string, place: string | null, sort: Sort, pref
 export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows', ids);
 export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);
 export const resolve = (rows: Lookup[]) => call<Resolved[]>('resolve', rows);
+export type Look = NonNullable<ReturnType<import('./catalog.ts').Catalog['look']>>;
+export const look = (id: number, prefer: string) => call<Look | null>('look', id, prefer);
+export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
 export const forgetCatalog = () => call<boolean>('forget');
 export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');
 

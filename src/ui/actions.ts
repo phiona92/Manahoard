@@ -66,7 +66,7 @@ export async function undo() {
   const b = useCollection.getState().undo;
   if (!b) return;
   await dbUndo();
-  toast(t('undone', { l: b.label }));
+  toast(t('undone', { l: b.label }), 'redo');
 }
 export async function redo() {
   const b = useCollection.getState().redo;
@@ -76,8 +76,8 @@ export async function redo() {
 }
 
 /** iPhones offer "Save to Files" in the share sheet; everything else downloads. */
-export async function saveFile(name: string, text: string, type: string) {
-  const file = new File([text], name, { type });
+export async function saveFile(name: string, content: string | Blob, type: string) {
+  const file = new File([content], name, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
   }

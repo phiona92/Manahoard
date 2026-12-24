@@ -14,9 +14,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
-import { SCHEMA, packPrices } from '../src/data/schema.ts';
+import { SCHEMA, packPrices, packScan, unpackScan } from '../src/data/schema.ts';
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
+import { WORDS } from '../scanner/hash.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
+import { fingerprints } from './scan.ts';
 import type { SfCard } from './convert.ts';
 
 const headers = { 'User-Agent': 'manahoard-catalog/1.0', Accept: 'application/json;q=0.9,*/*;q=0.8' };
@@ -79,10 +81,26 @@ async function published(site: string): Promise<Manifest | null> {
   }
 }
 
+/** Fingerprints made earlier, here or for the published copy, so only new pictures have to be loaded. */
+async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
+  const out = new Map<string, Uint32Array>();
+  const take = (b: Uint8Array) => { const { sids, hashes } = unpackScan(b); sids().forEach((s, i) => out.set(s, hashes.subarray(i * WORDS, (i + 1) * WORDS))); };
+  if (existsSync(`${TMP}/scan.bin`)) take(readFileSync(`${TMP}/scan.bin`));
+  else if (reuse) {
+    try {
+      const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
+      const m = (await (await fetch(new URL('manifest.json', base), { headers })).json()) as Manifest;
+      if (m.scan) take(gunzipSync(Buffer.from(await (await fetch(new URL(m.scan.name, base), { headers })).arrayBuffer())));
+    } catch { /* first build, or an older format */ }
+  }
+  return out;
+}
+
 mkdirSync(TMP, { recursive: true });
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const old = reuse ? await published(reuse) : null;
+const known = await knownFingerprints();
 const cards = await bulk('default_cards');
 
 const db = (name: string) => { const p = `${TMP}/${name}.sqlite`; rmSync(p, { force: true }); return p; };
@@ -109,6 +127,7 @@ if (old) {
 
 const file = new DatabaseSync(`${TMP}/core.sqlite`, { readOnly: true });
 const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; sid: string }[];
+const looks = (file.prepare('SELECT sid FROM look ORDER BY id').all() as { sid: string }[]).map((r) => r.sid);
 file.close();
 const at = new Map(rows.map((r) => [r.sid, r.id]));
 const regular = new Uint32Array(rows.length + 1), foil = new Uint32Array(rows.length + 1);
@@ -122,7 +141,10 @@ for await (const c of lines(cards.path)) {
   if (regular[p] || foil[p]) priced++;
 }
 if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a price; something is wrong with the source`);
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated } };
+const hashes = await fingerprints(looks, known, headers);
+const scan = packScan(looks, hashes);
+writeFileSync(`${TMP}/scan.bin`, scan);
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: publish('scan', scan) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, manifest.prices]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

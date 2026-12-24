@@ -13,6 +13,6 @@ Shipped with the app:
 | Workbox (through vite-plugin-pwa) | MIT |
 | Instrument Sans (Fontsource) | OFL-1.1 |
 
-Used for building and testing only: Vite, Vitest, vite-plugin-pwa, fast-check (MIT), fake-indexeddb (Apache-2.0), TypeScript (Apache-2.0).
+Used for building and testing only: sharp (Apache-2.0), Vite, Vitest, vite-plugin-pwa, fast-check (MIT), fake-indexeddb (Apache-2.0), TypeScript (Apache-2.0).
 
 Card data and pictures are loaded from Scryfall and are not part of this repository.

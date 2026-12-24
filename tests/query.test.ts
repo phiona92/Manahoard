@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { dissimilar, distance, getFilter, setFilter } from '../src/domain/query.ts';
+import { NO_FILTERS, active, toQuery } from '../src/domain/filters.ts';
+import { dissimilar, distance, parse } from '../src/domain/query.ts';
 
-describe('filter buttons and search text', () => {
-  it('adds, replaces and removes a filter without touching the rest', () => {
-    expect(setFilter('bolt', 'c', 'r')).toBe('bolt c:r');
-    expect(setFilter('bolt c:r t:instant', 'c', 'ru')).toBe('bolt t:instant c:ru');
-    expect(setFilter('bolt farbe:rot "exact words"', 'c', null)).toBe('bolt "exact words"');
-    expect(setFilter('-c:r', 'c', 'g')).toBe('-c:r c:g');
+describe('filter pane', () => {
+  const f = (p: Partial<typeof NO_FILTERS>) => ({ ...NO_FILTERS, ...p });
+  it('is empty when nothing is set', () => { expect(toQuery(NO_FILTERS, true)).toBe(''); expect(active(NO_FILTERS, true)).toBe(0); });
+  it('says the same as the typed commands', () => {
+    expect(toQuery(f({ colors: ['w', 'u'], types: ['creature', 'artifact'], text: 'draw "a" card', set: 'mh2', mvMax: '3', eurMin: '0,5' }), true)).toBe('c:wu t:"creature,artifact" o:"draw a card" set:mh2 mv<=3 eur>=0.5');
+    expect(toQuery(f({ colors: ['g'], colorMode: 'identity', rarity: ['rare', 'mythic'], gameChanger: true }), false)).toBe('id:g r:"rare,mythic" is:gamechanger');
+    expect(toQuery(f({ colors: ['c'], mvMin: 'x' }), false)).toBe('c:c');
   });
-  it('reads filters under any of their names', () => {
-    expect(getFilter('typ:Kreatur', 't')).toBe('Kreatur');
-    expect(getFilter('-t:land', 't')).toBeNull();
+  it('only asks the own collection about places, languages and conditions', () => {
+    const own = f({ place: 'free', lang: 'de', cond: 'NM', finish: 'foil', copies: '4' });
+    expect(toQuery(own, true)).toBe('is:foil lang:de cond:NM free:yes qty>=4');
+    expect([toQuery(own, false), active(own, false), active(own, true)]).toEqual(['', 0, 5]);
+  });
+  it('is always understood', () => {
+    const all = f({ colors: ['r'], colorMode: 'exact', types: ['land', 'battle'], text: 'x', set: 'aaa', rarity: ['common', 'rare'], format: 'modern', mvMin: '1', mvMax: '2', eurMin: '1', eurMax: '2', gameChanger: true, commander: true, finish: 'etched', lang: 'ja', cond: 'PO', place: 'decks', copies: '2' });
+    expect(parse(toQuery(all, true), ['de'], true).unknown).toEqual([]);
   });
 });
 
