@@ -13,6 +13,7 @@ Shipped with the app:
 | SQLite WASM (`@sqlite.org/sqlite-wasm`) | Apache-2.0; SQLite itself is in the public domain |
 | Workbox (through vite-plugin-pwa) | MIT |
 | Instrument Sans (Fontsource) | OFL-1.1 |
+| Montserrat SemiBold, as small pictures of letters in `scanner/glyphs.ts` (Copyright 2011 The Montserrat Project Authors) | OFL-1.1 |
 
 Used for building and testing only: sharp (Apache-2.0), Vite, Vitest, vite-plugin-pwa, fast-check (MIT), fake-indexeddb (Apache-2.0), TypeScript (Apache-2.0).
 

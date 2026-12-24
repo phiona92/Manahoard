@@ -5,7 +5,10 @@ import type { Quad } from '../../scanner/image.ts';
 import { look as lookUp, versions } from '../data/client.ts';
 import type { Versions } from '../data/client.ts';
 import { commit, db, openCollection, useCollection } from '../data/db.ts';
-import { choose, priceOf, startFinish, sumUp } from '../domain/scans.ts';
+import { imprint } from '../../scanner/imprint.ts';
+import { isRead } from '../../scanner/line.ts';
+import { isBasic } from '../domain/decks.ts';
+import { choose, priceOf, settle, startFinish, sumUp } from '../domain/scans.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
@@ -13,7 +16,7 @@ import { show, toast, usePrefs } from '../store.ts';
 import type { ScanPrefs } from '../store.ts';
 import { placeName } from './actions.ts';
 import { useScanner } from './camera.ts';
-import type { Photo } from './camera.ts';
+import type { Photo, Read } from './camera.ts';
 import { CardArt } from './CardArt.tsx';
 import { ScanEdit } from './ScanEdit.tsx';
 import { ScanMenu } from './ScanMenu.tsx';
@@ -54,7 +57,7 @@ export default function Scan() {
   useEffect(() => { void openCollection(); wake(); addEventListener('pointerdown', wake); return () => removeEventListener('pointerdown', wake); }, []);
   const say = (s: string) => { setNote(s); setTimeout(() => setNote(''), 2200); };
 
-  const onCard = useCallback(async (p: Photo, repeat: boolean) => {
+  const onCard = useCallback(async (p: Photo, repeat: boolean, read: Read) => {
     const now = pileRef.current ?? [], o = usePrefs.getState().scan;
     const last = now[0];
     const found = await lookUp(p.seen.look!, usePrefs.getState().cards);
@@ -62,15 +65,24 @@ export default function Scan() {
     // The same card again is either a second copy or just a hand that passed by. Only its owner knows.
     if (repeat && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(false); return; }
     setAgain(null);
-    const { print, open } = choose(found.prints, o.set, now);
-    const finish = startFinish(print.flags, o.foil);
+    let { print, open } = choose(found.prints, o.set, now), lang = o.lang, foil = o.foil;
+    // The picture tells the card, the line at the bottom which printing it is. Glare can mislead the picture, so all printings are asked.
+    const all = (await versions(print.set, print.cn, usePrefs.getState().cards))?.prints ?? [];
+    const r = await read(p.strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []));
+    if (r && isRead(r)) {
+      const s = settle(all, r);
+      if (s) ({ print, open } = s);
+      if (r.lang) lang = r.lang;
+      if (r.foil) foil = true;
+    }
+    const finish = startFinish(print.flags, foil);
     let shot: number | undefined;
     if (o.photos && p.card && p.frame) {
       const { seen: s } = p;
-      shot = await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'waiting', guess: { name: found.name, prints: found.prints.map((x) => `${x.set}/${x.cn}`) }, score: s.score, lead: s.lead, sure: s.sure, upsideDown: s.upsideDown, hits: s.hits, stepMs: s.ms.map(Math.round), frames: p.frames, totalMs: p.ms, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent } }).catch(() => undefined);
+      shot = await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'waiting', guess: { name: found.name, prints: found.prints.map((x) => `${x.set}/${x.cn}`) }, score: s.score, lead: s.lead, sure: s.sure, upsideDown: s.upsideDown, hits: s.hits, stepMs: s.ms.map(Math.round), frames: p.frames, totalMs: p.ms, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent, ...(r ? { line: { read: isRead(r), print: r.ranked[0]?.keys, score: r.score, lead: r.lead, lang: r.lang, foil: r.foil, list: r.list } } : {}) } }).catch(() => undefined);
       void db.shots.orderBy(':id').reverse().offset(KEPT_PHOTOS).primaryKeys().then((k) => db.shots.bulkDelete(k));
     }
-    await db.scans.add({ at: Date.now(), name: found.name, local: found.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, lang: o.lang, finish, cond: 'NM', qty: 1, open, line: p.line, ...(shot ? { shot } : {}) });
+    await db.scans.add({ at: Date.now(), name: found.name, local: found.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, lang, finish, cond: 'NM', qty: 1, open, line: p.line, ...(shot ? { shot } : {}) });
     setFlash((n) => n + 1);
     if (o.sound) beep(true);
     navigator.vibrate?.(35);

@@ -147,7 +147,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 | 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
 | 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
 | 4 ✓ | Abgleich über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
-| 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, offen sind Sammlernummer, Deck per Scan prüfen und Einsortier-Modus | Ziele erreicht oder bewusst angepasst |
+| 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, Sammlernummer, Set, Sprache, Foil und The List liest er ab Jahrgang 2014 ✓, offen sind ältere Karten, Deck per Scan prüfen und Einsortier-Modus | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.

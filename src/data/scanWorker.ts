@@ -2,20 +2,31 @@
 import { toGray } from '../../scanner/image.ts';
 import type { Quad } from '../../scanner/image.ts';
 import { HashIndex } from '../../scanner/hash.ts';
+import { readLine } from '../../scanner/line.ts';
+import type { Imprint, Reading } from '../../scanner/line.ts';
 import { isSure, recognise } from '../../scanner/recognise.ts';
 
-export type ToScanner = { type: 'index'; hashes: Uint32Array; cards: Int32Array } | { type: 'frame'; id: number; rgba: Uint8ClampedArray; w: number; h: number };
+/** The bottom left of the card in full sharpness, a little more than the card itself. */
+export interface Strip { rgba: Uint8ClampedArray; w: number; h: number; /** Pixels to a full card width. */ perCard: number; margin: number }
+export type ToScanner = { type: 'read'; id: number; strip: Strip; options: Imprint[] } | { type: 'index'; hashes: Uint32Array; cards: Int32Array } | { type: 'frame'; id: number; rgba: Uint8ClampedArray; w: number; h: number };
 export interface Seen {
   id: number; quad: Quad | null; look: number | null; score: number; lead: number; sure: boolean; upsideDown: boolean;
   /** Milliseconds spent on corners, fingerprint and search. */
   ms: [number, number, number];
   hits: { look: number; score: number }[];
 }
+export interface Answer { type: 'read'; id: number; read: Reading | null }
 let index: HashIndex | null = null;
 let cards = new Int32Array();
 
 self.onmessage = ({ data }: MessageEvent<ToScanner>) => {
   if (data.type === 'index') { index = new HashIndex(data.hashes); cards = data.cards as Int32Array<ArrayBuffer>; return; }
+  if (data.type === 'read') {
+    const { rgba, w, h, perCard, margin } = data.strip;
+    let read: Reading | null = null;
+    try { read = readLine(toGray(rgba, w, h), perCard, data.options, margin); } catch { /* then the user has to look */ }
+    return self.postMessage({ type: 'read', id: data.id, read } satisfies Answer);
+  }
   if (!index) return;
   const r = recognise(toGray(data.rgba, data.w, data.h), index, cards);
   const seen: Seen = r ? {

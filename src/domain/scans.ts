@@ -1,3 +1,4 @@
+import type { Reading } from '../../scanner/line.ts';
 import type { Condition, Finish } from './stock.ts';
 
 /** A scanned card waiting in the pile. The pile survives closing the app. */
@@ -22,6 +23,19 @@ export function choose<T extends Candidate>(prints: T[], fixed: string | null, p
   for (const x of pile) if (!x.open) seen.set(x.set, (seen.get(x.set) ?? 0) + 1);
   const best = [...prints].sort((a, b) => (seen.get(b.set) ?? 0) - (seen.get(a.set) ?? 0))[0]!;
   return { print: best, open: prints.length > 1 };
+}
+
+/**
+ * What the reading of the collector line settles. Several printings can carry the same line: The List shows by
+ * its symbol, and promos by a stamp nobody reads here, so the regular one is assumed.
+ */
+export function settle<T extends Pick<Candidate, 'set' | 'cn'>>(prints: T[], r: Pick<Reading, 'ranked' | 'list'>): { print: T; open: boolean } | null {
+  const keys = new Set(r.ranked[0]?.keys);
+  const all = prints.filter((p) => keys.has(`${p.set}/${p.cn}`)), listed = all.filter((p) => p.set === 'plst');
+  if (r.list && listed.length) return { print: listed[0]!, open: listed.length > 1 };
+  const rest = all.filter((p) => p.set !== 'plst'), plain = rest.filter((p) => /^\d+$/.test(p.cn) && !/^p[a-z0-9]{3}$/.test(p.set));
+  const left = plain.length ? plain : rest.length ? rest : listed;
+  return left.length ? { print: left[0]!, open: left.length > 1 } : null;
 }
 
 /** Version to start with: foil only if wanted and printed, or if there is nothing else. */

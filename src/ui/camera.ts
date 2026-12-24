@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { homography, project } from '../../scanner/image.ts';
 import type { Quad } from '../../scanner/image.ts';
 import { catalogReady, scanIndex } from '../data/client.ts';
-import type { Seen, ToScanner } from '../data/scanWorker.ts';
+import type { Imprint, Reading } from '../../scanner/line.ts';
+import type { Answer, Seen, Strip, ToScanner } from '../data/scanWorker.ts';
 import { Steady } from '../domain/steady.ts';
 
 /** Long side of the picture the recognition works on. */
 const WORK = 480;
 export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
-export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string }
+export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
+export type Read = (s: Strip, options: Imprint[]) => Promise<Reading | null>;
 
 const jpeg = (c: HTMLCanvasElement, q: number) => new Promise<ArrayBuffer>((ok, no) => c.toBlob((b) => (b ? b.arrayBuffer().then(ok, no) : no(new Error('jpeg'))), 'image/jpeg', q));
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -33,7 +35,7 @@ function cut(full: HTMLCanvasElement, q: Quad, part: [number, number, number, nu
 }
 
 /** Runs camera and recognition. `onCard` is called once per card and may take its time. */
-export function useScanner({ camera, paused, photos, onCard }: { camera: string | null; paused: boolean; photos: boolean; onCard: (p: Photo, repeat: boolean) => Promise<void> }) {
+export function useScanner({ camera, paused, photos, onCard }: { camera: string | null; paused: boolean; photos: boolean; onCard: (p: Photo, repeat: boolean, read: Read) => Promise<void> }) {
   const video = useRef<HTMLVideoElement>(null);
   const [cam, setCam] = useState<{ stream: MediaStream; list: MediaDeviceInfo[]; id: string; torch: boolean } | null>(null);
   const [light, setLight] = useState(false);
@@ -107,6 +109,9 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     // The line at the bottom is tiny, so it is kept in full sharpness on its own.
     const wide = Math.max(100, Math.min(1600, Math.round(side(2, 3) * 1.1))), tall = Math.max(88, Math.min(1300, Math.round(side(0, 3))));
     const line = jpeg(cut(full, quad, [0, 0.9, 1, 1], wide, Math.round((wide * 8.8) / 63)), 0.92);
+    // The edge is sometimes found on the inner frame, so the reader gets a bit more all around.
+    const margin = 0.05, half = 0.42, bits = cut(full, quad, [-margin, 0.87, half, 1.06], Math.round(wide * (half + margin)), Math.round((wide * 0.19 * 88) / 63));
+    const strip: Strip = { rgba: bits.getContext('2d')!.getImageData(0, 0, bits.width, bits.height).data, w: bits.width, h: bits.height, perCard: wide, margin };
     let card: Promise<ArrayBuffer | null> = Promise.resolve(null), frame = card;
     if (now.current.photos) {
       const f = 960 / Math.max(full.width, full.height), mini = canvas(Math.round(full.width * f), Math.round(full.height * f));
@@ -115,8 +120,18 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
       frame = jpeg(mini, 0.8);
     }
     const [l, c, f] = await Promise.all([line, card, frame]);
-    return { seen: s, quad, frames: steady.current.frames, ms: Math.round(performance.now() - began.current), line: l, card: c, frame: f, video: [full.width, full.height], camera: stream.current?.getVideoTracks()[0]?.label ?? '' };
+    return { seen: s, quad, frames: steady.current.frames, ms: Math.round(performance.now() - began.current), line: l, card: c, frame: f, video: [full.width, full.height], camera: stream.current?.getVideoTracks()[0]?.label ?? '', strip };
   }, []);
+  const read: Read = useCallback((strip, options) => new Promise((ok) => {
+    const w = worker.current, id = Math.random();
+    if (!w || !options.length) return ok(null);
+    const stop = (r: Reading | null) => { clearTimeout(late); w.removeEventListener('message', hear); ok(r); };
+    const hear = ({ data }: MessageEvent<Answer | Seen>) => { if ('type' in data && data.id === id) stop(data.read); };
+    // Reading is a bonus; scanning must go on without it.
+    const late = setTimeout(() => stop(null), 4000);
+    w.addEventListener('message', hear);
+    w.postMessage({ type: 'read', id, strip, options } satisfies ToScanner);
+  }), []);
 
   useEffect(() => {
     const w = worker.current;
@@ -139,7 +154,8 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
       busy.current = true;
       w.postMessage({ type: 'frame', id: ++id, rgba: d.data, w: s.width, h: s.height } satisfies ToScanner, [d.data.buffer]);
     };
-    w.onmessage = ({ data }: MessageEvent<Seen>) => {
+    w.onmessage = ({ data }: MessageEvent<Seen | Answer>) => {
+      if ('type' in data) return;
       if (!live || now.current.paused) { busy.current = false; if (live) later(120); return; }
       setSeen(data);
       setIdle(Math.floor((performance.now() - began.current) / 1000));
@@ -149,7 +165,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
         return later(40);
       }
       const again = steady.current.repeat;
-      void take(data).then((p) => now.current.onCard(p, again)).catch(() => undefined).finally(() => {
+      void take(data).then((p) => now.current.onCard(p, again, read)).catch(() => undefined).finally(() => {
         steady.current.next();
         began.current = performance.now();
         setIdle(0);
@@ -159,7 +175,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     };
     next();
     return () => { live = false; clearTimeout(timer); };
-  }, [state, take]);
+  }, [state, take, read]);
 
   // The screen must not go dark between two cards.
   useEffect(() => {
