@@ -114,6 +114,8 @@ Overboard ermittelt Token, Verdoppler und Boni selbst aus Kartennamen. Es genüg
 interface Handoff { v: 1; id: string; name: string; cards: string[] }   // englische Namen, je einmal, ohne Standardländer
 ```
 
+Seit Dezember 2026 läuft Overboard zusätzlich in Manahoard selbst („Spieltisch“).
+
 Als `#deck=…` mit `deflate-raw` und base64url. Der Teil hinter dem `#` erreicht nie einen Server. Eine erneute Übergabe aktualisiert das Deck über die `id`. `src/domain/handoff.ts` liegt gleichlautend in beiden Apps.
 
 Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist für die auf iPhone oder iPad installierte Overboard-App, denn sie hat einen eigenen Speicher und bekommt Links aus dem Browser nicht. Dort fügt man ihn unter „Decks“ ein.

@@ -92,6 +92,11 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Overboard läuft auch in Manahoard,** in einem Rahmen auf derselben Adresse. Auf iPhone und iPad hat jede installierte Web-App einen eigenen Speicher, und keine kann eine andere öffnen. Eine Übergabe an die installierte Overboard-App geht deshalb nur über die Zwischenablage. Beide Wege teilen sich `handoff.ts`.
+- **Deck-Doktor:** Faustregeln aus Kartentexten statt fremder Empfehlungsdaten. Rollen (Länder 37, Mana 10, Kartenziehen 10, Entfernen 9, Massenentferner 3), Themen des Commanders und die Beliebtheit aus dem Katalog ergeben die Reihenfolge. Vorgeschlagen wird nur, was frei in Ordnern liegt.
+- **Auffüllen** nimmt erst Länder und Rollen, dann mindestens 25 Kreaturen, dann den Rest. Erfindet nie Karten: Reicht die Sammlung nicht, bleiben Plätze offen.
+- **Deck-Ideen** werten höchstens zwei Themen und je 35 Karten. Sonst stünden Commander vorn, die nur vage „Artefakte“ erwähnen.
+- **Überzählige** behalten die günstigste Auflage und bieten die teurere zum Tausch an.
 - **Ordner und Box sind dasselbe.** Die Auswahl hatte keine Wirkung und ist weg. Alte Einträge bleiben, wie sie sind.
 - **Hinzufügen heißt hier hinzufügen:** Ist ein Ordner oder Deck offen, legt der Plus-Knopf Karten dorthin, wahlweise aus der Sammlung oder neu. Bei einem Deck mit Liste wächst die Liste mit, wenn die Karte darauf fehlt.
 - **Sammelaktionen lassen Decks in Ruhe.** Markiert man außerhalb eines Decks, zählen Exemplare in Decks und verliehene nur mit Häkchen dazu. Jede Aktion ist ein Schritt für Rückgängig.

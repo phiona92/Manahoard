@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Ellipsis, Plus, ScanLine } from 'lucide-react';
+import { AlertTriangle, Check, Ellipsis, Hand, Plus, ScanLine } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useCollection } from '../data/db.ts';
@@ -10,9 +10,10 @@ import type { Location } from '../domain/stock.ts';
 import { open, show, usePrefs, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
 import { copyText, listContents, toBuy } from './deckActions.ts';
+import { DoctorPanel } from './Doctor.tsx';
 import { DeckMark } from './Nav.tsx';
 import { BuyList, PullList } from './Lists.tsx';
-import { useFacts } from './useFacts.ts';
+import { useFactsOf } from './useFacts.ts';
 
 const SHOWN = 8;
 
@@ -36,7 +37,7 @@ export function DeckView({ l }: { l: Location }) {
   const { prices } = usePrefs();
   const st = decks.decks.get(l.id);
   const rows = st?.rows ?? [];
-  const facts = useFacts([...rows.map((r) => r.slot.name), ...(st?.extra ?? []).map((x) => x.stack.name ?? '')]);
+  const { map: facts, ready } = useFactsOf([...rows.map((r) => r.slot.name), ...(st?.extra ?? []).map((x) => x.stack.name ?? '')]);
   const [full, setFull] = useState<string[]>([]);
   const inside = [...stock.values()].some((s) => s.loc === l.id && s.qty > 0);
   if (!st || !rows.length) return (
@@ -53,7 +54,7 @@ export function DeckView({ l }: { l: Location }) {
   const list = slots.filter((s) => s.deck === l.id);
   // A deck of sixty is no unfinished Commander deck.
   const commander = !l.loose && (st.want >= 80 || list.some((s) => s.board === 'commander'));
-  const issues = !commander || !facts.size ? [] : checkCommander(list, facts);
+  const issues = !commander || !ready ? [] : checkCommander(list, facts);
   const changers = list.filter((s) => (s.board === 'main' || s.board === 'commander') && facts.get(s.name)?.gc).length;
   const bars = curve(list, facts), top = Math.max(1, ...bars);
   const tokens = [...new Map(list.filter((s) => s.board !== 'maybe').flatMap((s) => facts.get(s.name)?.tokens ?? []).map((x) => [`${x.name} ${x.pt}`, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -79,10 +80,12 @@ export function DeckView({ l }: { l: Location }) {
       </div>
       <aside className="deck-side">
         {(st.free > 0 || buying) && <section className="panel"><h3>{t('pullList')}</h3>{st.free > 0 && <PullList deck={l.id} />}<BuyList deck={l.id} /></section>}
-        {commander && facts.size > 0 && <section className="panel"><h3>{t('commanderRules')}</h3>{issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}<p className="soft">{t('changers', { n: num(changers) })}</p></section>}
+        {commander && <DoctorPanel id={l.id} />}
+        {commander && ready && <section className="panel"><h3>{t('commanderRules')}</h3>{issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}<p className="soft">{t('changers', { n: num(changers) })}</p></section>}
         <section className="panel"><h3>{t('manaCurve')}</h3><div className="curve" role="img" aria-label={`${t('manaCurve')}: ${bars.map((n, i) => `${LABELS[i]}: ${n}`).join(', ')}`}>{bars.map((n, i) => <div key={i}><span>{n}</span><i style={{ height: `${Math.round((n / top) * 72)}px`, background: l.color }} /><em>{LABELS[i]}</em></div>)}</div>{prices && value > 0 && <p className="soft">{t('cheapest', { p: euro(value) })}</p>}</section>
         {tokens.length > 0 && <section className="panel"><h3>{t('tokensOf')}</h3><div className="wrap">{tokens.map((x) => <span key={x.name + x.pt} className="tag">{x.name}{x.pt && ` ${x.pt}`}</span>)}</div></section>}
         <button className="btn full" onClick={() => show({ kind: 'scan', check: l.id })}><ScanLine />{t('checkDeck')}</button>
+        <button className="btn full" disabled={main.length < 7} onClick={() => open({ type: 'hand', id: l.id })}><Hand />{t('testHand')}</button>
         <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}>{t('toOverboard')}</button>
         <button className="btn full" onClick={() => void copyText(deckText(list), t('copied'))}>{t('copyList')}</button>
       </aside>

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
-import type { Card, Found, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
+import type { Info } from '../domain/doctor.ts';
+import type { Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 
 export const useCatalog = create<Status>(() => ({ state: 'opening' }));
@@ -52,6 +53,8 @@ export type Versions = NonNullable<ReturnType<import('./catalog.ts').Catalog['ve
 export const versions = (set: string, cn: string, prefer: string) => call<Versions | null>('versions', set, cn, prefer);
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
 export const forgetCatalog = () => call<boolean>('forget');
+export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
+export const lines = (prefer: string) => call<Line[]>('lines', prefer);
 export const setSizes = () => call<{ code: string; name: string; released: string; n: number }[]>('setSizes');
 export const setPrints = (code: string) => call<Found>('setPrints', code);
 export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');

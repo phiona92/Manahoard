@@ -27,10 +27,10 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 /* ---------- what is on screen ---------- */
 
-export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' };
+export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }

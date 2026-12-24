@@ -23,6 +23,11 @@ import { AddDialog } from './Add.tsx';
 import { FilterPane, resetFilters } from './FilterPane.tsx';
 import { CatalogGrid, OwnedGrid } from './Grid.tsx';
 import { ImportDialog } from './Import.tsx';
+import { DoctorDialog } from './Doctor.tsx';
+import { HandDialog } from './Hand.tsx';
+import { IdeasPage } from './Ideas.tsx';
+import { StatsPage } from './Stats.tsx';
+import { TableView } from './Table.tsx';
 import { Nav } from './Nav.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
@@ -127,7 +132,16 @@ export function App() {
   }, []);
 
   const byName = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.name) m.set(x.name, (m.get(x.name) ?? 0) + x.qty); return m; }, [tiles]);
-  const shown = useDeferredValue(found);
+  // Among all cards any printing counts, within a set only its own.
+  const inThis = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.set === inSet) m.set(x.cn, (m.get(x.cn) ?? 0) + x.qty); return m; }, [tiles, inSet]);
+  const ownedOf = (r: { name: string; cn: string }) => (inSet ? inThis.get(r.cn) : byName.get(r.name)) ?? 0;
+  const [only, setOnly] = useState<'all' | 'have' | 'lack'>('all');
+  const wanted = useMemo((): Found | null => {
+    if (!found?.cns || only === 'all') return found;
+    const mine = new Set(tiles.filter((x) => x.set === inSet).map((x) => x.cn)), at = found.cns.flatMap((c, i) => (mine.has(c) === (only === 'have') ? [i] : []));
+    return { ...found, ids: at.map((i) => found.ids[i]!), prints: at.map((i) => found.prints[i]!), cns: at.map((i) => found.cns![i]!) };
+  }, [found, only, tiles, inSet]);
+  const shown = useDeferredValue(wanted);
   const setTitle = (c: string) => `${c.toUpperCase()} – ${setNames.get(c)?.name ?? ''}`;
   const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t('catalog') : place ? placeName(places.get(place)) : t('collection');
   const unknown = catalog ? shown?.unknown : own?.f.unknown;
@@ -138,11 +152,11 @@ export function App() {
   const deckTab = useUi((s) => s.deckTab);
   const setText = (s: string) => {
     // Searching means cards, so a list gives way to them.
-    if (s && view.kind === 'lists') show({ kind: 'all' });
+    if (s && listing && !deck) show({ kind: 'all' });
     useUi.setState(s && deck && deckTab === 'list' ? { text: s, deckTab: 'cards' } : { text: s });
   };
-  const listing = view.kind === 'lists' || (!!deck && deckTab === 'list');
-  const collectionEmpty = mine.ready && !tiles.length && !deck && view.kind !== 'lists';
+  const listing = view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || (!!deck && deckTab === 'list');
+  const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
   const filterButtons = <>
     <button className="btn icon filterer" aria-pressed={set > 0 || pane} aria-expanded={phone ? undefined : pane} onClick={() => (phone ? open({ type: 'filters' }) : useUi.setState({ pane: !pane }))} aria-label={set ? t('filtersOn', { n: set }) : t('filters')} title={t('filters')}><SlidersHorizontal />{set > 0 && <span className="dot">{set}</span>}</button>
@@ -153,6 +167,7 @@ export function App() {
   const addHere = () => open({ type: 'add', ...(place ? { place } : {}) });
   const marking = !!marks && !catalog && !listing;
 
+  if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} onOpen={(o, p) => open({ type: 'card', o, p })} onClose={close} />}</>;
 
   return (
@@ -188,14 +203,15 @@ export function App() {
               <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} aria-label={t('byName')} title={t('byName')}><Layers aria-hidden />{!phone && t('byName')}</button>
               <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select></>}
           </div>}
+          {inSet && !typed && <div className="set-row"><div className="switch" role="radiogroup" aria-label={t('filters')}>{(['all', 'have', 'lack'] as const).map((x) => <button key={x} role="radio" aria-checked={only === x} aria-selected={only === x} onClick={() => setOnly(x)}>{t(x === 'all' ? 'all' : x === 'have' ? 'haveIt' : 'lackIt')}</button>)}</div></div>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {!listing && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {place === UNSORTED.id && !marking && !!version && !!own?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
           {!version ? <Waiting />
-            : view.kind === 'lists' ? <ListsPage /> : deck && listing ? <DeckView key={deck.id} l={deck} />
+            : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : deck && listing ? <DeckView key={deck.id} l={deck} />
             : shelf ? <SetsPage find={text} />
-            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${typed}|${cards}`} found={shown} prefer={cards} owned={byName} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
+            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${typed}|${cards}`} found={shown} prefer={cards} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
                 : own && (own.f.tiles.length ? <OwnedGrid key={own.asked} found={own.f} tiles={own.tiles} place={own.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
         </main>
@@ -222,6 +238,8 @@ export function App() {
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
       {d?.type === 'sort' && <SortUnsorted />}
+      {d?.type === 'doctor' && <DoctorDialog id={d.id} />}
+      {d?.type === 'hand' && <HandDialog id={d.id} />}
       {d?.type === 'edit' && <EditDialog />}
       {d?.type === 'slot' && <SlotDialog id={d.id} />}
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}

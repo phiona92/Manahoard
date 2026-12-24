@@ -72,7 +72,7 @@ function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A
 
 const CATALOG: Shape = { min: 156, gap: 22, height: ({ w, phone }) => (w * 88) / 63 + 24 + 17 + (phone ? 12 : 22) };
 
-export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; prefer: string; owned: Map<string, number>; onOpen: (o: number, p: number) => void }) {
+export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; prefer: string; owned: (r: Row) => number; onOpen: (o: number, p: number) => void }) {
   const prices = usePrefs((s) => s.prices);
   const [load] = useState(() => new WeakMap<Found, (a: number, b: number) => Promise<Row[]>>());
   if (!load.has(found)) load.set(found, (a, b) => rows(found.ids.slice(a, b), found.prints.slice(a, b), prefer));
@@ -81,7 +81,7 @@ export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; pr
       {(i, r) => {
         const o = found.ids[i]!, id = `${o}-${found.prints[i]}`;
         if (!r) return <div key={id} className="tile"><span className="art wait" /></div>;
-        const n = owned.get(r.name);
+        const n = owned(r);
         return (
           <button key={id} className="tile" aria-label={`${r.local ?? r.name}, ${r.set.toUpperCase()} ${r.cn}`} onClick={() => onOpen(o, r.p)}>
             <span className="card"><CardArt sid={r.sid} name={r.local ?? r.name} type={r.localType || r.type} img={r.img} />{n ? <span className="badge">×{n}</span> : null}</span>

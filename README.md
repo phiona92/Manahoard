@@ -10,6 +10,9 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
 - Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
 - Check a real deck by scanning it: what is missing, what does not belong
+- Deck doctor: suggests cards from your own folders, or fills a whole Commander deck with them; deck ideas from the commanders you own
+- Overview of value, colours and spare copies, test hands, missing cards of a set
+- Overboard, the token board, built in as a play table
 - Sort a pile: the scanner says for every card which deck lacks it or which folder holds its set
 - Browse by set, and change or move many cards at once
 - Send a deck to [Overboard](https://phiona92.github.io/Overboard/), which finds every token it can make

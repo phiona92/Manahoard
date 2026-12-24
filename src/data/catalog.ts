@@ -3,6 +3,7 @@ import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
 import type { Facts } from '../domain/decks.ts';
+import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
 import { FLAG, RARITIES, unpackPrices } from './schema.ts';
 
@@ -36,7 +37,9 @@ export interface Card {
   local: { lang: string; name: string; type: string; text: string }[];
   prints: PrintRow[]; tokens: { o: number; name: string; pt: string }[];
 }
-export interface Found { ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
+/** One line of the collection for statistics. */
+export interface Line { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; colors: number; rarity: number; set: string; qty: number; free: number; eur: number | null }
+export interface Found { /** Collector numbers, when a whole set is asked for. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
 
 const join = (c: Cond[]) => ({ sql: c.map((x) => x.sql).join(' AND '), args: c.flatMap((x) => x.args) });
 
@@ -383,10 +386,26 @@ export class Catalog {
     return { o: at.o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints };
   }
 
+  /** What the deck doctor reads: the given cards, or everything in the collection that is legal somewhere. */
+  infos(names: string[] | null, prefer: string): Info[] {
+    const l = this.langs.includes(prefer) ? prefer : null;
+    const free = `SELECT x.o, min(x.p) p, sum(CASE WHEN y.kind IN ('deck','lent') OR y.traits LIKE '%proxy%' THEN 0 ELSE max(0, y.qty - y.planned) END) free FROM own.tile x JOIN own.stack y ON y.i = x.i WHERE x.o IS NOT NULL GROUP BY x.o`;
+    const sql = `SELECT o.id o, ifnull(f.p, o.best) p, o.name, ${l ? 'c.name' : 'NULL'} local, o.type, ${l ? 'c.type' : 'NULL'} "localType", o.text, o.kw, o.mana, o.mv, o.ci, substr(o.legal,1,1) legal, o.gc, o.commander leads, o.rank, ifnull(f.free,0) free
+      FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id` : ''} ${names ? 'LEFT ' : ''}JOIN (${free}) f ON f.o = o.id WHERE o.kind < 2`;
+    const rows = names ? names.flatMap((n) => this.all<Info>(`${sql} AND o.name = ? ORDER BY o.kind LIMIT 1`, [n])) : this.all<Info>(sql);
+    return rows.map((r) => ({ ...r, gc: !!r.gc, leads: !!r.leads }));
+  }
+  lines(prefer: string): Line[] {
+    const l = this.langs.includes(prefer) ? prefer : null;
+    return this.all(`SELECT x.id, x.o, x.p, ifnull(o.name, ifnull(x.name,'?')) name, ${l ? 'c.name' : 'NULL'} local, ifnull(o.type,'') type, ifnull(o.colors,0) colors, ifnull(p.rarity,0) rarity, ifnull(p.set_,'') "set", x.qty, eur(p.id, x.finish) eur,
+      (SELECT ifnull(sum(CASE WHEN y.kind IN ('deck','lent') OR y.traits LIKE '%proxy%' THEN 0 ELSE max(0, y.qty - y.planned) END),0) FROM own.stack y WHERE y.i = x.i) free
+      FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o ${l ? `LEFT JOIN ${l}.card c ON c.o = x.o` : ''} WHERE x.qty > 0`);
+  }
+
   /** Every printing of a set in the order of its numbers, unlike `search`, which shows each card once. */
   setPrints(code: string): Found {
-    const r = this.db.selectArrays('SELECT p.o, p.id FROM main.print p JOIN main.oracle o ON o.id = p.o WHERE p.set_ = ? AND o.kind = 0 ORDER BY length(p.cn), p.cn', [code]) as [number, number][];
-    return { ids: r.map((x) => x[0]), prints: r.map((x) => x[1]), unknown: [], fuzzy: false };
+    const r = this.db.selectArrays('SELECT p.o, p.id, p.cn FROM main.print p JOIN main.oracle o ON o.id = p.o WHERE p.set_ = ? AND o.kind = 0 ORDER BY length(p.cn), p.cn', [code]) as [number, number, string][];
+    return { ids: r.map((x) => x[0]), prints: r.map((x) => x[1]), cns: r.map((x) => x[2]), unknown: [], fuzzy: false };
   }
   /** Sets that hold cards, with how many printings. */
   setSizes(): { code: string; name: string; released: string; n: number }[] {

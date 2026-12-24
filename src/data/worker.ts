@@ -117,6 +117,8 @@ const api: Record<string, (...a: never[]) => unknown> = {
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
+  infos: (names: string[] | null, prefer: string) => open!.infos(names, prefer),
+  lines: (prefer: string) => open!.lines(prefer),
   setSizes: () => open!.setSizes(),
   setPrints: (code: string) => open!.setPrints(code),
   versions: (set: string, cn: string, prefer: string) => open!.versions(set, cn, prefer),

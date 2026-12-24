@@ -39,6 +39,7 @@ export function Nav({ sheet }: { sheet?: boolean }) {
   const head = (k: string, label: string, add?: () => void, addLabel?: string) => <div className="nav-head"><h2><button aria-expanded={!shut(k)} onClick={() => fold(k)}><ChevronDown aria-hidden />{label}</button></h2>{add && <button onClick={add} aria-label={addLabel} title={addLabel}><Plus /></button>}</div>;
   const { decks } = useCollection.getState();
   const waiting = [...decks.decks.values()].reduce((n, d) => n + d.free, 0);
+  const tool = (kind: string, label: string, go: () => void, n?: number) => <li key={kind}><button aria-current={view.kind === kind ? 'page' : undefined} onClick={go}><span>{label}</span>{n ? <em>{num(n)}</em> : null}</button></li>;
   const lent = of('lent').filter((l) => count.get(l.id));
   return (
     <nav className={sheet ? 'nav sheet' : 'nav'} aria-label={t('folders')}>
@@ -47,9 +48,16 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       {!shut('folders') && <ul>{of('box', 'binder').map(item)}{(count.get(UNSORTED.id) || !of('box', 'binder').length) ? item(UNSORTED) : null}</ul>}
       {head('decks', t('decks'), () => open({ type: 'location', kind: 'deck' }), t('newDeck'))}
       {!shut('decks') && <ul>{of('deck').map(item)}</ul>}
+      {head('lists', t('tools'))}
+      {!shut('lists') && <ul>
+        {tool('lists', t('pullList'), () => show({ kind: 'lists' }), waiting)}
+        {tool('sort', t('sortTitle'), () => { usePrefs.setState((p) => ({ scan: { ...p.scan, auto: true } })); show({ kind: 'scan' }); })}
+        {tool('ideas', t('ideas'), () => show({ kind: 'ideas' }))}
+        {tool('stats', t('stats'), () => show({ kind: 'stats' }))}
+        {tool('table', t('playTable'), () => show({ kind: 'table', back: view }))}
+      </ul>}
       {bySet.length > 0 && <>{head('sets', t('setsTab'))}{!shut('sets') && <ul>{bySet.map(([code, n]) => { const name = names.get(code)?.name ?? ''; return (
         <li key={code}><button aria-current={view.kind === 'set' && view.code === code ? 'page' : undefined} title={`${code.toUpperCase()} – ${name}`} onClick={() => show({ kind: 'set', code })}><span><b>{code.toUpperCase()}</b> – {name}</span><em>{num(n)}</em></button></li>); })}</ul>}</>}
-      {places.size > 1 && <>{head('lists', t('lists'))}{!shut('lists') && <ul><li><button onClick={() => { usePrefs.setState((p) => ({ scan: { ...p.scan, auto: true } })); show({ kind: 'scan' }); }}><span>{t('sortTitle')}</span></button></li><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul>}</>}
       {lent.length > 0 && <>{head('lent', t('lentOut'))}{!shut('lent') && <ul>{lent.map(item)}</ul>}</>}
       <ul className={sheet ? 'nav-sync' : 'nav-end'}><li><SyncItem /></li>{!sheet && <li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li>}</ul>
     </nav>
