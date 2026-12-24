@@ -162,6 +162,15 @@ describe('own cards', () => {
     expect(find('', 'd')).toMatchObject({ tiles: ['bolt', 'foil'], cards: 3, value: 5 });
     expect(find('', null, 'value').tiles[0]).toBe('foil');
   });
+  it('can show all printings of a card as one', () => {
+    const f = c.searchOwned('', null, 'added', 'de', true);
+    expect(f).toMatchObject({ cards: 5, value: 7.5 });
+    expect(f.tiles).toHaveLength(2);
+    // The German copy gives the picture, whatever is added to the English one.
+    expect(f.groups![f.tiles[0]!]).toEqual({ tiles: ['foil', 'bolt'], low: 2.5, high: 9 });
+    expect(f.tiles[1]).toBe('lost');
+    expect(Object.values(c.searchOwned('is:foil', null, 'qty', 'en', true).groups!)).toEqual([{ tiles: ['foil'], low: 9, high: 9 }]);
+  });
   it('answers by id, in the language of the card, and admits what it does not know', () => {
     expect(c.ownedRows(['foil', 'nobody', 'lost'])).toMatchObject([{ id: 'foil', local: 'Donnerschlag', eur: 9 }, null, { id: 'lost', name: 'Gone From Catalogue', o: null, img: false }]);
   });

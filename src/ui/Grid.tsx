@@ -99,12 +99,12 @@ const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w -
 
 export function OwnedGrid({ found, tiles, place }: { found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
   const [load] = useState(() => new WeakMap<OwnedFound, (a: number, b: number) => Promise<(OwnedRow | null)[]>>());
-  if (!load.has(found)) load.set(found, (a, b) => ownedRows(found.tiles.slice(a, b)));
+  if (!load.has(found)) load.set(found, (a, b) => ownedRows(found.tiles.slice(a, b).map((id) => found.groups?.[id]?.tiles[0] ?? id)));
   return (
     <Virtual<OwnedRow | null> count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
       {(i, r, cell) => {
         const tile = tiles.get(found.tiles[i]!);
-        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} place={place} cell={cell} /> : null;
+        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} cell={cell} /> : null;
       }}
     </Virtual>
   );

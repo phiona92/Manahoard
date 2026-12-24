@@ -1,15 +1,24 @@
-import { UNSORTED, change, copyOf, keyOf } from '../domain/stock.ts';
+import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
 import type { Copy, Location, Stack, Tile } from '../domain/stock.ts';
 import { commit, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
 import { num, t } from '../i18n.ts';
-import { toast, useUi } from '../store.ts';
+import { ownedRows } from '../data/client.ts';
+import { open, toast, useUi } from '../store.ts';
 
 export const placeName = (l?: Location) => (!l || l.id === UNSORTED.id ? t('unsorted') : l.name);
 
 /** The tile and pile the buttons act on. In a folder only its own pile counts. */
-export function chosen(tiles: Tile[]): { tile: Tile; piles: Stack[]; pile: Stack; n: number } | null {
+export function tileOf(id: string | null): Tile | null {
+  if (!id) return null;
+  const { tiles, places } = useCollection.getState();
+  const members = useUi.getState().groups[id];
+  if (!members) return tiles.find((x) => x.id === id) ?? null;
+  return mergeTiles(id, members.flatMap((m) => tiles.find((x) => x.id === m) ?? []), places);
+}
+
+export function chosen(): { tile: Tile; piles: Stack[]; pile: Stack; n: number } | null {
   const { tile: id, pile: key, scope, view } = useUi.getState();
-  const tile = tiles.find((x) => x.id === id);
+  const tile = tileOf(id);
   if (!tile) return null;
   const piles = view.kind === 'place' ? tile.stacks.filter((s) => s.loc === view.id) : tile.stacks;
   const pile = piles.find((s) => s.key === key) ?? piles[0];
@@ -40,12 +49,18 @@ export async function edit(s: Stack, n: number, patch: Partial<Copy>, label: str
   if (!drafts.length) return;
   const to = copyOf(drafts[0]!.to!);
   await commit('edit', label, drafts);
-  useUi.setState({ tile: [to.set, to.cn, to.lang, to.finish].join('|'), pile: drafts[0]!.to, scope: 'all' });
+  // A tile for all printings stays the same tile, whatever its cards turn into.
+  useUi.setState((u) => ({ tile: u.tile && u.groups[u.tile] ? u.tile : tileId(to), pile: drafts[0]!.to, scope: 'all' }));
   toast(t('changed', { n, c: label }), true);
 }
 export async function add(c: Copy, n: number, name: string, label: string) {
   await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }]);
   toast(t('added', { n: num(n), c: label }), true);
+}
+/** Opens the printing the pile consists of. */
+export async function openCard(s: Stack) {
+  const [r] = await ownedRows([tileId(s)]);
+  if (r?.o) open({ type: 'card', o: r.o, p: r.p! });
 }
 export async function undo() {
   const b = useCollection.getState().undo;

@@ -16,7 +16,11 @@ export interface Row {
 export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number }[] }
 export type Sort = 'added' | 'name' | 'value' | 'set' | 'qty';
 /** Tiles are named by id: positions shift with every change, and a late answer would describe the wrong card. */
-export interface OwnedFound { tiles: string[]; unknown: string[]; cards: number; value: number }
+export interface OwnedFound {
+  tiles: string[];
+  /** With `group`: the tiles behind each entry, the one to show first, and their cheapest and dearest price. */
+  groups: Record<string, { tiles: string[]; low: number | null; high: number | null }> | null;
+  unknown: string[]; cards: number; value: number }
 export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null }
 export interface PrintInfo { p: number; o: number; name: string; setName: string; sid: string; rarity: string }
 
@@ -196,7 +200,7 @@ export class Catalog {
   }
 
   /** `place` narrows to one location; its copies alone then count. */
-  searchOwned(text: string, place: string | null, sort: Sort, prefer: string): OwnedFound {
+  searchOwned(text: string, place: string | null, sort: Sort, prefer: string, group = false): OwnedFound {
     const q = parse(text, this.langs, true);
     const qty = place ? '(SELECT sum(y.qty) FROM own.stack y WHERE y.i = x.i AND y.loc = ?)' : 'x.qty';
     const n = fold(q.name);
@@ -207,9 +211,9 @@ export class Catalog {
     };
     const run = (conds: Cond[], first = '', firstArgs: Param[] = []) => {
       const w = join(place ? [...conds, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }] : conds);
-      return this.db.selectArrays(`SELECT x.id, ${qty} n, eur(p.id, x.finish), (SELECT ifnull(sum(y.qty),0) FROM own.stack y WHERE y.i = x.i AND y.traits LIKE '%proxy%' ${place ? 'AND y.loc = ?' : ''}) FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o
+      return this.db.selectArrays(`SELECT x.id, ${qty} n, eur(p.id, x.finish), (SELECT ifnull(sum(y.qty),0) FROM own.stack y WHERE y.i = x.i AND y.traits LIKE '%proxy%' ${place ? 'AND y.loc = ?' : ''}), x.o, x.lang = ?, p.ord FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o
         LEFT JOIN main.sets s ON s.code = p.set_ ${this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = x.o`).join(' ')}
-        ${w.sql && `WHERE ${w.sql}`} ORDER BY ${first} ${order[sort]}`, [...(place ? [place, place] : []), ...w.args, ...firstArgs]) as [string, number, number | null, number][];
+        ${w.sql && `WHERE ${w.sql}`} ORDER BY ${first} ${order[sort]}`, [...(place ? [place, place] : []), prefer, ...w.args, ...firstArgs]) as [string, number, number | null, number, number | null, number, number | null][];
     };
     const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
     let hits = run(q.card, n ? `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC,` : '', n ? names.map(() => `${q.name.replace(/[%_\\]/g, '\\$&')}%`) : []);
@@ -220,7 +224,21 @@ export class Catalog {
     let cards = 0, value = 0;
     // Proxies are cards, but worth nothing.
     for (const [, k, eur, proxies] of hits) { cards += k; value += Math.max(0, k - proxies) * (eur ?? 0); }
-    return { tiles: hits.map((x) => x[0]), unknown: q.unknown, cards, value };
+    if (!group) return { tiles: hits.map((x) => x[0]), groups: null, unknown: q.unknown, cards, value };
+
+    const by = new Map<string, typeof hits>();
+    for (const h of hits) { const id = h[4] === null ? h[0] : `name|${h[4]}`; const g = by.get(id); if (g) g.push(h); else by.set(id, [h]); }
+    const sum = (g: typeof hits) => g.reduce((k, h) => k + h[1], 0);
+    // Groups stand where their first card stood; only the number of copies has to be added up first.
+    const entries = sort === 'qty' ? [...by].sort((a, b) => sum(b[1]) - sum(a[1])) : [...by];
+    const groups: NonNullable<OwnedFound['groups']> = {};
+    for (const [id, g] of entries) {
+      const eur = g.map((h) => h[2]).filter((x) => x !== null);
+      // The picture must not change with every copy added, so it depends on language and printing alone.
+      const shown = [...g].sort((a, b) => b[5] - a[5] || (a[6] ?? 1e9) - (b[6] ?? 1e9) || (a[0] < b[0] ? -1 : 1));
+      groups[id] = { tiles: shown.map((h) => h[0]), low: eur.length ? Math.min(...eur) : null, high: eur.length ? Math.max(...eur) : null };
+    }
+    return { tiles: entries.map(([id]) => id), groups, unknown: q.unknown, cards, value };
   }
 
   /** Names and pictures in the language of the actual card, not of the interface. */

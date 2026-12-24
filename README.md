@@ -1,11 +1,13 @@
 # Manahoard
 
+**[Open Manahoard](https://phiona92.github.io/Manahoard/)**
+
 Search, scan and organise your Magic: The Gathering collection. Everything stays on your device: no account, no server, no tracking.
 
 **Status:** early. These parts work, also without a connection:
 
 - Card search in English and German
-- Your collection in folders, boxes and decks, with undo for everything
+- Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
 - Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
 - Export to ManaBox CSV or text, and full backups
 - Current Cardmarket prices, updated daily

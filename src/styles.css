@@ -291,6 +291,7 @@ details.add[open] { padding-bottom: 16px; }
   .bar .filters { flex-wrap: nowrap; }
   .bar .gap { display: none; }
   .bar select.pill { flex: none; }
+  .bar .stacker { order: -1; flex: none; }
   main > .count { margin: 10px 16px 4px; }
   .scroll { padding-bottom: 12px; }
   .owned .caption { font-size: 11px; padding-top: 5px; }

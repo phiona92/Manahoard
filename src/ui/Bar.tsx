@@ -5,17 +5,21 @@ import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import { euro, t } from '../i18n.ts';
 import { open, usePrefs, useUi } from '../store.ts';
-import { chosen, minusOne, placeName, plusOne, redo, undo } from './actions.ts';
+import { tileId } from '../domain/stock.ts';
+import type { Stack, Tile } from '../domain/stock.ts';
+import { chosen, minusOne, openCard, placeName, plusOne, redo, undo } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
 import { ScopeButton } from './OwnedTile.tsx';
 
 /** The chosen tile together with its catalogue entry. */
 export function useChosen() {
-  const tiles = useCollection((s) => s.tiles);
-  useUi((s) => [s.tile, s.pile, s.scope, s.view].join()); // re-render on any of these
-  const c = chosen(tiles);
+  // Re-render on any of these.
+  useCollection((s) => s.tiles);
+  useUi((s) => [s.tile, s.pile, s.scope, s.view].join());
+  useUi((s) => s.groups);
+  const c = chosen();
   const [row, setRow] = useState<OwnedRow | null>(null);
-  const id = c?.tile.id;
+  const id = c ? tileId(c.pile) : undefined;
   useEffect(() => {
     if (!id) return setRow(null);
     let live = true;
@@ -26,6 +30,12 @@ export function useChosen() {
   }, [id]);
   const mine = row?.id === id ? row : null;
   return c && { ...c, row: mine, label: mine ? mine.local ?? mine.name : c.tile.name ?? '' };
+}
+
+/** What sets a pile apart from the others: its printing only if the tile holds several. */
+function traits(s: Stack, tile: Tile): string {
+  const several = new Set(tile.stacks.map(tileId)).size > 1;
+  return [...(several ? [`${s.set.toUpperCase()} ${s.cn}`, s.lang.toUpperCase(), ...(s.finish === 'nonfoil' ? [] : [t(s.finish)])] : []), s.cond, ...s.traits.map((x) => t(x))].join(', ');
 }
 
 export function UndoButtons({ text }: { text?: boolean }) {
@@ -46,7 +56,7 @@ export function ActionBar() {
         <strong>{c.n === c.pile.qty ? t('selected', { n: c.n, c: c.label }) : t('of', { n: c.n, m: c.pile.qty, c: c.label })}</strong>
         {c.piles.length > 1 && <label className="from">{t('from')}
           <select value={c.pile.key} onChange={(e) => useUi.setState({ pile: e.target.value, scope: 'all' })}>
-            {c.piles.map((s) => <option key={s.key} value={s.key}>{`${placeName(places.get(s.loc))}, ${[s.cond, ...s.traits.map((x) => t(x))].join(', ')} (${s.qty})`}</option>)}
+            {c.piles.map((s) => <option key={s.key} value={s.key}>{`${placeName(places.get(s.loc))}, ${traits(s, c.tile)} (${s.qty})`}</option>)}
           </select></label>}
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'folder' })}>{t('toFolder')}</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'deck' })}>{t('toDeck')}</button>
@@ -73,7 +83,7 @@ export function ActionSheet() {
       <ul className="piles" role="radiogroup" aria-label={t('from')}>
         {c.piles.map((s) => { const l = places.get(s.loc); return (
           <li key={s.key}><button role="radio" aria-checked={s.key === c.pile.key} onClick={() => useUi.setState({ pile: s.key, scope: 'all' })}>
-            {l?.kind === 'deck' ? <DeckMark l={l} /> : <span className="mark none" aria-hidden />}<span>{placeName(l)}</span><em>{[s.cond, ...s.traits.map((x) => t(x))].join(', ')}</em><b>×{s.qty}</b>
+            {l?.kind === 'deck' ? <DeckMark l={l} /> : <span className="mark none" aria-hidden />}<span>{placeName(l)}</span><em>{traits(s, c.tile)}</em><b>×{s.qty}</b>
           </button></li>); })}
       </ul>
       <div className="keys">
@@ -82,7 +92,7 @@ export function ActionSheet() {
         <button className="btn" onClick={() => void minusOne(c.pile, c.label)} aria-label={t('minus1')}>−1</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'folder' })}>{t('moveIt')}</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'edit' })}>{t('edit')}</button>
-        <button className="btn" disabled={!c.row?.o} onClick={() => c.row?.o && open({ type: 'card', o: c.row.o, p: c.row.p! })}>{t('more')}</button>
+        <button className="btn" disabled={!c.row?.o} onClick={() => void openCard(c.pile)}>{t('more')}</button>
       </div>
     </section>
   );

@@ -117,7 +117,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
-  searchOwned: (text: string, place: string | null, sort: Sort, prefer: string) => open!.searchOwned(text, place, sort, prefer),
+  searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),
   printInfo: (prints: [string, string][]) => open!.printInfo(prints),
   resolve: (rows: Lookup[]) => open!.resolve(rows),

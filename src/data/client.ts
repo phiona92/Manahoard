@@ -31,7 +31,7 @@ export const search = (text: string, prefer: string) => call<Found>('search', te
 export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
 export const card = (o: number) => call<Card | null>('card', o);
 export const setOwned = (tiles: OwnedTile[]) => call<void>('setOwned', tiles);
-export const searchOwned = (text: string, place: string | null, sort: Sort, prefer: string) => call<OwnedFound>('searchOwned', text, place, sort, prefer);
+export const searchOwned = (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => call<OwnedFound>('searchOwned', text, place, sort, prefer, group);
 export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows', ids);
 export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);
 export const resolve = (rows: Lookup[]) => call<Resolved[]>('resolve', rows);

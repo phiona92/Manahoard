@@ -24,7 +24,9 @@ Es gelten Abschnitt 2 des Auftrags und die Mockups in `design/`. Overboard wird 
 - Das `×N`-Schild ragt nach oben über die Kartenecke hinaus, damit die Manakosten lesbar bleiben.
 - Meldungen erscheinen am Handy oben, weil unten die Knöpfe für den nächsten Schritt liegen.
 
-**Kachel und Stapel sind nicht dasselbe.** Der Auftrag setzt beides gleich, die Mockups zeigen aber „4 in Decks, 2 Rote Box“ und NM neben EX auf einer Kachel. Im Plan gilt: Eine Kachel fasst alle Stapel mit gleicher Auflage, Sprache und Ausführung zusammen, die Stapel erscheinen als Zeilen nach Ort und Zustand. Ist ein Ort gefiltert, zählt die Kachel nur dessen Exemplare. `−1` nimmt zuerst aus „Unsortiert“, dann aus freien Beständen. Liegen alle Exemplare in Decks, fragt die App nach.
+**Kachel und Stapel sind nicht dasselbe.** Der Auftrag setzt beides gleich, die Mockups zeigen aber „4 in Decks, 2 Rote Box“ und NM neben EX auf einer Kachel. Im Plan gilt: Eine Kachel fasst alle Stapel mit gleicher Auflage, Sprache und Ausführung zusammen, die Stapel erscheinen als Zeilen nach Ort und Zustand. Ist ein Ort gefiltert, zählt die Kachel nur dessen Exemplare. `−1` nimmt zuerst aus „Unsortiert“, dann aus freien Beständen. Der gewählte Stapel steht immer sichtbar in der Leiste und lässt sich dort wechseln.
+
+**Nach Namen stapeln** ist ein Schalter über dem Raster: Dann gibt es eine Kachel je Karte statt je Auflage, Sprache und Ausführung. Er ändert nur die Ansicht, nicht die Sammlung. Filter wirken weiter auf die einzelnen Exemplare.
 
 ## 3. Architektur
 
@@ -45,7 +47,7 @@ docs/          Plan, Entscheidungen, Auftrag
 
 **Gemeinsame Adresse mit Overboard.** Beide Apps liegen unter `phiona92.github.io` und teilen sich damit Speicher und Service-Worker-Verwaltung:
 
-- Overboards Funktion zum Leeren des Caches (`clearCacheAndReload` in `src/data/library.ts`) löscht **alle** Caches und Service Worker der Adresse, also auch Katalog, Kartenbilder und Offline-Fähigkeit von Manahoard. Die Sammlung in IndexedDB ist nicht betroffen. Vor der ersten Veröffentlichung braucht Overboard dort eine Einschränkung auf eigene Namen.
+- Overboards Funktion zum Leeren des Caches (`clearCacheAndReload` in `src/data/library.ts`) löschte **alle** Caches und Service Worker der Adresse, also auch Katalog, Kartenbilder und Offline-Fähigkeit von Manahoard. Die Sammlung in IndexedDB ist nicht betroffen. Seit dem 24.12.2026 ist das behoben: Overboard löscht nur noch eigene Caches.
 - Manahoard gibt allem das Präfix `manahoard-` und fasst nur Eigenes an.
 
 ## 4. Datenmodell: Journal statt Zähler
@@ -159,5 +161,5 @@ Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, s
 - **Geräte:** Getestet wird zuerst auf einem aktuellen iPhone mit Chrome. Die App soll auf allen modernen Geräten laufen.
 - **Cloud:** OneDrive mit privatem Konto zuerst, dazu Google Drive und iCloud.
 - **ManaBox-Export** liegt vor und dient nur zum Testen. Er kommt nicht ins Repo.
-- **Repo öffentlich:** erlaubt, wenn nötig. Nötig wird es mit Phase 0b, weil die Kamera am iPhone HTTPS braucht.
+- **Repo öffentlich** seit dem 24.12.2026, für den Test auf dem iPhone.
 - **Zusammenarbeit:** Kleinere Abweichungen entscheide ich und halte sie in `DECISIONS.md` fest. Größere schlage ich vor und warte auf ein OK.

@@ -69,6 +69,18 @@ export const tileId = (c: Pick<Copy, 'set' | 'cn' | 'lang' | 'finish'>) => [c.se
 /** Loose cards first: nobody wants "one less" to pull a card out of a deck. */
 const ORDER: Record<LocationKind, number> = { unsorted: 0, box: 1, binder: 1, deck: 2, lent: 3 };
 
+function sortStacks(stacks: Stack[], places: Map<string, Location>): Stack[] {
+  const rank = (s: Stack) => ORDER[places.get(s.loc)?.kind ?? 'unsorted'];
+  return stacks.sort((a, b) => rank(a) - rank(b) || (places.get(a.loc)?.name ?? '').localeCompare(places.get(b.loc)?.name ?? '') || (a.key < b.key ? -1 : 1));
+}
+
+/** Several tiles shown as one, for example all printings of a card. The first gives the picture. */
+export function mergeTiles(id: string, tiles: Tile[], places: Map<string, Location>): Tile | null {
+  const [first] = tiles;
+  if (!first) return null;
+  return { ...first, id, qty: tiles.reduce((n, t) => n + t.qty, 0), added: tiles.reduce((a, t) => (t.added > a ? t.added : a), ''), stacks: sortStacks(tiles.flatMap((t) => t.stacks), places) };
+}
+
 export function tilesOf(stock: Map<StackKey, Stack>, places: Map<string, Location>): Tile[] {
   const tiles = new Map<string, Tile>();
   for (const s of stock.values()) {
@@ -79,8 +91,7 @@ export function tilesOf(stock: Map<StackKey, Stack>, places: Map<string, Locatio
     if (s.added > t.added) t.added = s.added;
     t.stacks.push(s);
   }
-  const rank = (s: Stack) => ORDER[places.get(s.loc)?.kind ?? 'unsorted'];
-  for (const t of tiles.values()) t.stacks.sort((a, b) => rank(a) - rank(b) || (places.get(a.loc)?.name ?? '').localeCompare(places.get(b.loc)?.name ?? '') || (a.key < b.key ? -1 : 1));
+  for (const t of tiles.values()) sortStacks(t.stacks, places);
   return [...tiles.values()];
 }
 

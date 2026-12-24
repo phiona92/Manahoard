@@ -7,7 +7,7 @@ import { openCollection, useCollection } from '../data/db.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
 import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
-import { steady } from '../domain/stock.ts';
+import { mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
 import { ActionBar, ActionSheet, UndoButtons } from './Bar.tsx';
 import { Modal, useDebounced } from './controls.tsx';
@@ -45,7 +45,7 @@ const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['adde
 
 export function App() {
   useTheme();
-  const { cards, prices } = usePrefs();
+  const { cards, prices, byName: grouped } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
   const { view, dialog: d, text, toast } = useUi();
@@ -79,14 +79,17 @@ export function App() {
   useEffect(() => {
     if (!version || catalog || !mine.ready) return;
     let live = true;
-    const asked = JSON.stringify([query, place, sort, cards]);
-    void searchOwned(query, place, sort, cards).then((f) => {
+    const asked = JSON.stringify([query, place, sort, cards, grouped]);
+    void searchOwned(query, place, sort, cards, grouped).then((f) => {
       if (!live) return;
       // While a tile is chosen, a changed number must not move it away under the finger.
-      setOwn((old) => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: new Map(tiles.map((x) => [x.id, x])), place, asked }));
+      const all = new Map(tiles.map((x) => [x.id, x]));
+      if (f.groups) for (const [id, g] of Object.entries(f.groups)) { const m = mergeTiles(id, g.tiles.flatMap((x) => all.get(x) ?? []), places); if (m) all.set(id, m); }
+      useUi.setState({ groups: Object.fromEntries(Object.entries(f.groups ?? {}).map(([id, g]) => [id, g.tiles])) });
+      setOwn((old) => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked }));
     });
     return () => { live = false; };
-  }, [query, cards, version, catalog, place, sort, tiles, places, mine.ready, lang]);
+  }, [query, cards, version, catalog, place, sort, grouped, tiles, places, mine.ready, lang]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -129,6 +132,7 @@ export function App() {
             {!phone && <h2 className="title">{title}</h2>}
             <Filters text={text} onChange={setText} ready={!!version} own={!catalog} />
             <span className="gap" />
+            {!catalog && !collectionEmpty && <button className="btn pill stacker" aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }}><Layers aria-hidden />{t('byName')}</button>}
             {!catalog && !collectionEmpty && <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select>}
           </div>
           {count && !(collectionEmpty && !catalog) && <p className="count" role="status">{phone && !catalog && <b>{title}: </b>}{count}</p>}
@@ -138,7 +142,7 @@ export function App() {
           {!version ? <Waiting />
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${cards}`} found={shown} prefer={cards} owned={byName} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
-                : own && (own.f.tiles.length ? <OwnedGrid key={`${query}|${own.place}|${sort}`} found={own.f} tiles={own.tiles} place={own.place} /> : query ? <Nothing /> : <div className="empty"><p>{t('emptyPlace')}</p></div>)}
+                : own && (own.f.tiles.length ? <OwnedGrid key={own.asked} found={own.f} tiles={own.tiles} place={own.place} /> : query ? <Nothing /> : <div className="empty"><p>{t('emptyPlace')}</p></div>)}
         </main>
       </div>
       {!catalog && !collectionEmpty && (phone ? <ActionSheet /> : <ActionBar />)}
