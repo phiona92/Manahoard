@@ -12,7 +12,7 @@ import type { Finish } from '../domain/stock.ts';
 import { Steady } from '../domain/steady.ts';
 import { zip } from '../domain/zip.ts';
 import { euro, num, t } from '../i18n.ts';
-import { show, usePrefs } from '../store.ts';
+import { locale, show, usePrefs } from '../store.ts';
 import { add, saveFile } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
 import { Seg } from './controls.tsx';
@@ -61,6 +61,10 @@ export default function Scan() {
   const worker = useRef<Worker | null>(null);
   const cards = useRef(new Int32Array());
   const busy = useRef(false);
+  /** Exporting: no new card may take the panel away meanwhile. */
+  const [hold, setHold] = useState(false);
+  const held = useRef(false);
+  held.current = hold;
   const latest = useRef<{ seen: Seen; full: HTMLCanvasElement } | null>(null);
   const began = useRef(0);
   const grab = useRef(canvas(2, 2)), small = useRef(canvas(2, 2));
@@ -132,7 +136,7 @@ export default function Scan() {
     const next = () => {
       if (!live) return;
       const v = video.current;
-      if (busy.current || steady.current.phase === 'locked' || !v?.videoWidth || document.visibilityState !== 'visible') { timer = setTimeout(next, 120); return; }
+      if (busy.current || held.current || steady.current.phase === 'locked' || !v?.videoWidth || document.visibilityState !== 'visible') { timer = setTimeout(next, 120); return; }
       const full = grab.current, s = small.current;
       if (full.width !== v.videoWidth || full.height !== v.videoHeight) { full.width = v.videoWidth; full.height = v.videoHeight; setSize([v.videoWidth, v.videoHeight]); }
       const k = WORK / Math.max(v.videoWidth, v.videoHeight);
@@ -146,7 +150,7 @@ export default function Scan() {
       w.postMessage({ type: 'frame', id: ++id, rgba: d.data, w: s.width, h: s.height } satisfies ToScanner, [d.data.buffer]);
     };
     w.onmessage = ({ data }: MessageEvent<Seen>) => {
-      if (!live) { busy.current = false; return; }
+      if (!live || held.current) { busy.current = false; if (live) timer = setTimeout(next, 120); return; }
       setSeen(data);
       latest.current = { seen: data, full: grab.current };
       setStuck(performance.now() - began.current > 6000 && !!data.quad);
@@ -200,9 +204,9 @@ export default function Scan() {
       <div className="stage" data-on={state !== 'idle' || undefined}>
         <video ref={video} playsInline muted />
         {state === 'on' && <svg viewBox={`0 0 ${size[0]} ${size[1]}`} preserveAspectRatio="xMidYMid slice" aria-hidden>
-          {seen?.quad && !taken && <polygon points={seen.quad.map((p) => `${p.x / k},${p.y / k}`).join(' ')} data-sure={seen.sure || undefined} />}
+          {seen?.quad && !taken && !hold && <polygon points={seen.quad.map((p) => `${p.x / k},${p.y / k}`).join(' ')} data-sure={seen.sure || undefined} />}
         </svg>}
-        {state === 'on' && !taken && <p className="scan-hint" role="status">{hint}</p>}
+        {state === 'on' && !taken && !hold && <p className="scan-hint" role="status">{hint}</p>}
         {state === 'loading' && <p className="scan-hint">{t('scanLoad')}</p>}
         {note && <p className="scan-note" role="status">{note}</p>}
       </div>
@@ -212,8 +216,8 @@ export default function Scan() {
         <button className="btn primary" disabled={!ready} onClick={() => void start()}>{ready ? t('startCamera') : t('opening')}</button>
         <Shots n={shots.n} right={shots.right} asked={shots.asked} onChange={count} />
       </Panel> : taken ? <Verdict key={taken.ms} x={taken} onRight={(truth) => { void save(taken, 'right', truth); goOn(false); }} onWrong={() => { void save(taken, 'wrong'); goOn(true); }} onSkip={() => goOn(false)} /> : <Panel>
-        <button className="btn" disabled={!seen} onClick={() => void missed()}>{t('manual')}</button>
-        <Shots n={shots.n} right={shots.right} asked={shots.asked} onChange={count} />
+        {!hold && <button className="btn" disabled={!seen} onClick={() => void missed()}>{t('manual')}</button>}
+        <Shots n={shots.n} right={shots.right} asked={shots.asked} onChange={count} onHold={setHold} />
         {seen && <p className="soft tiny">{size[0]} × {size[1]}, {seen.ms.map((x) => num(Math.round(x))).join(' + ')} ms, {num(Math.round(seen.score * 100))} / {num(Math.round(seen.lead * 100))}</p>}
       </Panel>}
     </div>
@@ -222,10 +226,15 @@ export default function Scan() {
 
 const Panel = ({ children }: { children: ReactNode }) => <section className="scan-panel">{children}</section>;
 
-function Shots({ n, right, asked, onChange }: { n: number; right: number; asked: number; onChange: () => Promise<void> }) {
+function Shots({ n, right, asked, onChange, onHold }: { n: number; right: number; asked: number; onChange: () => Promise<void>; onHold?: (on: boolean) => void }) {
   const [ask, setAsk] = useState(false);
+  const [file, setFile] = useState<Blob | 'busy' | 'failed' | null>(null);
   if (!n) return null;
-  const out = async () => {
+  // Two steps, because phones only open the share sheet right after a tap, and packing takes a moment.
+  const pack = async () => {
+    setFile('busy');
+    onHold?.(true);
+    try {
     const files: { name: string; data: Uint8Array }[] = [], list: unknown[] = [];
     await db.shots.each((s) => {
       const id = String(s.id).padStart(4, '0');
@@ -233,10 +242,15 @@ function Shots({ n, right, asked, onChange }: { n: number; right: number; asked:
       for (const k of ['card', 'line', 'frame'] as const) files.push({ name: `${id}-${k}.jpg`, data: new Uint8Array(s[k]) });
     });
     files.unshift({ name: 'shots.json', data: new TextEncoder().encode(JSON.stringify(list, null, 1)) });
-    await saveFile(`manahoard-scans-${new Date().toISOString().slice(0, 10)}.zip`, new Blob(zip(files)), 'application/zip');
+    setFile(new Blob(zip(files), { type: 'application/zip' }));
+    } catch { setFile('failed'); }
   };
+  const done = () => { setFile(null); onHold?.(false); };
+  if (file) return <div className="shots"><p>{file === 'busy' ? t('packing') : file === 'failed' ? t('packFailed') : <><b>{t('packed', { n: num(n), m: (file.size / 1e6).toLocaleString(locale(), { maximumFractionDigits: 1 }) })}</b><br /><span className="soft">{t('packHint')}</span></>}</p>
+    <button className="btn" disabled={file === 'busy'} onClick={done}>{t('back')}</button>
+    {file instanceof Blob && <button className="btn primary" onClick={() => void saveFile(`manahoard-scans-${new Date().toISOString().slice(0, 10)}.zip`, file, 'application/zip')}>{t('saveZip')}</button>}</div>;
   return <div className="shots"><p><b>{t('shots', { n: num(n) })}</b>{asked > 0 && <span className="soft"> {t('tries', { a: num(right), b: num(asked) })}</span>}</p>
-    <button className="btn" onClick={() => void out()}>{t('exportShots')}</button>
+    <button className="btn" onClick={() => void pack()}>{t('exportShots')}</button>
     <button className="btn danger" onBlur={() => setAsk(false)} onClick={() => { if (!ask) return setAsk(true); void db.shots.clear().then(onChange); setAsk(false); }}>{t(ask ? 'reallyDelete' : 'deleteShots')}</button></div>;
 }
 
