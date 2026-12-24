@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Manahoard – Auflage wählen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1A5FBF}a:hover{color:#124787}
+button,input{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 16px; background: #F3F4F6; color: #17191C; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="Scan.dc.html" aria-label="Zurück zum Scanner" style="width: 44px; height: 44px; box-sizing: border-box; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#17191C" stroke-width="1.8" aria-hidden="true"><path d="M11 3L5 9l6 6"></path></svg></a>
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Welche Auflage ist es?</h1>
+</div>
+
+<div style="padding: 14px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 10px">
+<div style="font-weight: 600; font-size: 16px">Lightning Bolt</div>
+<div style="color: #4A5058; line-height: 1.45">Drei Auflagen haben dasselbe Bild. Die Sammlernummer war wegen einer Spiegelung nicht lesbar.</div>
+<div aria-label="Ausschnitt aus deinem Scan" style="height: 58px; border-radius: 8px; background: #17191C; position: relative; overflow: hidden">
+<div style="position: absolute; left: 14px; top: 20px; color: #C9CDD3; font-size: 13px; letter-spacing: 0.02em">Christopher Moeller</div>
+<div style="position: absolute; left: 196px; top: 20px; color: #C9CDD3; font-size: 13px">14</div>
+<div style="position: absolute; left: 208px; top: -20px; width: 74px; height: 100px; background: #F2F4F7; transform: rotate(18deg)"></div>
+</div>
+<div style="font-size: 13px; color: #5B6169">Dein Scan, untere Kartenkante</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ items }}" as="v" hint-placeholder-count="3">
+<button onClick="{{ v.pick }}" aria-pressed="{{ v.on }}" style="display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: {{ v.bd }}; border-radius: 12px; background: {{ v.bg }}; color: #17191C; text-align: left">
+<svg width="52" height="73" viewBox="0 0 52 73" aria-hidden="true" style="flex: none"><rect width="52" height="73" rx="4" fill="#17191C"></rect><rect x="4" y="4" width="44" height="60" rx="2" fill="#F8E2D8"></rect><path d="M7 38V18H45V38Z" fill="#E7A98B"></path><path d="M7 38L18 26L26 33L35 22L45 32V38Z" fill="#97401F"></path></svg>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-weight: 600">{{ v.name }}</span>
+<span style="color: #4A5058; font-size: 13px">{{ v.meta }}</span>
+<span style="color: {{ v.hintColor }}; font-size: 13px; font-weight: 500">{{ v.hint }}</span>
+</span>
+</button>
+</sc-for>
+</div>
+
+<div style="padding: 12px 14px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF">
+<label style="display: flex; align-items: center; gap: 12px; min-height: 28px"><input type="checkbox" style="width: 20px; height: 20px; margin: 0; accent-color: #1F6FD6"><span style="line-height: 1.35">Für den Rest dieses Stapels nur {{ code }} erlauben</span></label>
+</div>
+
+<div style="margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px">
+<a href="Scan.dc.html" style="height: 50px; box-sizing: border-box; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C; font-weight: 500; text-decoration: none; display: flex; align-items: center; justify-content: center">Neu scannen</a>
+<a href="Scan.dc.html" style="height: 50px; border-radius: 8px; background: #17191C; color: #FFFFFF; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center"><span>{{ code }} übernehmen</span></a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { sel: 0 }; }
+renderVals() {
+const raw = [
+['Magic 2011', 'M11 149 · 2010', 'Set-Symbol passt am besten', 'M11'],
+['Magic 2010', 'M10 146 · 2009', 'Set-Symbol ähnlich', 'M10'],
+['Masters 25', 'A25 141 · 2018', 'Neuerer Rahmen, unwahrscheinlich', 'A25']
+];
+return {
+code: raw[this.state.sel][3],
+items: raw.map((r, i) => {
+const on = this.state.sel === i;
+return { name: r[0], meta: r[1], hint: r[2], hintColor: i === 0 ? '#1D6B45' : '#5B6169', on, bg: on ? '#E6F0FC' : '#FFFFFF', bd: on ? '2px solid #1F6FD6' : '1px solid #C6CAD1', pick: () => this.setState({ sel: i }) };
+})
+};
+}
+}
+</script>
+</body>
+</html>

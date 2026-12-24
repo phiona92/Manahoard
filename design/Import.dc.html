@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Manahoard – Import</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1A5FBF}a:hover{color:#124787}
+button,input{font:inherit}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.t th,.t td{padding:11px 14px;text-align:left;vertical-align:middle;border-bottom:1px solid #E6E8EB}
+.t thead th{background:#F3F4F6;color:#4A5058;font-size:13px;font-weight:600;border-bottom:1px solid #DADDE2}
+</style>
+</helmet>
+<div style="min-height: 780px; box-sizing: border-box; padding: 24px; background: #F3F4F6; color: #17191C; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.015em">Sammlung importieren</h1>
+<button style="margin-left: auto; height: 44px; padding: 0 16px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Andere Datei</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch">
+<section style="flex: 1 1 320px; padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 6px">
+<div style="font-weight: 600; font-size: 16px">ManaBox_Collection.csv</div>
+<div style="color: #4A5058">Als ManaBox-Export erkannt, 3.104 Zeilen</div>
+<div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 600">
+<span style="padding: 6px 10px; border-radius: 8px; background: #E3F3EA; color: #1D6B45">3.087 eindeutig</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #FCEFD3; color: #6B4200">12 prüfen</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #FBE6E4; color: #8F241D">5 nicht gefunden</span>
+</div>
+</section>
+<fieldset style="flex: 1 1 280px; margin: 0; padding: 14px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+<legend style="padding: 0; float: left; font-weight: 600; font-size: 16px">Was übernehmen?</legend>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 34px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1F6FD6">Ordner aus ManaBox anlegen</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 34px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1F6FD6">Decks als Decks anlegen</label>
+</fieldset>
+<fieldset style="flex: 1 1 280px; margin: 0; padding: 14px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+<legend style="padding: 0; float: left; font-weight: 600; font-size: 16px">Karte schon vorhanden?</legend>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 34px"><input type="radio" name="dup" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1F6FD6">Bestand abgleichen</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 34px"><input type="radio" name="dup" style="width: 18px; height: 18px; margin: 0; accent-color: #1F6FD6">Menge dazuzählen</label>
+</fieldset>
+</div>
+
+<section style="border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; overflow: hidden">
+<div style="padding: 14px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">17 Zeilen brauchen dich</h2><button style="height: 40px; padding: 0 14px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Als CSV speichern</button></div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 820px">
+<thead><tr><th scope="col" style="width: 8%">Zeile</th><th scope="col" style="width: 27%">In der Datei</th><th scope="col" style="width: 27%">Problem</th><th scope="col" style="width: 24%">Vorschlag</th><th scope="col" style="width: 14%">Auswahl</th></tr></thead>
+<tbody>
+<tr><td>214</td><th scope="row" style="font-weight: 600">Blitzschlag, M10</th><td>Deutscher Name</td><td>Lightning Bolt, M10 146, DE</td><td><button style="height: 36px; padding: 0 12px; border: 1px solid #1F6FD6; border-radius: 8px; background: #E6F0FC; color: #17191C; font-weight: 600">Passt</button></td></tr>
+<tr><td>388</td><th scope="row" style="font-weight: 600">Arcane Signet, ohne Nummer</th><td>Mehrere Versionen im Set</td><td>ELD 331</td><td><button style="height: 36px; padding: 0 12px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Wählen</button></td></tr>
+<tr><td>902</td><th scope="row" style="font-weight: 600">Counterspell, PLST</th><td>The List, Originalset unklar</td><td>3 Kandidaten</td><td><button style="height: 36px; padding: 0 12px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Wählen</button></td></tr>
+<tr><td>1.377</td><th scope="row" style="font-weight: 600">Solitde, MH2</th><td>Tippfehler</td><td>Solitude, MH2 32</td><td><button style="height: 36px; padding: 0 12px; border: 1px solid #1F6FD6; border-radius: 8px; background: #E6F0FC; color: #17191C; font-weight: 600">Passt</button></td></tr>
+<tr><td>2.650</td><th scope="row" style="font-weight: 600">Custom Pest Token</th><td>Nicht im Katalog</td><td>Kein Treffer</td><td><button style="height: 36px; padding: 0 12px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Suchen</button></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<div style="margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<span style="color: #4A5058">Der Import lässt sich als Ganzes rückgängig machen.</span>
+<button style="margin-left: auto; height: 48px; padding: 0 18px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Abbrechen</button>
+<button style="height: 48px; padding: 0 22px; border: 0; border-radius: 8px; background: #17191C; color: #FFFFFF; font-weight: 600">3.087 Zeilen importieren</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

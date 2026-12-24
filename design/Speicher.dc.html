@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Manahoard – Speicher und Sync</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1A5FBF}a:hover{color:#124787}
+button,input{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 720px; box-sizing: border-box; padding: 24px; background: #F3F4F6; color: #17191C; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.015em">Speicher und Sync</h1>
+
+<section style="padding: 6px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF">
+<h2 style="margin: 0; padding: 12px 0; font-size: 17px; font-weight: 600">Wo liegt deine Sammlung?</h2>
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #E6E8EB">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">In diesem Browser</div><div style="margin-top: 3px; color: #4A5058; line-height: 1.45">Immer aktiv, funktioniert offline.</div></div>
+<span style="padding: 6px 10px; border-radius: 8px; background: #E3F3EA; color: #1D6B45; font-weight: 600; font-size: 13px">Aktiv</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #E6E8EB">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">In einem Ordner auf diesem Gerät</div><div style="margin-top: 3px; color: #4A5058; line-height: 1.45">Liegt der Ordner in OneDrive, Nextcloud oder iCloud, landet die Sammlung auch auf deinen anderen Geräten. Nur Chrome und Edge.</div><div style="margin-top: 6px; font-weight: 500">OneDrive / Apps / Manahoard</div></div>
+<button style="height: 44px; padding: 0 14px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Ändern</button>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #E6E8EB">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Direkt mit einem Cloud-Konto</div><div style="margin-top: 3px; color: #4A5058; line-height: 1.45">Für iPhone, iPad, Safari und Firefox. Manahoard sieht nur seinen eigenen App-Ordner.</div></div>
+<button style="height: 44px; padding: 0 14px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Verbinden</button>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start">
+<section style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0 0 6px; font-size: 17px; font-weight: 600">Geräte</h2>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Laptop, dieses Gerät</span><span style="color: #1D6B45; font-weight: 500">gerade eben</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Handy</span><span style="color: #4A5058">vor 2 Stunden</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Zusammengeführt</span><a href="#aenderungen">2 Änderungen ansehen</a></div>
+</section>
+<section style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0 0 6px; font-size: 17px; font-weight: 600">Kartenkatalog</h2>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Stand</span><span style="color: #4A5058">22.12.2026</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Kartensprachen</span><span style="color: #4A5058">Deutsch, Englisch</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; border-top: 1px solid #E6E8EB"><span>Scanner offline</span><span style="color: #1D6B45; font-weight: 500">bereit</span></div>
+</section>
+</div>
+
+<section style="padding: 14px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<div style="flex: 1 1 240px"><div style="font-weight: 600">Sicherung</div><div style="margin-top: 3px; color: #4A5058">Letzte Sicherung heute, 10:41 Uhr</div></div>
+<button style="height: 44px; padding: 0 14px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Wiederherstellen</button>
+<button style="height: 44px; padding: 0 14px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C">Datei speichern</button>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":820,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

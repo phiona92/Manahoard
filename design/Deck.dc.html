@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Manahoard – Deck</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1A5FBF}a:hover{color:#124787}
+button,input{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 940px; background: #F3F4F6; color: #17191C; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #DADDE2">
+<a href="Main.dc.html" style="height: 44px; padding: 0 14px; box-sizing: border-box; border: 1px solid #C6CAD1; border-radius: 8px; color: #17191C; text-decoration: none; display: flex; align-items: center">Sammlung</a>
+<span style="width: 34px; height: 28px; margin-left: 8px; border-radius: 6px; background: #0B6E75; color: #FFFFFF; font-weight: 700; display: flex; align-items: center; justify-content: center">FR</span>
+<h1 style="margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Fraktale</h1>
+<span style="color: #4A5058">Commander, 100 Karten</span>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px">
+<button style="height: 44px; padding: 0 16px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C; font-weight: 500">Deck per Scan prüfen</button>
+<button style="height: 44px; padding: 0 16px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C; font-weight: 500">Exportieren</button>
+<button style="height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #17191C; color: #FFFFFF; font-weight: 600">Auf Overboard öffnen</button>
+</div>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 20px; padding: 20px 24px 24px; align-items: flex-start">
+<main style="flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section aria-label="Stand des Decks" style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; align-items: baseline"><span style="font-size: 17px; font-weight: 600">94 von 100 Karten liegen im Deck</span><span style="color: #4A5058">6 fehlen noch</span></div>
+<div aria-hidden="true" style="display: flex; gap: 3px; height: 14px"><span style="flex: 94; border-radius: 4px 0 0 4px; background: #0B6E75"></span><span style="flex: 4; min-width: 16px; background: #7FBFC3"></span><span style="flex: 1; min-width: 10px; background: #F3B33D"></span><span style="flex: 1; min-width: 10px; border-radius: 0 4px 4px 0; background: #B3372F"></span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: #3D434A">
+<span style="display: flex; align-items: center; gap: 7px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #0B6E75"></span>94 im Deck</span>
+<span style="display: flex; align-items: center; gap: 7px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #7FBFC3"></span>4 in Ordnern</span>
+<span style="display: flex; align-items: center; gap: 7px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #F3B33D"></span>1 in anderem Deck</span>
+<span style="display: flex; align-items: center; gap: 7px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #B3372F"></span>1 nicht vorhanden</span>
+</div>
+</section>
+
+<div style="columns: 3 260px; column-gap: 18px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="5">
+<section style="break-inside: avoid; margin-bottom: 18px; padding: 14px 16px 8px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF">
+<div style="display: flex; justify-content: space-between; padding-bottom: 8px; font-weight: 600"><span>{{ g.name }}</span><span style="color: #5B6169">{{ g.n }}</span></div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 10px; min-height: 34px; border-top: 1px solid #E6E8EB"><span style="flex: 1; min-width: 0">{{ r.name }}</span><span style="padding: 2px 8px; border-radius: 6px; background: {{ r.bg }}; color: {{ r.fg }}; font-size: 12px; font-weight: 600; white-space: nowrap">{{ r.state }}</span></div>
+</sc-for>
+<button style="width: 100%; min-height: 40px; padding: 0; border: 0; border-top: 1px solid #E6E8EB; background: transparent; color: #1A5FBF; text-align: left; font-weight: 500">{{ g.more }}</button>
+</section>
+</sc-for>
+</div>
+</main>
+
+<aside style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Ziehliste</h2>
+<sc-for list="{{ pulls }}" as="p" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="padding-top: 6px; font-size: 13px; font-weight: 600; color: #4A5058">{{ p.place }}</div>
+<sc-for list="{{ p.items }}" as="i" hint-placeholder-count="2"><label style="display: flex; align-items: center; gap: 10px; min-height: 34px"><input type="checkbox" style="width: 18px; height: 18px; margin: 0; accent-color: #1F6FD6"><span style="flex: 1">{{ i.name }}</span><span style="color: #5B6169; font-size: 13px">{{ i.meta }}</span></label></sc-for>
+</div>
+</sc-for>
+<button style="height: 44px; border: 1px solid #C6CAD1; border-radius: 8px; background: #FFFFFF; color: #17191C; font-weight: 500">Fehlende als Cardmarket-Liste kopieren</button>
+</section>
+
+<section style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Token für Overboard</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="padding: 8px 12px; border: 1px solid #C6CAD1; border-radius: 8px">Fractal 0/0</span>
+<span style="padding: 8px 12px; border: 1px solid #C6CAD1; border-radius: 8px">Treasure</span>
+<span style="padding: 8px 12px; border: 1px solid #C6CAD1; border-radius: 8px">Kopie einer Kreatur</span>
+</div>
+</section>
+
+<section style="padding: 16px 18px; border: 1px solid #DADDE2; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Manakurve</h2>
+<div role="img" aria-label="Manakurve: 1 Mana 9 Karten, 2 Mana 17, 3 Mana 16, 4 Mana 10, 5 Mana 6, 6 und mehr 5" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end">
+<sc-for list="{{ curve }}" as="b" hint-placeholder-count="6"><div style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px"><span>{{ b.n }}</span><span style="width: 100%; height: {{ b.h }}; border-radius: 4px 4px 0 0; background: #0B6E75"></span><span style="color: #5B6169">{{ b.cost }}</span></div></sc-for>
+</div>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = { d: ['im Deck', '#DDEFF0', '#07545A'], o: ['Rote Box', '#FFFFFF', '#07545A'], b: ['Blauer Ordner', '#FFFFFF', '#07545A'], x: ['in Elementare', '#FCEFD3', '#6B4200'], f: ['fehlt', '#FBE6E4', '#8F241D'] };
+const mk = (name, n, rows, shown) => ({ name, n, more: (n - rows.length) + ' weitere anzeigen', rows: rows.map(([a, s]) => ({ name: a, state: st[s][0], bg: st[s][1], fg: st[s][2] })) });
+return {
+groups: [
+mk('Kreaturen', 27, [['Zimone, Quandrix Prodigy', 'd'], ['Deekah, Fractal Theorist', 'f'], ['Coiling Oracle', 'b'], ['Eternal Witness', 'o'], ['Mulldrifter', 'd'], ['Sakura-Tribe Elder', 'd']]),
+mk('Spontanzauber und Hexereien', 22, [['Cultivate', 'd'], ['Kodama’s Reach', 'o'], ['Body of Research', 'd'], ['Counterspell', 'd'], ['Brainstorm', 'b'], ['Rampant Growth', 'd']]),
+mk('Artefakte', 9, [['Panharmonicon', 'x'], ['Sol Ring', 'd'], ['Lightning Greaves', 'd']]),
+mk('Verzauberungen', 5, [['Rhystic Study', 'd'], ['Parallel Lives', 'd']]),
+mk('Länder', 37, [['Breeding Pool', 'd'], ['Simic Growth Chamber', 'd'], ['Command Tower', 'd']])
+],
+pulls: [
+{ place: 'Rote Box', items: [{ name: 'Eternal Witness', meta: 'EN' }, { name: 'Kodama’s Reach', meta: 'NEO, DE' }] },
+{ place: 'Blauer Ordner', items: [{ name: 'Coiling Oracle', meta: 'EN' }, { name: 'Brainstorm', meta: 'DE' }] },
+{ place: 'Deck Elementare', items: [{ name: 'Panharmonicon', meta: 'nur 1 vorhanden' }] },
+{ place: 'Kaufen', items: [{ name: 'Deekah, Fractal Theorist', meta: 'fehlt' }] }
+],
+curve: [['1', 9], ['2', 17], ['3', 16], ['4', 10], ['5', 6], ['6+', 5]].map(([cost, n]) => ({ cost, n, h: n * 5 + 'px' }))
+};
+}
+}
+</script>
+</body>
+</html>
