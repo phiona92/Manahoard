@@ -55,6 +55,7 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
+        <button className="btn" disabled={!list.length && !inside} onClick={() => open({ type: 'handoff', id })}>{t('toOverboard')}</button>
         <button className="btn" onClick={() => open({ type: 'deckOrder' })}>{t('deckOrder')}</button>
         <button className="btn" disabled={!inside} aria-expanded={taking} onClick={() => setTaking(!taking)}>{t('takeApart')}</button>
         {taking && <div className="panel"><p>{t('takeApartHint')}</p><label className="stack">{t('goalTo')}<select value={to} onChange={(e) => setTo(e.target.value)}>{[...places.values()].filter((p) => ['box', 'binder', 'unsorted'].includes(p.kind)).map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}</select></label><button className="btn primary" onClick={() => { close(); void dismantle(l, to); }}>{t('takeApart')}</button></div>}

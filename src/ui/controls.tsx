@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { t } from '../i18n.ts';
 
 /** A dialog on large screens, a sheet from the bottom edge on phones. */
-export function Modal({ title, wide, back, onClose, children }: { title: ReactNode; wide?: boolean; back?: () => void; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, wide, back, foot, onClose, children }: { title: ReactNode; wide?: boolean; /** Stays in view however far the content is scrolled. */ foot?: ReactNode; back?: () => void; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); }, []);
   return (
@@ -12,6 +12,7 @@ export function Modal({ title, wide, back, onClose, children }: { title: ReactNo
       <div className="modal-in">
         <header className="modal-head">{back && <button className="btn icon" onClick={back} aria-label={t('back')}><ArrowLeft /></button>}<h2>{title}</h2><button className="btn icon" onClick={onClose} aria-label={t('close')}><X /></button></header>
         <div className="modal-body">{children}</div>
+        {foot && <footer className="modal-foot">{foot}</footer>}
       </div>
     </dialog>
   );

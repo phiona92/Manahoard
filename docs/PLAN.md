@@ -108,19 +108,15 @@ Offen bleibt, wie gut das bei echten Fotos trägt. Die Verzerrungen im Test ware
 
 ## 6. Übergabe an Overboard
 
-Overboard speichert ein Deck als `{ name, tokens, cards }` und ermittelt Token, Verdoppler und Boni selbst aus Kartennamen. Es genügt:
+Overboard ermittelt Token, Verdoppler und Boni selbst aus Kartennamen. Es genügt:
 
 ```ts
-interface DeckHandoffV1 {
-  schema: 'manahoard.deck/1';
-  deck: { id: string; name: string; code: string; color: string };
-  cards: { name: string; oracleId: string; scryfallId: string }[]; // englischer Name, Doppelte zusammengefasst
-}
+interface Handoff { v: 1; id: string; name: string; cards: string[] }   // englische Namen, je einmal, ohne Standardländer
 ```
 
-Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon heute Boards teilt. Eine erneute Übergabe aktualisiert das Deck über die `id`.
+Als `#deck=…` mit `deflate-raw` und base64url. Der Teil hinter dem `#` erreicht nie einen Server. Eine erneute Übergabe aktualisiert das Deck über die `id`. `src/domain/handoff.ts` liegt gleichlautend in beiden Apps.
 
-**Problem auf iPhone und iPad:** Ein Link aus der installierten App öffnet Overboard im Browser. Die installierte Overboard-App hat aber einen eigenen Speicher und bekommt das Deck nicht. Deshalb gibt es zusätzlich „Deckliste kopieren“ (Overboard kann sie heute schon einlesen) und einen QR-Code für das Tablet am Tisch. Der Empfänger in Overboard ist eine kleine Änderung, die Testseite aus dem Auftrag entfällt damit.
+Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist für die auf iPhone oder iPad installierte Overboard-App, denn sie hat einen eigenen Speicher und bekommt Links aus dem Browser nicht. Dort fügt man ihn unter „Decks“ ein.
 
 ## 7. Import, Löschen, Cloud
 
@@ -152,7 +148,7 @@ Als `#deck=…` mit `deflate-raw` und base64url, also so, wie Overboard schon he
 | 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
 | 4 ✓ | Abgleich über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
 | 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, offen sind Sammlernummer, Deck per Scan prüfen und Einsortier-Modus | Ziele erreicht oder bewusst angepasst |
-| 6 | Overboard-Übergabe, Feinschliff, Barrierefreiheit, README | Deck öffnet sich in Overboard |
+| 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.
 

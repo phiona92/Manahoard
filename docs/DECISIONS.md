@@ -92,6 +92,9 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Übergabe an Overboard nur mit Namen,** ohne Scryfall- und Oracle-IDs, Farbe und Kürzel. Overboard nutzt sie nicht, und hundert zufällige IDs hätten den QR-Code gesprengt.
+- **Layout zusätzlich in WebKit prüfen.** Auf dem iPhone ist jeder Browser WebKit. Es misst Auswahlfelder an ihrem längsten Eintrag, dadurch waren Dialoge dort breiter als der Bildschirm. In Chromium fiel das nie auf. Unter Ubuntu reicht `webkit2gtk-driver`.
+- **Hauptknopf einer Karte steht im Fuß des Dialogs,** nicht im scrollenden Inhalt.
 - **Abgleich über eine Datei im Cloud-Ordner statt über Anmeldungen.** Ein Weg deckt alle Dienste ab, die App braucht keine Zugangsdaten. Chromium nimmt die Ordner von iCloud und anderen Diensten auf dem Mac ausdrücklich von seiner Sperrliste aus.
 - **Eine gemeinsame Datei statt einer je Gerät,** abweichend vom ersten Plan. Am Handy muss man die Datei von Hand auswählen, und eine ist leichter zu finden als die richtige von dreien. Kopien, die ein Dienst bei Konflikten anlegt („Manahoard (1).json“), liest die App mit und lässt sie liegen.
 - **Unlesbare Datei:** Die App ändert dann nichts, auch nicht die Datei.

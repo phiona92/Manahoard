@@ -16,6 +16,7 @@ import { Detail } from './Detail.tsx';
 import { DeckImport, DeckMenu, DeckOrder, SlotDialog } from './DeckDialogs.tsx';
 import { DeckHead, DeckView } from './DeckView.tsx';
 import { EditDialog, LocationDialog, MoveDialog } from './Dialogs.tsx';
+import { HandoffDialog } from './Handoff.tsx';
 import { ListsPage } from './Lists.tsx';
 import { active, toQuery } from '../domain/filters.ts';
 import { AddDialog } from './Add.tsx';
@@ -202,6 +203,7 @@ export function App() {
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}
       {d?.type === 'deckImport' && <DeckImport id={d.id} />}
       {d?.type === 'deckOrder' && <DeckOrder />}
+      {d?.type === 'handoff' && <HandoffDialog id={d.id} />}
     </div>
   );
 }

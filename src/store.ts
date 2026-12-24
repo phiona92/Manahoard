@@ -31,7 +31,7 @@ export type Dialog =
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent' } | { type: 'edit' }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean }
   | { type: 'add'; text?: string; /** Goes on this deck's list instead of into the collection. */ deck?: string }
-  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'filters' }
+  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 interface Ui {

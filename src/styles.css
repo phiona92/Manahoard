@@ -88,14 +88,14 @@ progress { width: min(320px, 80vw); height: 10px; accent-color: var(--pick); }
 .modal-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .modal-head h2 { flex: 1; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; }
 .modal-head small { display: block; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--soft); margin-top: 2px; }
-.modal-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px calc(20px + env(safe-area-inset-bottom)); }
+.modal-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 18px 20px calc(20px + env(safe-area-inset-bottom)); }
 .soft { color: var(--soft); }
 h3 { font-size: 15px; font-weight: 600; }
 .wrap { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .detail { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 26px; }
 .detail-art { display: grid; gap: 12px; align-content: start; }
-.detail-text { display: grid; gap: 14px; align-content: start; }
+.detail-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .type { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-weight: 600; font-size: 16px; }
 .type b { font-variant-numeric: tabular-nums; }
 .cost { margin-left: auto; display: flex; gap: 3px; }
@@ -122,7 +122,7 @@ h3 { font-size: 15px; font-weight: 600; }
 .seg span { min-height: 44px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-weight: 500; cursor: pointer; }
 .seg input:checked + span { border-color: var(--pick); background: var(--pick-bg); font-weight: 600; }
 .seg input:focus-visible + span { outline: 3px solid var(--pick); outline-offset: 2px; }
-.panel { padding: 16px 18px; margin-top: 14px; display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.panel { padding: 16px 18px; margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .panel dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); }
 .panel dd { color: var(--soft); text-align: right; }
 .panel .btn { justify-self: start; }
@@ -148,7 +148,7 @@ h3 { font-size: 15px; font-weight: 600; }
 
 /* ---- collection ---- */
 select, textarea { font: inherit; color: inherit; }
-select { min-height: 44px; padding: 0 34px 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237e868f' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; appearance: none; max-width: 100%; text-overflow: ellipsis; }
+select { min-height: 44px; padding: 0 34px 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237e868f' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; appearance: none; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 select.pill { padding: 0 34px 0 14px; }
 .gap { flex: 1; }
 .cols { flex: 1; min-height: 0; display: flex; }
@@ -227,9 +227,10 @@ main > .count { margin: -4px 24px 12px; }
 .hint.flat { margin: 0; display: grid; gap: 10px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .foot p { flex: 1 1 260px; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
-.fields label, .stack, .paste { display: grid; gap: 7px; font-size: 15px; font-weight: 600; align-content: start; }
-.fields select, .fields input, .stack select { font-weight: 400; font-size: 16px; }
+/* WebKit gives a select the width of its longest option, and a plain 1fr would grow with it. */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 14px; margin-bottom: 18px; }
+.fields label, .stack, .paste { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 7px; font-size: 15px; font-weight: 600; align-content: start; }
+.fields select, .fields input, .stack select { width: 100%; min-width: 0; font-weight: 400; font-size: 16px; }
 .fields .text { position: static; margin: 0; background: var(--surface); }
 .stepper { display: flex; align-items: center; gap: 4px; }
 .stepper output { min-width: 2.4em; text-align: center; font-variant-numeric: tabular-nums; }
@@ -410,8 +411,7 @@ details.add[open] { padding-bottom: 16px; }
 
 /* While adding, the way to the button should be short; the card is known already. */
 .adding .type, .adding .rules, .adding .tags { display: none; }
-.adding .add > .btn.primary { position: sticky; bottom: 0; width: 100%; box-shadow: 0 0 0 8px var(--surface); }
-@media (max-width: 700px) { .fields { grid-template-columns: 1fr 1fr; gap: 12px; } .fields .wide { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .fields .wide { grid-column: 1 / -1; } }
 
 /* ---- decks ---- */
 .tab.wait { background: var(--surface); border: 1.5px dashed; border-left-width: 0; }
@@ -495,3 +495,22 @@ details.add[open] { padding-bottom: 16px; }
 .steps li { display: grid; gap: 8px; justify-items: start; }
 .modal .soft.note.apart { margin: 16px 0 0; }
 .hint.flat + .first-panel { margin-top: 12px; }
+
+/* ---- main button of a card, always in view ---- */
+.modal-foot { flex: none; padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+.add-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.add-what { flex: 1 1 260px; min-width: 0; min-height: 36px; display: flex; gap: 4px 12px; justify-content: space-between; align-items: center; text-align: left; font-size: 14px; border-radius: 6px; }
+.add-what span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.add-what em { flex: none; font-style: normal; color: var(--soft); font-size: 13px; }
+.add-bar .primary { min-width: 220px; }
+.modal-body:has(+ .modal-foot) { padding-bottom: 20px; }
+
+/* ---- to Overboard ---- */
+.qr { justify-self: center; width: min(320px, 100%); border-radius: 8px; overflow: hidden; background: #fff; }
+.qr svg { display: block; width: 100%; height: auto; }
+a.btn { text-decoration: none; }
+@media (max-width: 700px) {
+  .modal-foot { padding: 6px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .add-what { flex-basis: 100%; }
+  .add-bar .primary { flex: 1; min-width: 0; }
+}

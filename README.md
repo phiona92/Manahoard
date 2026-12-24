@@ -9,6 +9,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Card search in English and German
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
 - Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
+- Send a deck to [Overboard](https://phiona92.github.io/Overboard/), which finds every token it can make
 - Sync between devices through a file in your own OneDrive, Google Drive or iCloud Drive: by itself in Chrome and Edge on computers, by hand on iPhones
 - Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
 - Export to ManaBox CSV or text, and full backups

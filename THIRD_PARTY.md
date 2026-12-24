@@ -9,6 +9,7 @@ Shipped with the app:
 | Dexie | Apache-2.0 |
 | TanStack Virtual | MIT |
 | Lucide icons | ISC |
+| qrcode-generator | MIT |
 | SQLite WASM (`@sqlite.org/sqlite-wasm`) | Apache-2.0; SQLite itself is in the public domain |
 | Workbox (through vite-plugin-pwa) | MIT |
 | Instrument Sans (Fontsource) | OFL-1.1 |

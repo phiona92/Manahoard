@@ -82,6 +82,7 @@ export function DeckView({ l }: { l: Location }) {
         {commander && facts.size > 0 && <section className="panel"><h3>{t('commanderRules')}</h3>{issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}<p className="soft">{t('changers', { n: num(changers) })}</p></section>}
         <section className="panel"><h3>{t('manaCurve')}</h3><div className="curve" role="img" aria-label={`${t('manaCurve')}: ${bars.map((n, i) => `${LABELS[i]}: ${n}`).join(', ')}`}>{bars.map((n, i) => <div key={i}><span>{n}</span><i style={{ height: `${Math.round((n / top) * 72)}px`, background: l.color }} /><em>{LABELS[i]}</em></div>)}</div>{prices && value > 0 && <p className="soft">{t('cheapest', { p: euro(value) })}</p>}</section>
         {tokens.length > 0 && <section className="panel"><h3>{t('tokensOf')}</h3><div className="wrap">{tokens.map((x) => <span key={x.name + x.pt} className="tag">{x.name}{x.pt && ` ${x.pt}`}</span>)}</div></section>}
+        <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}>{t('toOverboard')}</button>
         <button className="btn full" onClick={() => void copyText(deckText(list), t('copied'))}>{t('copyList')}</button>
       </aside>
     </div>
