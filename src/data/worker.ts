@@ -117,6 +117,8 @@ const api: Record<string, (...a: never[]) => unknown> = {
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
+  setSizes: () => open!.setSizes(),
+  setPrints: (code: string) => open!.setPrints(code),
   versions: (set: string, cn: string, prefer: string) => open!.versions(set, cn, prefer),
   look: (id: number, prefer: string) => open!.look(id, prefer),
   /** The scanner's file belongs to one catalogue, so both are handed out together. */

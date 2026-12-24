@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { ownedRows } from '../data/client.ts';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
-import { euro, t } from '../i18n.ts';
+import { cardsText, euro, num, t } from '../i18n.ts';
 import { open, usePrefs, useUi } from '../store.ts';
 import { tileId } from '../domain/stock.ts';
 import type { Stack, Tile } from '../domain/stock.ts';
-import { chosen, minusOne, openCard, placeName, plusOne, redo, undo } from './actions.ts';
+import { chosen, marked, minusOne, openCard, placeName, plusOne, redo, undo } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
 import { ScopeButton } from './OwnedTile.tsx';
 
@@ -65,6 +65,25 @@ export function ActionBar() {
       </> : null}
       <span className="gap" />
       <UndoButtons text />
+    </footer>
+  );
+}
+
+/** For many cards at once: takes the place of the bar while cards are being marked. */
+export function BulkBar({ shown }: { shown: string[] }) {
+  useCollection((s) => s.tiles);
+  const { marks, markAll, view } = useUi();
+  const m = marked(), all = shown.length > 0 && shown.every((id) => marks?.includes(id));
+  return (
+    <footer className="actions bulk" role="toolbar" aria-label={t('markIt')}>
+      <strong role="status">{marks?.length ? cardsText(m.cards) : t('markHint')}</strong>
+      {m.bound > 0 && view.kind !== 'place' && <label className="check"><input type="checkbox" checked={markAll} onChange={(e) => useUi.setState({ markAll: e.target.checked })} />{t('withBound', { n: num(m.bound) })}</label>}
+      <span className="gap" />
+      <button className="btn" onClick={() => useUi.setState({ marks: all ? [] : shown })}>{t(all ? 'markNone' : 'all')}</button>
+      <button className="btn" disabled={!m.cards} onClick={() => open({ type: 'move', to: 'folder', many: true })}>{t('moveIt')}</button>
+      <button className="btn" disabled={!m.cards} onClick={() => open({ type: 'editMany' })}>{t('edit')}</button>
+      <button className="btn danger" disabled={!m.cards} onClick={() => open({ type: 'removeMany' })}>{t('removeIt')}</button>
+      <button className="btn primary" onClick={() => useUi.setState({ marks: null })}>{t('done')}</button>
     </footer>
   );
 }

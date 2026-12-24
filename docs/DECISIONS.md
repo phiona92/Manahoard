@@ -92,6 +92,12 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
 - **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Ordner und Box sind dasselbe.** Die Auswahl hatte keine Wirkung und ist weg. Alte Einträge bleiben, wie sie sind.
+- **Hinzufügen heißt hier hinzufügen:** Ist ein Ordner oder Deck offen, legt der Plus-Knopf Karten dorthin, wahlweise aus der Sammlung oder neu. Bei einem Deck mit Liste wächst die Liste mit, wenn die Karte darauf fehlt.
+- **Sammelaktionen lassen Decks in Ruhe.** Markiert man außerhalb eines Decks, zählen Exemplare in Decks und verliehene nur mit Häkchen dazu. Jede Aktion ist ein Schritt für Rückgängig.
+- **Sets im Katalog zeigen alle Fassungen** nach Nummer, die Kartensuche weiterhin jede Karte einmal.
+- **Deck per Scan prüfen** führt einen eigenen Stapel. Verglichen wird nach Kartennamen mit der Liste, ohne Liste mit dem Inhalt. Standardländer muss niemand scannen.
+- **Deck berichtigen** sucht jede gescannte Karte zuerst genau so im Deck, dann im Deck in anderer Fassung, dann in Ordnern, und erst danach gilt sie als neu. Aus anderen Decks nimmt sie nichts. Was übrig bleibt, kommt nach „Unsortiert“.
 - **Die Nummernzeile wird nicht buchstabenweise gelesen,** sondern gezeichnet und verglichen: Für jede Auflage der erkannten Karte entsteht die Zeile, die unten links stehen müsste („R 0033 / FRC • DE“, vor 2023 „033/264 R / DTK • EN“). Die am besten passende gewinnt. Das braucht kein Modell und kein Training, nur 39 kleine Zeichenbilder aus Montserrat, die der Kartenschrift fast gleicht.
 - **Ergebnis:** An 44 echten iPhone-Fotos wurden alle 43 lesbaren richtig gelesen, samt Sprache. Beim 44. lag die Zeile außerhalb des Ausschnitts, der ist jetzt größer. Von 352 Scans aus allen Jahren seit 2014 gelten rund 250 als sicher gelesen. Zwei davon waren falsch, beides Sonderdrucke, die dieselbe Zeile tragen wie das Original.
 - **Der Vorsprung zählt im Verhältnis:** 282 und 283 sehen sich auch auf einem perfekten Bild ähnlich. Gemessen wird deshalb, wie viel vom überhaupt möglichen Abstand da ist.

@@ -70,7 +70,7 @@ function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A
   );
 }
 
-const CATALOG: Shape = { min: 156, gap: 22, height: ({ w, phone }) => (w * 88) / 63 + 24 + (phone ? 12 : 22) };
+const CATALOG: Shape = { min: 156, gap: 22, height: ({ w, phone }) => (w * 88) / 63 + 24 + 17 + (phone ? 12 : 22) };
 
 export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; prefer: string; owned: Map<string, number>; onOpen: (o: number, p: number) => void }) {
   const prices = usePrefs((s) => s.prices);
@@ -79,12 +79,13 @@ export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; pr
   return (
     <Virtual<Row> count={found.ids.length} of={found} shape={CATALOG} load={load.get(found)!}>
       {(i, r) => {
-        const id = found.ids[i]!;
+        const o = found.ids[i]!, id = `${o}-${found.prints[i]}`;
         if (!r) return <div key={id} className="tile"><span className="art wait" /></div>;
         const n = owned.get(r.name);
         return (
-          <button key={id} className="tile" aria-label={`${r.local ?? r.name}, ${r.set.toUpperCase()} ${r.cn}`} onClick={() => onOpen(id, r.p)}>
+          <button key={id} className="tile" aria-label={`${r.local ?? r.name}, ${r.set.toUpperCase()} ${r.cn}`} onClick={() => onOpen(o, r.p)}>
             <span className="card"><CardArt sid={r.sid} name={r.local ?? r.name} type={r.localType || r.type} img={r.img} />{n ? <span className="badge">×{n}</span> : null}</span>
+            <span className="name">{r.local ?? r.name}</span>
             <span className="caption"><span>{r.set.toUpperCase()} · {r.lang.toUpperCase()}</span>{prices && r.eur !== null && <span>{euro(r.eur)}</span>}</span>
           </button>
         );
@@ -95,7 +96,7 @@ export function CatalogGrid({ found, prefer, owned, onOpen }: { found: Found; pr
 
 /** Rail on the left, deck tabs on the right; both keep their room, so nothing ever jumps. */
 export const RAIL = 48, TABS = 24;
-const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w - 18 : Math.min(w - RAIL - TABS, 160)) * 88) / 63 + (phone ? 40 : 62) };
+const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w - 18 : Math.min(w - RAIL - TABS, 160)) * 88) / 63 + 17 + (phone ? 40 : 62) };
 
 export function OwnedGrid({ found, tiles, place }: { found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
   const [load] = useState(() => new WeakMap<OwnedFound, (a: number, b: number) => Promise<(OwnedRow | null)[]>>());

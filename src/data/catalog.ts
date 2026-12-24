@@ -383,5 +383,14 @@ export class Catalog {
     return { o: at.o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints };
   }
 
+  /** Every printing of a set in the order of its numbers, unlike `search`, which shows each card once. */
+  setPrints(code: string): Found {
+    const r = this.db.selectArrays('SELECT p.o, p.id FROM main.print p JOIN main.oracle o ON o.id = p.o WHERE p.set_ = ? AND o.kind = 0 ORDER BY length(p.cn), p.cn', [code]) as [number, number][];
+    return { ids: r.map((x) => x[0]), prints: r.map((x) => x[1]), unknown: [], fuzzy: false };
+  }
+  /** Sets that hold cards, with how many printings. */
+  setSizes(): { code: string; name: string; released: string; n: number }[] {
+    return this.all('SELECT s.code, s.name, s.released, count(*) n FROM main.print p JOIN main.oracle o ON o.id = p.o JOIN main.sets s ON s.code = p.set_ WHERE o.kind = 0 GROUP BY s.code ORDER BY s.released DESC, s.name');
+  }
   sets(): { code: string; name: string; released: string }[] { return this.all('SELECT code, name, released FROM main.sets ORDER BY released DESC, name'); }
 }

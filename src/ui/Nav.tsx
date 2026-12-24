@@ -1,10 +1,11 @@
-import { Pencil, Plus } from 'lucide-react';
+import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import { byRank } from '../domain/decks.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
-import { open, show, useUi } from '../store.ts';
+import { open, show, usePrefs, useUi } from '../store.ts';
+import { useSets } from './useSets.ts';
 import { placeName } from './actions.ts';
 import { SyncItem } from './Sync.tsx';
 
@@ -19,6 +20,10 @@ export function Nav({ sheet }: { sheet?: boolean }) {
   const count = new Map<string, number>();
   let total = 0;
   for (const s of stock.values()) { total += s.qty; count.set(s.loc, (count.get(s.loc) ?? 0) + s.qty); }
+  const names = useSets(), sum = new Map<string, number>();
+  for (const s of stock.values()) if (s.qty > 0) sum.set(s.set, (sum.get(s.set) ?? 0) + s.qty);
+  // Newest first, as on the shelf in a shop.
+  const bySet = [...sum].sort((a, b) => (names.get(b[0])?.released ?? '').localeCompare(names.get(a[0])?.released ?? '') || a[0].localeCompare(b[0]));
   const sorted = [...places.values()].sort((a, b) => a.name.localeCompare(b.name));
   const of = (...kinds: string[]) => { const list = sorted.filter((l) => kinds.includes(l.kind)); return kinds[0] === 'deck' ? list.sort(byRank) : list; };
   const on = (id: string) => (view.kind === 'place' && view.id === id ? 'page' as const : undefined);
@@ -28,19 +33,24 @@ export function Nav({ sheet }: { sheet?: boolean }) {
       {l.id !== UNSORTED.id && (on(l.id) || sheet) && <button className="edit" onClick={() => open({ type: 'location', id: l.id })} aria-label={`${t('edit')}: ${l.name}`}><Pencil /></button>}
     </li>
   );
-  const head = (label: string, add?: () => void, addLabel?: string) => <div className="nav-head"><h2>{label}</h2>{add && <button onClick={add} aria-label={addLabel} title={addLabel}><Plus /></button>}</div>;
+  const { folded } = usePrefs();
+  const shut = (k: string) => folded.includes(k);
+  const fold = (k: string) => usePrefs.setState({ folded: shut(k) ? folded.filter((x) => x !== k) : [...folded, k] });
+  const head = (k: string, label: string, add?: () => void, addLabel?: string) => <div className="nav-head"><h2><button aria-expanded={!shut(k)} onClick={() => fold(k)}><ChevronDown aria-hidden />{label}</button></h2>{add && <button onClick={add} aria-label={addLabel} title={addLabel}><Plus /></button>}</div>;
   const { decks } = useCollection.getState();
   const waiting = [...decks.decks.values()].reduce((n, d) => n + d.free, 0);
   const lent = of('lent').filter((l) => count.get(l.id));
   return (
     <nav className={sheet ? 'nav sheet' : 'nav'} aria-label={t('folders')}>
       <ul><li><button aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => show({ kind: 'all' })}><span>{t('collection')}</span><em>{num(total)}</em></button></li></ul>
-      {head(t('folders'), () => open({ type: 'location', kind: 'box' }), t('newFolder'))}
-      <ul>{of('box', 'binder').map(item)}{(count.get(UNSORTED.id) || !of('box', 'binder').length) ? item(UNSORTED) : null}</ul>
-      {head(t('decks'), () => open({ type: 'location', kind: 'deck' }), t('newDeck'))}
-      <ul>{of('deck').map(item)}</ul>
-      {[...places.values()].some((l) => l.kind === 'deck') && <>{head(t('lists'))}<ul><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul></>}
-      {lent.length > 0 && <>{head(t('lentOut'))}<ul>{lent.map(item)}</ul></>}
+      {head('folders', t('folders'), () => open({ type: 'location', kind: 'box' }), t('newFolder'))}
+      {!shut('folders') && <ul>{of('box', 'binder').map(item)}{(count.get(UNSORTED.id) || !of('box', 'binder').length) ? item(UNSORTED) : null}</ul>}
+      {head('decks', t('decks'), () => open({ type: 'location', kind: 'deck' }), t('newDeck'))}
+      {!shut('decks') && <ul>{of('deck').map(item)}</ul>}
+      {bySet.length > 0 && <>{head('sets', t('setsTab'))}{!shut('sets') && <ul>{bySet.map(([code, n]) => { const name = names.get(code)?.name ?? ''; return (
+        <li key={code}><button aria-current={view.kind === 'set' && view.code === code ? 'page' : undefined} title={`${code.toUpperCase()} – ${name}`} onClick={() => show({ kind: 'set', code })}><span><b>{code.toUpperCase()}</b> – {name}</span><em>{num(n)}</em></button></li>); })}</ul>}</>}
+      {[...places.values()].some((l) => l.kind === 'deck') && <>{head('lists', t('lists'))}{!shut('lists') && <ul><li><button aria-current={view.kind === 'lists' ? 'page' : undefined} onClick={() => show({ kind: 'lists' })}><span>{t('pullList')}</span><em>{num(waiting)}</em></button></li></ul>}</>}
+      {lent.length > 0 && <>{head('lent', t('lentOut'))}{!shut('lent') && <ul>{lent.map(item)}</ul>}</>}
       <ul className={sheet ? 'nav-sync' : 'nav-end'}><li><SyncItem /></li>{!sheet && <li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li>}</ul>
     </nav>
   );

@@ -5,7 +5,7 @@ import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
 import { close, locale, open, show, useUi } from '../store.ts';
 import { num, t } from '../i18n.ts';
-import { edit, moveTo, placeName } from './actions.ts';
+import { edit, editMany, marked, moveMany, moveTo, placeName, removeMany } from './actions.ts';
 import { useChosen } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -15,25 +15,28 @@ export const LANGUAGES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 
 export const langName = (l: string) => new Intl.DisplayNames(locale(), { type: 'language' }).of(l === 'zhs' ? 'zh-Hans' : l === 'zht' ? 'zh-Hant' : l) ?? l;
 
 /** Where to put the chosen copies. On phones one dialog offers all kinds of places. */
-export function MoveDialog({ to }: { to: 'folder' | 'deck' | 'lent' }) {
+export function MoveDialog({ to, many }: { to: 'folder' | 'deck' | 'lent'; many?: boolean }) {
   const c = useChosen();
-  const places = useCollection((s) => s.places);
+  useUi((x) => x.marks);
+  const places = useCollection((x) => x.places);
   const [kind, setKind] = useState(to);
   const [name, setName] = useState('');
-  if (!c) return null;
+  if (!many && !c) return null;
+  const n = many ? marked().cards : c!.n, view = useUi.getState().view;
+  const now = many ? (view.kind === 'place' ? view.id : null) : c!.pile.loc;
   const fits = (l: Location) => (kind === 'deck' ? l.kind === 'deck' : kind === 'lent' ? l.kind === 'lent' : ['box', 'binder', 'unsorted'].includes(l.kind));
   const list = [...places.values()].filter(fits).sort((a, b) => placeName(a).localeCompare(placeName(b)));
-  const go = async (id: string, place: string) => { close(); await moveTo(c.pile, c.n, id, place, c.label); };
+  const go = async (id: string, place: string) => { close(); await (many ? moveMany(id, place) : moveTo(c!.pile, c!.n, id, place, c!.label)); };
   const make = async () => {
     const twin = list.find((l) => l.name.toLowerCase() === name.trim().toLowerCase());
     await go(twin?.id ?? await saveLocation({ kind: kind === 'folder' ? 'box' : kind, name }), name.trim());
   };
-  const title = kind === 'lent' ? (c.n === 1 ? t('lend1') : t('lendN', { n: num(c.n) })) : c.n === 1 ? t('move1') : t('moveN', { n: num(c.n) });
+  const title = kind === 'lent' ? (n === 1 ? t('lend1') : t('lendN', { n: num(n) })) : n === 1 ? t('move1') : t('moveN', { n: num(n) });
   return (
-    <Modal title={<>{title}<small>{c.label}</small></>} onClose={close}>
+    <Modal title={<>{title}{!many && <small>{c!.label}</small>}</>} onClose={close}>
       <Seg label={t('place')} value={kind} options={[['folder', t('folders')], ['deck', t('decks')], ['lent', t('lentOut')]]} onChange={setKind} />
       <ul className="choices places">
-        {list.map((l) => <li key={l.id}><button disabled={l.id === c.pile.loc} onClick={() => void go(l.id, placeName(l))}>{l.kind === 'deck' && <DeckMark l={l} />}<span>{placeName(l)}</span>{l.id === c.pile.loc && <em>{t('here')}</em>}</button></li>)}
+        {list.map((l) => <li key={l.id}><button disabled={l.id === now} onClick={() => void go(l.id, placeName(l))}>{l.kind === 'deck' && <DeckMark l={l} />}<span>{placeName(l)}</span>{l.id === now && <em>{t('here')}</em>}</button></li>)}
       </ul>
       <form className="inline" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void make(); }}>
         <input className="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'lent' ? t('person') : kind === 'deck' ? t('newDeck') : t('newFolder')} aria-label={kind === 'lent' ? t('person') : t('name')} maxLength={60} />
@@ -67,10 +70,27 @@ export function EditDialog() {
   );
 }
 
+/** Changes one thing about many cards; what is left alone stays as it is on each. */
+export function EditMany() {
+  const [p, set] = useState<{ lang?: string; cond?: Condition; finish?: Finish }>({});
+  const n = marked().cards;
+  const field = <K extends keyof typeof p>(k: K, label: string, options: [string, string][]) => <label>{label}<select value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value || undefined })}><option value="">{t('leaveIt')}</option>{options.map(([v, x]) => <option key={v} value={v}>{x}</option>)}</select></label>;
+  return (
+    <Modal title={t('editMany', { n: num(n) })} onClose={close}>
+      <div className="fields">{field('lang', t('langs'), LANGUAGES.map((l) => [l, langName(l)]))}{field('cond', t('condition'), CONDITIONS.map((x) => [x, `${t(x)} (${x})`]))}{field('finish', t('finish'), FINISHES.map((x) => [x, t(x)]))}</div>
+      <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!Object.values(p).some(Boolean)} onClick={() => { close(); void editMany(Object.fromEntries(Object.entries(p).filter(([, v]) => v))); }}>{t('save')}</button></div>
+    </Modal>
+  );
+}
+export function RemoveMany() {
+  const n = marked().cards;
+  return <Modal title={t('removeMany', { n: num(n) })} onClose={close}><p>{t('removeManyText')}</p><div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn solid-danger" onClick={() => { close(); void removeMany(); }}>{t('removeIt')}</button></div></Modal>;
+}
+
 export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kind?: 'box' | 'deck' }) {
   const { places, stock } = useCollection();
   const old = id ? places.get(id) : undefined;
-  const [kind, setKind] = useState<LocationKind>(old?.kind ?? initial);
+  const kind: LocationKind = old?.kind ?? initial;
   const [name, setName] = useState(old?.name ?? '');
   const [code, setCode] = useState(old?.code ?? '');
   const [color, setColor] = useState(old?.color);
@@ -87,7 +107,6 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
     <Modal title={title} onClose={close}>
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void save(); }}>
         <div className="fields"><label className="wide">{t(kind === 'lent' ? 'person' : 'name')}<input className="text" autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label></div>
-        {!deck && kind !== 'lent' && <Seg<LocationKind> label={t('kind')} value={kind} options={[['box', t('box')], ['binder', t('binder')]]} onChange={setKind} />}
         {deck && <>
           <div className="fields"><label>{t('code')}<input className="text" value={code} maxLength={2} placeholder={name.trim() ? deckCode(name, taken) : ''} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label></div>
           <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map((x) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={x} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>

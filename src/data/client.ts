@@ -52,6 +52,8 @@ export type Versions = NonNullable<ReturnType<import('./catalog.ts').Catalog['ve
 export const versions = (set: string, cn: string, prefer: string) => call<Versions | null>('versions', set, cn, prefer);
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
 export const forgetCatalog = () => call<boolean>('forget');
+export const setSizes = () => call<{ code: string; name: string; released: string; n: number }[]>('setSizes');
+export const setPrints = (code: string) => call<Found>('setPrints', code);
 export const sets = () => call<{ code: string; name: string; released: string }[]>('sets');
 
 /** Pictures come straight from Scryfall's file server, which has no request limit. */

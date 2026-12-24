@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Ellipsis, Plus } from 'lucide-react';
+import { AlertTriangle, Check, Ellipsis, Plus, ScanLine } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useCollection } from '../data/db.ts';
@@ -7,7 +7,7 @@ import type { DeckState, Facts, Issue, Row } from '../domain/decks.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import type { Location } from '../domain/stock.ts';
-import { open, usePrefs, useUi } from '../store.ts';
+import { open, show, usePrefs, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
 import { copyText, listContents, toBuy } from './deckActions.ts';
 import { DeckMark } from './Nav.tsx';
@@ -41,7 +41,7 @@ export function DeckView({ l }: { l: Location }) {
   const inside = [...stock.values()].some((s) => s.loc === l.id && s.qty > 0);
   if (!st || !rows.length) return (
     <div className="page"><div className="empty"><p><b>{t('noListYet')}</b></p><p>{t(inside ? 'listFromCardsHint' : 'listEmptyHint')}</p>
-      <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button><button className="btn" onClick={() => open({ type: 'add', deck: l.id })}>{t('addCard')}</button></div></div></div>);
+      <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button><button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}>{t('addCard')}</button></div></div></div>);
 
   const main = rows.filter((r) => r.slot.board === 'main');
   const groups: { id: string; title: string; rows: Row[] }[] = [
@@ -75,13 +75,14 @@ export function DeckView({ l }: { l: Location }) {
           {st.extra.length > 0 && <section className="panel group-box"><div className="group-head"><h3>{t('notOnList')}</h3><span>{num(st.extra.reduce((n, x) => n + x.qty, 0))}</span></div>
             <ul>{st.extra.map((x) => <li key={x.stack.key} className="plain"><span>{x.qty > 1 && `${x.qty}× `}{facts.get(x.stack.name ?? '')?.local ?? x.stack.name}</span></li>)}</ul><button className="link" onClick={() => void listContents(l, st.extra)}>{t('putOnList')}</button></section>}
         </div>
-        <button className="btn" onClick={() => open({ type: 'add', deck: l.id })}><Plus />{t('addToList')}</button>
+        <button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}><Plus />{t('addToList')}</button>
       </div>
       <aside className="deck-side">
         {(st.free > 0 || buying) && <section className="panel"><h3>{t('pullList')}</h3>{st.free > 0 && <PullList deck={l.id} />}<BuyList deck={l.id} /></section>}
         {commander && facts.size > 0 && <section className="panel"><h3>{t('commanderRules')}</h3>{issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}<p className="soft">{t('changers', { n: num(changers) })}</p></section>}
         <section className="panel"><h3>{t('manaCurve')}</h3><div className="curve" role="img" aria-label={`${t('manaCurve')}: ${bars.map((n, i) => `${LABELS[i]}: ${n}`).join(', ')}`}>{bars.map((n, i) => <div key={i}><span>{n}</span><i style={{ height: `${Math.round((n / top) * 72)}px`, background: l.color }} /><em>{LABELS[i]}</em></div>)}</div>{prices && value > 0 && <p className="soft">{t('cheapest', { p: euro(value) })}</p>}</section>
         {tokens.length > 0 && <section className="panel"><h3>{t('tokensOf')}</h3><div className="wrap">{tokens.map((x) => <span key={x.name + x.pt} className="tag">{x.name}{x.pt && ` ${x.pt}`}</span>)}</div></section>}
+        <button className="btn full" onClick={() => show({ kind: 'scan', check: l.id })}><ScanLine />{t('checkDeck')}</button>
         <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}>{t('toOverboard')}</button>
         <button className="btn full" onClick={() => void copyText(deckText(list), t('copied'))}>{t('copyList')}</button>
       </aside>

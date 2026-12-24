@@ -1,7 +1,9 @@
 import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
-import type { Copy, Location, Stack, Tile } from '../domain/stock.ts';
+import type { Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
+import { slot } from '../domain/decks.ts';
+import type { SlotDraft } from '../domain/decks.ts';
 import { commit, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
-import { num, t } from '../i18n.ts';
+import { cardsText, num, t } from '../i18n.ts';
 import { ownedRows } from '../data/client.ts';
 import { open, toast, useUi } from '../store.ts';
 
@@ -53,8 +55,42 @@ export async function edit(s: Stack, n: number, patch: Partial<Copy>, label: str
   useUi.setState((u) => ({ tile: u.tile && u.groups[u.tile] ? u.tile : tileId(to), pile: drafts[0]!.to, scope: 'all' }));
   toast(t('changed', { n, c: label }), true);
 }
+/** A card put into a deck by hand belongs there, so its list grows along, if there is one. */
+function grown(loc: string, name: string | undefined, n: number): SlotDraft[] {
+  const { slots, stock } = useCollection.getState(), list = slots.filter((s) => s.deck === loc && s.board !== 'maybe');
+  if (!list.length || !name) return [];
+  const here = [...stock.values()].filter((s) => s.loc === loc && s.name === name).reduce((k, s) => k + s.qty, 0) + n;
+  const want = list.filter((s) => s.name === name).reduce((k, s) => k + s.qty, 0), old = list.find((s) => s.name === name && s.board === 'main');
+  return here > want ? [slot(loc, 'main', name, (old?.qty ?? 0) + here - want, old?.pin)] : [];
+}
+export async function bringIn(s: Stack, n: number, loc: string, label: string) {
+  await commit('move', label, change(s, n, { loc }), { slots: grown(loc, s.name, n) });
+}
+
+/* ---------- several cards at once ---------- */
+
+/** The copies behind the marked tiles: those in the open folder, or everywhere but in decks unless asked for. */
+export function marked(): { piles: Stack[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
+  const { marks, view, markAll } = useUi.getState(), { places } = useCollection.getState();
+  const all = (marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id));
+  const isBound = (s: Stack) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
+  const sum = (l: Stack[]) => l.reduce((n, s) => n + s.qty, 0);
+  const piles = markAll ? all : all.filter((s) => !isBound(s));
+  return { piles, cards: sum(piles), bound: sum(all.filter(isBound)) };
+}
+async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n: string) => string) {
+  const n = drafts.reduce((k, d) => k + d.qty, 0);
+  useUi.setState({ marks: null, markAll: false });
+  if (!n) return;
+  await commit(kind, cardsText(n), drafts);
+  toast(text(num(n)), true);
+}
+export const moveMany = (loc: string, place: string) => many('move', marked().piles.flatMap((s) => change(s, s.qty, { loc })), (n) => t('manyMoved', { n, p: place }));
+export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((s) => change(s, s.qty, patch)), (n) => t('manyChanged', { n }));
+export const removeMany = () => many('remove', marked().piles.map((s) => ({ qty: s.qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
+
 export async function add(c: Copy, n: number, name: string, label: string) {
-  await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }]);
+  await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }], { slots: grown(c.loc, name, n) });
   toast(t('added', { n: num(n), c: label }), true);
 }
 /** Opens the printing the pile consists of. */

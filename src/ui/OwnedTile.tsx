@@ -1,8 +1,9 @@
+import { Check } from 'lucide-react';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import type { Location, Stack, Tile } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
-import { open, usePrefs, useUi } from '../store.ts';
+import { open, toggleMark, usePrefs, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
 import { chosen, minusOne, nextScope, openCard, placeName, plusOne } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
@@ -51,6 +52,7 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
   const places = useCollection((s) => s.places);
   const prices = usePrefs((s) => s.prices);
   const on = useUi((s) => s.tile === tile.id);
+  const marking = useUi((s) => s.marks !== null), mark = useUi((s) => !!s.marks?.includes(tile.id));
   const scope = useUi((s) => (s.tile === tile.id ? s.scope : 'all'));
   useUi((s) => (s.tile === tile.id ? s.pile : null));
   const name = row ? row.local ?? row.name : tile.name ?? '';
@@ -63,7 +65,7 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
   const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : '';
   const edition = several ? t('versions', { n: several.tiles.length }) : `${tile.set.toUpperCase()} · ${tile.lang.toUpperCase()}`;
   return (
-    <article className="owned" data-on={on || undefined}>
+    <article className="owned" data-on={on || undefined} data-mark={mark || undefined}>
       {!cell.phone && <div className="rail" role="toolbar" aria-label={name}>{pick && <>
         <ScopeButton scope={scope} qty={pick.pile.qty} n={pick.n} />
         <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={t('plus1')}>+1</button>
@@ -72,10 +74,12 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}
       <div className="body" style={{ width: w }}>
-        <button className="card" aria-pressed={on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onClick={() => useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' })}>
+        <button className="card" aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onClick={(e) => (marking || e.ctrlKey || e.metaKey ? toggleMark(tile.id) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
           {row ? <CardArt sid={row.sid} name={name} type={row.type} img={row.img} /> : <span className="art wait" />}
           <span className="badge">×{num(qty)}</span>
+          {marking && <span className="tick" aria-hidden>{mark && <Check />}</span>}
         </button>
+        <p className="name" title={name}>{name}</p>
         <p className="caption"><span>{edition}{!cell.phone && extra && ` · ${extra}`}{cell.phone && extra && ' ✦'}</span>{prices && !cell.phone && price && <span title={several?.low != null && several.high !== several.low ? `${euro(several.low)} – ${euro(several.high!)}` : undefined}>{price}</span>}</p>
         {!cell.phone && <p className="where" title={where(stacks, places)}>{where(stacks, places)}</p>}
       </div>

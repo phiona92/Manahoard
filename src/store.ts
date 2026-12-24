@@ -6,6 +6,7 @@ export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: 'de' | 'en'; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
+  /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
 export interface ScanPrefs { lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
@@ -15,7 +16,7 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, scan: { lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, folded: ['sets'], bySet: false, scan: { lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   try { return { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);
@@ -25,19 +26,22 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 /* ---------- what is on screen ---------- */
 
-export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog' } | { kind: 'scan' } | { kind: 'lists' };
+export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' };
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent' } | { type: 'edit' }
-  | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean }
-  | { type: 'add'; text?: string; /** Goes on this deck's list instead of into the collection. */ deck?: string }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' }
+  | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
+  | { type: 'add'; text?: string; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
+/** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
+export type AddFrom = 'own' | 'new' | 'list';
 interface Ui {
   view: View; dialog: Dialog; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
+  /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
   /** Which side of a deck is shown. */ deckTab: 'list' | 'cards';
   /** What was typed in "Add card", so going back finds it again. */
@@ -45,10 +49,11 @@ interface Ui {
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog });
 export const close = () => useUi.setState({ dialog: null });
-export const show = (view: View) => useUi.setState({ view, tile: null, pile: null, scope: 'all', dialog: null });
+export const show = (view: View) => useUi.setState({ view, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null });
+export const toggleMark = (id: string) => useUi.setState((s) => ({ tile: null, pile: null, marks: s.marks?.includes(id) ? s.marks.filter((x) => x !== id) : [...(s.marks ?? []), id] }));
 let timer: ReturnType<typeof setTimeout>;
 export function toast(text: string, undo?: 'undo' | 'redo' | boolean) {
   clearTimeout(timer);
