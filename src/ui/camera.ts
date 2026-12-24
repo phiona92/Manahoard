@@ -4,14 +4,15 @@ import type { Quad } from '../../scanner/image.ts';
 import { catalogReady, scanIndex } from '../data/client.ts';
 import type { OldImprint } from '../../scanner/copyright.ts';
 import type { Imprint } from '../../scanner/line.ts';
-import type { Answer, Seen, Strip, ToScanner, Settled } from '../data/scanWorker.ts';
+import type { Answer, Seen, Strip, ToScanner } from '../data/scanWorker.ts';
+import { TYPE_BOX, TYPE_WIDE } from '../../scanner/typeline.ts';
 import { Steady } from '../domain/steady.ts';
 
 /** Long side of the picture the recognition works on. */
 const WORK = 480;
 export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
 export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
-export type Read = (s: Strip, options: Imprint[], old: OldImprint[]) => Promise<Settled | null>;
+export type Read = (s: Strip, options: Imprint[], old: OldImprint[], type: string, langs: string[]) => Promise<Pick<Answer, 'read' | 'tongue'>>;
 
 const jpeg = (c: HTMLCanvasElement, q: number) => new Promise<ArrayBuffer>((ok, no) => c.toBlob((b) => (b ? b.arrayBuffer().then(ok, no) : no(new Error('jpeg'))), 'image/jpeg', q));
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -112,7 +113,8 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     const line = jpeg(cut(full, quad, [0, 0.9, 1, 1], wide, Math.round((wide * 8.8) / 63)), 0.92);
     // Newer cards have their number at the left, older ones in the middle. The edge is sometimes found on the inner frame, so the reader gets a bit more all around.
     const margin = 0.05, half = 0.93, bits = cut(full, quad, [-margin, 0.87, half, 1.06], Math.round(wide * (half + margin)), Math.round((wide * 0.19 * 88) / 63));
-    const strip: Strip = { rgba: bits.getContext('2d')!.getImageData(0, 0, bits.width, bits.height).data, w: bits.width, h: bits.height, perCard: wide, margin };
+    const [a, b, c1, d] = TYPE_BOX, kind = cut(full, quad, TYPE_BOX, Math.round((c1 - a) * TYPE_WIDE), Math.round(((d - b) * TYPE_WIDE * 88) / 63));
+    const strip: Strip = { kind: { rgba: kind.getContext('2d')!.getImageData(0, 0, kind.width, kind.height).data, w: kind.width, h: kind.height, perCard: TYPE_WIDE }, rgba: bits.getContext('2d')!.getImageData(0, 0, bits.width, bits.height).data, w: bits.width, h: bits.height, perCard: wide, margin };
     let card: Promise<ArrayBuffer | null> = Promise.resolve(null), frame = card;
     if (now.current.photos) {
       const f = 960 / Math.max(full.width, full.height), mini = canvas(Math.round(full.width * f), Math.round(full.height * f));
@@ -123,15 +125,15 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     const [l, c, f] = await Promise.all([line, card, frame]);
     return { seen: s, quad, frames: steady.current.frames, ms: Math.round(performance.now() - began.current), line: l, card: c, frame: f, video: [full.width, full.height], camera: stream.current?.getVideoTracks()[0]?.label ?? '', strip };
   }, []);
-  const read: Read = useCallback((strip, options, old) => new Promise((ok) => {
+  const read: Read = useCallback((strip, options, old, type, langs) => new Promise((ok) => {
     const w = worker.current, id = Math.random();
-    if (!w || options.length + old.length === 0) return ok(null);
-    const stop = (r: Settled | null) => { clearTimeout(late); w.removeEventListener('message', hear); ok(r); };
-    const hear = ({ data }: MessageEvent<Answer | Seen>) => { if ('type' in data && data.id === id) stop(data.read); };
+    if (!w) return ok({ read: null, tongue: null });
+    const stop = (r: Pick<Answer, 'read' | 'tongue'>) => { clearTimeout(late); w.removeEventListener('message', hear); ok(r); };
+    const hear = ({ data }: MessageEvent<Answer | Seen>) => { if ('type' in data && data.id === id) stop(data); };
     // Reading is a bonus; scanning must go on without it.
-    const late = setTimeout(() => stop(null), 4000);
+    const late = setTimeout(() => stop({ read: null, tongue: null }), 4000);
     w.addEventListener('message', hear);
-    w.postMessage({ type: 'read', id, strip, options, old } satisfies ToScanner);
+    w.postMessage({ type: 'read', id, strip, options, old, is: type, langs } satisfies ToScanner);
   }), []);
 
   useEffect(() => {

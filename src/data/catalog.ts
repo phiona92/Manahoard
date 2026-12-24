@@ -337,7 +337,7 @@ export class Catalog {
       const lacks = !(m.finishes & FLAG[r.finish]);
       return { match: m, problem: problem ?? (lacks ? 'finish' : null), options: [m], ...(lang ? { lang } : {}) };
     };
-    // 1. The id. ManaBox gives the English one for every language, so it never decides the language.
+    // 1. The id. Many exports give the English one for every language, so it never decides the language.
     if (r.sid) {
       for (const [db, sql] of [['main', 'SELECT id p FROM main.print WHERE sid = ?'], ...this.langs.map((l) => [l, `SELECT p FROM ${l}.lprint WHERE sid = ?`])] as const) {
         const hit = this.all<{ p: number }>(sql, [r.sid])[0];
@@ -380,13 +380,13 @@ export class Catalog {
   lookCards(): Int32Array { return Int32Array.from(this.db.selectValues('SELECT o FROM main.look ORDER BY id') as number[]); }
 
   /** The prints that look alike, most ordinary first. The camera cannot decide between them. */
-  look(id: number, prefer: string): { o: number; name: string; local: string | null; prints: PrintRow[]; others: number } | null {
+  look(id: number, prefer: string): { o: number; name: string; type: string; local: string | null; prints: PrintRow[]; others: number } | null {
     const o = this.db.selectValue('SELECT o FROM main.look WHERE id = ?', [id]) as number | undefined;
     if (!o) return null;
     const c = this.card(o)!;
     const rank = new Map((this.db.selectArrays('SELECT id, ord FROM main.print WHERE look = ?', [id]) as [number, number][]));
     const prints = c.prints.filter((p) => rank.has(p.p)).sort((a, b) => rank.get(a.p)! - rank.get(b.p)!);
-    return { o, name: c.name, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints, others: c.prints.length - prints.length };
+    return { o, name: c.name, type: c.type, local: c.local.find((l) => l.lang === prefer)?.name ?? null, prints, others: c.prints.length - prints.length };
   }
 
   /** All printings of the card a print belongs to, those with the same picture first. */

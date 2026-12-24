@@ -7,7 +7,9 @@ import { num, t } from '../i18n.ts';
 import { useCollection } from '../data/db.ts';
 import { close, open, toast, usePrefs, useUi } from '../store.ts';
 import type { AddFrom } from '../store.ts';
+import { WISH } from '../domain/decks.ts';
 import { bringIn, placeName } from './actions.ts';
+import { saveWish, wishFor } from './useWishes.ts';
 import { addToList } from './deckActions.ts';
 import { CardArt } from './CardArt.tsx';
 import { Modal, Seg, useDebounced } from './controls.tsx';
@@ -15,7 +17,7 @@ import { Modal, Seg, useDebounced } from './controls.tsx';
 const SHOWN = 24;
 
 /** Look a card up and put it into the collection, a folder or a deck; afterwards the next one can be typed right away. */
-export function AddDialog({ text: start = '', place, from: first }: { text?: string; place?: string; from?: AddFrom }) {
+export function AddDialog({ text: start = '', place, from: first, wish }: { text?: string; place?: string; from?: AddFrom; wish?: boolean }) {
   const { places, tiles } = useCollection();
   const l = place ? places.get(place) : undefined, deck = l?.kind === 'deck';
   const [from, setFrom] = useState<AddFrom>(first ?? (l && tiles.length ? 'own' : 'new'));
@@ -28,13 +30,15 @@ export function AddDialog({ text: start = '', place, from: first }: { text?: str
   const enter = useRef<() => void>(() => undefined);
   const again = () => { setText(''); field.current?.focus(); };
   return (
-    <Modal wide title={l ? <>{t('addCards')}<small>{t('intoPlace', { p: placeName(l) })}</small></> : t('addCard')} onClose={close}>
+    <Modal wide title={l ? <>{t('addCards')}<small>{t('intoPlace', { p: placeName(l) })}</small></> : t(wish ? 'addWish' : 'addCard')} onClose={close}>
       {l && <Seg<AddFrom> label={t('addFrom')} value={from} options={[['own', t('fromOwn')], ['new', t('fromNew')], ...(deck ? [['list', t('fromList')] as [AddFrom, string]] : [])]} onChange={(v) => { setFrom(v); field.current?.focus(); }} />}
       <form className="find big" onSubmit={(e) => { e.preventDefault(); enter.current(); }}>
         <Search aria-hidden />
         <input ref={field} type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} value={text} placeholder={t('placeholder')} aria-label={t('placeholder')} onChange={(e) => setText(e.target.value)} />
       </form>
-      {l && from === 'own' ? <Own q={q} place={l.id} /> : <Any q={q} list={from === 'list' ? place : undefined} enter={enter} onPick={(r) => {
+      {l && from === 'own' ? <Own q={q} place={l.id} /> : <Any q={q} list={wish ? WISH : from === 'list' ? place : undefined} enter={enter} onPick={(r) => {
+        // Without a printing chosen, the cheapest one counts. The next name can be typed right away.
+        if (wish) return void (wishFor(r.name) ? Promise.resolve() : saveWish(r.name, {}, r.local ?? r.name)).then(() => { toast(t('wishAdded', { c: r.local ?? r.name }), true); again(); });
         if (from === 'list') return void addToList(place!, r.name, r.local ?? r.name).then(() => { toast(t('onListNow', { c: r.local ?? r.name }), true); again(); });
         open({ type: 'card', o: r.o, p: r.p, adding: true, place });
       }} />}
@@ -61,12 +65,12 @@ function Any({ q, list: deck, enter, onPick }: { q: string; list?: string; enter
   const list = q ? hits.rows : [];
   enter.current = () => { const [r] = list; if (r && hits.q === q) onPick(r); };
   return <>
-    {!q ? <p className="soft">{t('addHint')} {!deck && t('addPick')}</p> : hits.q === q && !list.length ? <p className="soft">{t('none')}</p> : hits.fuzzy && <p className="soft">{t('fuzzy')}</p>}
+    {!q ? <p className="soft">{t(deck === WISH ? 'wishAddHint' : 'addHint')} {!deck && t('addPick')}</p> : hits.q === q && !list.length ? <p className="soft">{t('none')}</p> : hits.fuzzy && <p className="soft">{t('fuzzy')}</p>}
     <ul className="hits">
       {list.map((r) => (
         <li key={r.o}><button onClick={() => onPick(r)}>
           <CardArt sid={r.sid} name={r.local ?? r.name} type="" size="thumb" img={r.img} />
-          <span><b>{r.local ?? r.name}</b>{r.local && r.local !== r.name && <span>{r.name}</span>}<span>{r.localType || r.type}</span>{deck && onList(r.name) > 0 && <span className="fine">{t('alreadyOnList', { n: onList(r.name) })}</span>}</span>
+          <span><b>{r.local ?? r.name}</b>{r.local && r.local !== r.name && <span>{r.name}</span>}<span>{r.localType || r.type}</span>{deck && onList(r.name) > 0 && <span className="fine">{deck === WISH ? t('alreadyWished') : t('alreadyOnList', { n: onList(r.name) })}</span>}</span>
         </button></li>
       ))}
     </ul>

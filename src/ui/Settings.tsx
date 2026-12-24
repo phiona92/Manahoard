@@ -3,12 +3,13 @@ import { forgetCatalog, loadCatalog, printInfo, useCatalog } from '../data/clien
 import { useSync } from '../data/sync.ts';
 import { db, deleteCollection, deleteEverything, readSnapshot, restore, snapshot, useCollection } from '../data/db.ts';
 import type { Backup, Snapshot } from '../data/db.ts';
-import { toList, toManaBox } from '../domain/export.ts';
+import { toList, toCollectionCsv } from '../domain/export.ts';
 import { close, locale, open, show, toast, usePrefs } from '../store.ts';
-import type { Lang, Prefs, Theme } from '../store.ts';
+import type { Lang, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { isUninstalledIos, saveFile } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
+import { MORE_LANGUAGES, langName, languages } from './Dialogs.tsx';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
@@ -21,7 +22,9 @@ export function Settings() {
     <Modal title={t('settings')} onClose={close}>
       <Seg<Theme> label={t('look')} value={p.theme} options={[['system', t('system')], ['light', t('light')], ['dark', t('dark')], ['oled', t('oled')]]} onChange={(theme) => usePrefs.setState({ theme })} />
       <Seg<Lang> label={t('language')} value={p.lang} options={[['system', t('system')], ['de', 'Deutsch'], ['en', 'English']]} onChange={(lang) => usePrefs.setState({ lang })} />
-      <Seg<Prefs['cards']> label={t('cardLanguage')} value={p.cards} options={[['de', t('german')], ['en', t('english')]]} onChange={(cards) => usePrefs.setState({ cards })} />
+      {p.langs.length ? <fieldset className="group"><legend>{t('cardLanguage')}</legend><select value={p.cards} aria-label={t('cardLanguage')} onChange={(e) => usePrefs.setState({ cards: e.target.value })}>{languages().map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></fieldset>
+        : <Seg<string> label={t('cardLanguage')} value={p.cards} options={[['de', t('german')], ['en', t('english')]]} onChange={(cards) => usePrefs.setState({ cards })} />}
+      <MoreLanguages />
       <Seg<'y' | 'n'> label={t('prices')} value={p.prices ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => usePrefs.setState({ prices: v === 'y' })} />
       {c.state === 'ready' && <p className="soft note">{t('pricesInfo', { d: day(c.prices) })}</p>}
       <Seg<'y' | 'n'> label={t('basicsLabel')} value={p.basics ? 'y' : 'n'} options={[['y', t('basicsGiven')], ['n', t('basicsCount')]]} onChange={(v) => usePrefs.setState({ basics: v === 'y' })} />
@@ -33,8 +36,26 @@ export function Settings() {
         <button className="btn" disabled={c.checking} onClick={() => void loadCatalog()}>{t(c.checking ? 'checking' : 'check')}</button>
       </section>}
       <Danger />
-      <section className="panel"><h3>{t('about')}</h3><p>{t('local')}</p><p className="soft">{t('legalText')}</p></section>
+      <section className="panel"><h3>{t('about')}</h3><p>{t('local')}</p><p className="soft">{t('legalText')}</p>
+        <details><summary>{t('privacy')}</summary><p>{t('privacyText1')}</p><p>{t('privacyText2')}</p><p>{t('privacyText3')}</p></details>
+        <p><a href="licenses.txt" target="_blank" rel="noreferrer">{t('licenses')}</a></p></section>
     </Modal>
+  );
+}
+
+/** Every language beyond English and German is a download of its own, so it has to be asked for. */
+function MoreLanguages() {
+  const { langs } = usePrefs(), c = useCatalog();
+  const set = (l: string, on: boolean) => {
+    usePrefs.setState((s) => ({ langs: MORE_LANGUAGES.filter((x) => (x === l ? on : s.langs.includes(x))), ...(!on && s.cards === l ? { cards: 'en' } : {}), ...(!on && s.scan.lang === l ? { scan: { ...s.scan, lang: 'en' } } : {}) }));
+    void loadCatalog();
+  };
+  const ready = c.state === 'ready' ? c : null;
+  return (
+    <details className="panel langs" open={langs.length > 0 || undefined}><summary>{t('moreLangs')}</summary>
+      <p className="soft">{t('moreLangsText')}</p>
+      <div className="lang-list">{MORE_LANGUAGES.map((l) => { const on = langs.includes(l), size = ready?.sizes[l]; return <label key={l} className="check"><input type="checkbox" checked={on} disabled={!on && !size} onChange={(e) => set(l, e.target.checked)} /><span>{langName(l)}<small>{on && !ready?.langs.includes(l) ? t(ready?.checking ? 'loadingIt' : 'notLoaded') : size ? `${(size / 1e6).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB` : ''}</small></span></label>; })}</div>
+    </details>
   );
 }
 
@@ -51,10 +72,10 @@ function Data() {
   }, [stock]);
   const when = (n: number) => new Date(n).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   const stacks = [...stock.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
-  const out = async (kind: 'mb' | 'txt') => {
+  const out = async (kind: 'csv' | 'txt') => {
     const info = await printInfo(stacks.map((s) => [s.set, s.cn]));
     const at = new Map(stacks.map((s, i) => [s.key, info[i] ?? undefined]));
-    if (kind === 'mb') await saveFile(`manahoard-${stamp()}.csv`, toManaBox(stacks, places, (s) => at.get(s.key), { unsorted: t('unsorted'), lent: t('lentOut') }), 'text/csv');
+    if (kind === 'csv') await saveFile(`manahoard-${stamp()}.csv`, toCollectionCsv(stacks, places, (s) => at.get(s.key), { unsorted: t('unsorted'), lent: t('lentOut') }), 'text/csv');
     else await saveFile(`manahoard-${stamp()}.txt`, toList(stacks, (s) => at.get(s.key)?.name ?? s.name ?? ''), 'text/plain');
   };
   const file = async (f?: File) => {
@@ -70,7 +91,7 @@ function Data() {
         <div><dt>{t('lastBackup')}</dt><dd>{backups[0] ? when(backups[0].at) : t('never')}</dd></div></dl>
       <div className="wrap">
         <button className="btn" disabled={!stock.size} onClick={() => void snapshot().then((d) => saveFile(`manahoard-${stamp()}.json`, JSON.stringify(d), 'application/json'))}>{t('saveFile')}</button>
-        <button className="btn" disabled={!stock.size} onClick={() => void out('mb')}>{t('exportMb')}</button>
+        <button className="btn" disabled={!stock.size} onClick={() => void out('csv')}>{t('exportCsv')}</button>
         <button className="btn" disabled={!stock.size} onClick={() => void out('txt')}>{t('exportTxt')}</button>
       </div>
       <details><summary>{t('restoreIt')}</summary>

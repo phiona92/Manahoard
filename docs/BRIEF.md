@@ -1,6 +1,6 @@
 # Auftrag: Manahoard bauen
 
-Du bist Senior-Entwickler mit Erfahrung in Offline-first-Web-Apps und Computer Vision im Browser und kennst Magic: The Gathering gut. Baue **Manahoard**, eine quelloffene, schlanke Alternative zu ManaBox: Magic-Karten per Kamera scannen, Sammlung durchsuchen, Ordner und Decks verwalten, alles lokal gespeichert und zwischen Geräten synchron. Später wird Manahoard mit **Overboard** verbunden, meinem virtuellen Token-Board.
+Du bist Senior-Entwickler mit Erfahrung in Offline-first-Web-Apps und Computer Vision im Browser und kennst Magic: The Gathering gut. Baue **Manahoard**, eine quelloffene, schlanke Alternative zu bekannten Sammlungs-Apps: Magic-Karten per Kamera scannen, Sammlung durchsuchen, Ordner und Decks verwalten, alles lokal gespeichert und zwischen Geräten synchron. Später wird Manahoard mit **Overboard** verbunden, meinem virtuellen Token-Board.
 
 ## 0. Arbeitsweise
 
@@ -148,12 +148,12 @@ Ziele (meine Setzung, nach dem ersten Lauf neu bewerten):
 
 ## 7. Import und Export
 
-- **Import:** ManaBox-CSV (inklusive `Binder Name` und `Binder Type`, daraus werden Ordner und Decks), Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens, dazu freie Textlisten (`1 Sol Ring (C21) 263 *F*`) und beliebige CSV mit Spaltenzuordnung.
+- **Import:** CSV (inklusive `Binder Name` und `Binder Type`, daraus werden Ordner und Decks), Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens, dazu freie Textlisten (`1 Sol Ring (C21) 263 *F*`) und beliebige CSV mit Spaltenzuordnung.
 - Automatische Formaterkennung an der Kopfzeile. Trennzeichen, BOM und Dezimalkomma beachten.
 - Auflösen in dieser Reihenfolge: Scryfall-ID, dann Set plus Nummer plus Sprache, dann Name plus Set, dann unscharfer Name in allen Sprachen. **Achtung:** Bei Scryfall hat jede Sprachfassung eine eigene ID. Prüfe an meinem echten Export, ob ID und Sprachspalte zusammenpassen.
 - Vorschau vor dem Schreiben, nur Problemzeilen zeigen, Fehler als CSV speicherbar, danach als Ganzes rückgängig.
 - Vorhandene Karten: „Bestand abgleichen“ (Standard, mehrfacher Import verdoppelt nichts) oder „Menge dazuzählen“.
-- **Export:** ManaBox-kompatible CSV, Textliste, Cardmarket-Wunschliste, vollständige JSON-Sicherung. Export plus erneuter Import muss denselben Bestand ergeben (Test).
+- **Export:** CSV (kompatibel mit anderen Apps), Textliste, Cardmarket-Wunschliste, vollständige JSON-Sicherung. Export plus erneuter Import muss denselben Bestand ergeben (Test).
 
 ## 8. Speicher und Sync
 
@@ -206,7 +206,7 @@ interface DeckHandoffV1 {
 | --- | --- | --- |
 | 0 | **Scanner-Machbarkeit** als Wegwerfseite: Ecken, Bildvektor gegen 5 Sets, OCR der Sammlerzeile, auf meinem echten Handy | Messwerte für 50 Fotos liegen vor, wir entscheiden gemeinsam |
 | 1 | Gerüst, Design-System, Katalog-Pipeline, Kartensuche offline | Suche läuft im Flugmodus |
-| 2 | Sammlung, Orte, Stapel, ManaBox-Import, Export, Sicherung | mein echter ManaBox-Export kommt vollständig an, Rundlauf-Test grün |
+| 2 | Sammlung, Orte, Stapel, CSV-Import, Export, Sicherung | mein echter CSV-Export kommt vollständig an, Rundlauf-Test grün |
 | 3 | Decks, Marker, Ziehliste, Commander-Prüfung | Status-Berechnung vollständig getestet |
 | 4 | Sync über Ordner, dann OneDrive | zwei Geräte offline geändert, danach identisch |
 | 5 | Scanner vollständig, mit Benchmark | Ziele aus Abschnitt 6 erreicht oder bewusst angepasst |
@@ -219,13 +219,13 @@ Phase 0 kommt bewusst zuerst: Trägt der Scanner auf dem Handy nicht, ändert da
 - Vitest für Logik, Eigenschaftstests für Stapel und Sync, Playwright für die Hauptabläufe, Lighthouse-Prüfung der PWA in der CI.
 - Kein Tracking, keine Telemetrie, keine Drittanbieter-Skripte. Strikte Content Security Policy.
 - Footer mit Hinweis nach der Fan Content Policy von Wizards of the Coast und Quellenangabe Scryfall, ohne den Eindruck einer Partnerschaft. Kartendaten nicht hinter eine Bezahlschranke stellen.
-- ManaBox ist nur funktionales Vorbild. Keine Texte, Symbole, Grafiken oder Code von dort übernehmen.
+- Andere Sammlungs-Apps sind nur funktionales Vorbild. Keine Texte, Symbole, Grafiken oder Code von dort übernehmen.
 
 ## 13. Was du von mir brauchst
 
 Frag mich zu Beginn nach:
 1. Pfad zum Overboard-Repo, falls vorhanden
-2. meinem ManaBox-Export als Testdatei (nicht ins öffentliche Repo einchecken)
+2. meinem CSV-Export als Testdatei (nicht ins öffentliche Repo einchecken)
 3. den Testfotos für Phase 0
 4. Handy-Modell und Browser
 5. welche Cloud ich nutze (Annahme: OneDrive)

@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv, toCsv } from '../src/domain/csv.ts';
 import { deckCode, plan, read, readFinish, readPrice } from '../src/domain/import.ts';
 import type { Match, Options, Table } from '../src/domain/import.ts';
-import { toList, toManaBox } from '../src/domain/export.ts';
+import { toList, toCollectionCsv } from '../src/domain/export.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
 import type { Draft, Location } from '../src/domain/stock.ts';
 
-const HEAD = 'Binder Name,Binder Type,Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency';
+const HEAD = 'Binder Name,Binder Type,Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,Other ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency';
 const FILE = `${HEAD}\r\nRed Box,binder,"Fox, the Sly",AAA,First,1,normal,common,3,9,ID-1,0.08,false,false,near_mint,de,EUR\r\nFoxes,deck,"Fox, the Sly",AAA,First,1,foil,common,1,9,ID-1,1.5,false,true,played,en,EUR\r\n`;
 const o: Options = { mode: 'match', folders: true, decks: true, target: UNSORTED.id };
 const none = new Map([[UNSORTED.id, UNSORTED]]);
@@ -22,19 +22,19 @@ describe('reading files', () => {
     expect(parseCsv('a\tb\n"two\nlines"\tx')).toEqual([['a', 'b'], ['two\nlines', 'x']]);
     expect(parseCsv(toCsv([['a,b', '"', 1]]))).toEqual([['a,b', '"', '1']]);
   });
-  it('recognises ManaBox and takes the language from its own column', () => {
+  it('takes the language from its own column', () => {
     const t = read(FILE);
-    expect(t).toMatchObject({ format: 'ManaBox', hasPlaces: true });
+    expect(t).toMatchObject({ format: 'CSV', hasPlaces: true });
     expect(t.rows).toMatchObject([
       { name: 'Fox, the Sly', set: 'aaa', cn: '1', qty: 3, lang: 'de', finish: 'nonfoil', cond: 'NM', place: 'Red Box', placeKind: 'binder', price: 0.08, sid: 'id-1' },
       { qty: 1, lang: 'en', finish: 'foil', cond: 'PL', traits: ['altered'], place: 'Foxes', placeKind: 'deck' },
     ]);
   });
   it('reads the exports of other apps', () => {
-    expect(read('"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number"\n"2","0","Fox","aaa","Lightly Played","German","etched","","2026","7"')).toMatchObject({ format: 'Moxfield', rows: [{ qty: 2, name: 'Fox', set: 'aaa', cn: '7', lang: 'de', finish: 'etched', cond: 'LP' }] });
-    expect(read('Quantity,Name,Finish,Condition,Language,Edition Name,Edition Code,Scryfall ID,Collector Number\n1,Fox,Foil,NM,EN,First,aaa,x-1,7')).toMatchObject({ format: 'Archidekt', rows: [{ finish: 'foil', set: 'aaa', setName: 'First', cn: '7' }] });
-    expect(read('Folder Name,Quantity,Trade Quantity,Card Name,Set Code,Set Name,Card Number,Condition,Printing,Language,Price Bought,Date Bought\nBox,4,0,Fox,AAA,First,7,NearMint,Normal,English,"1,20",2026-01-01')).toMatchObject({ format: 'Dragon Shield', rows: [{ qty: 4, place: 'Box', price: 1.2 }] });
-    expect(read('Count,Tradelist Count,Name,Edition,Card Number,Condition,Language,Foil,Signed,My Price\n1,0,Fox,First Set,7,Good (Lightly Played),German,foil,signed,$1.50')).toMatchObject({ format: 'Deckbox', rows: [{ set: '', setName: 'First Set', cond: 'GD', traits: ['signed'], price: 1.5 }] });
+    expect(read('"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number"\n"2","0","Fox","aaa","Lightly Played","German","etched","","2026","7"')).toMatchObject({ format: 'CSV', rows: [{ qty: 2, name: 'Fox', set: 'aaa', cn: '7', lang: 'de', finish: 'etched', cond: 'LP' }] });
+    expect(read('Quantity,Name,Finish,Condition,Language,Edition Name,Edition Code,Scryfall ID,Collector Number\n1,Fox,Foil,NM,EN,First,aaa,x-1,7')).toMatchObject({ format: 'CSV', rows: [{ finish: 'foil', set: 'aaa', setName: 'First', cn: '7' }] });
+    expect(read('Folder Name,Quantity,Trade Quantity,Card Name,Set Code,Set Name,Card Number,Condition,Printing,Language,Price Bought,Date Bought\nBox,4,0,Fox,AAA,First,7,NearMint,Normal,English,"1,20",2026-01-01')).toMatchObject({ format: 'CSV', rows: [{ qty: 4, place: 'Box', price: 1.2 }] });
+    expect(read('Count,Tradelist Count,Name,Edition,Card Number,Condition,Language,Foil,Signed,My Price\n1,0,Fox,First Set,7,Good (Lightly Played),German,foil,signed,$1.50')).toMatchObject({ format: 'CSV', rows: [{ set: '', setName: 'First Set', cond: 'GD', traits: ['signed'], price: 1.5 }] });
   });
   it('reads plain lists', () => {
     const t = read('Deck\n1 Sol Ring (C21) 263 *F*\n4x Forest\nSB: 2 Fox, the Sly (AAA)\n// note\nMoss Fox');
@@ -85,7 +85,7 @@ describe('planning an import', () => {
   it('survives the round trip through our own export', () => {
     const all = new Map<string, Location>([...places, ['l', { id: 'l', kind: 'lent', name: 'Kim', at: '1' }]]);
     const more = apply([...first.moves, { qty: 2, from: null, to: 'aaa|1|ja|etched|PO|ps|l', name: 'Fox, the Sly' }, { qty: 1, from: null, to: 'aaa|2|en|nonfoil|MT||unsorted', name: 'Moss "M" Fox' }]);
-    const csv = toManaBox([...more.values()], all, (s) => ({ name: s.name!, setName: 'First', sid: 'x', rarity: 'common' }), { unsorted: 'Unsortiert', lent: 'Verliehen' });
+    const csv = toCollectionCsv([...more.values()], all, (s) => ({ name: s.name!, setName: 'First', sid: 'x', rarity: 'common' }), { unsorted: 'Unsortiert', lent: 'Verliehen' });
     const back = read(csv);
     const p = plan(back, lines(back), new Map(), none, o);
     const strip = (m: typeof more, l: Map<string, Location>) => [...m.values()].map((s) => [s.set, s.cn, s.lang, s.finish, s.cond, s.traits.join(), l.get(s.loc)!.kind, l.get(s.loc)!.name, s.qty, s.price].join('|')).sort();

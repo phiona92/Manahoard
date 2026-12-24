@@ -26,7 +26,7 @@ let kept: { words: Gray; digits: Map<string, Gray> } | null = null;
 const pictures = () => (kept ??= { words: { w: WORDS[0], h: H, d: unpack(...WORDS) }, digits: new Map(Object.entries(DIGITS).map(([c, [w, data]]) => [c, { w, h: H, d: unpack(w, data) }])) });
 
 /** Even brightness taken out, length one. */
-function level(g: Gray): Gray {
+export function level(g: Gray): Gray {
   let sum = 0, sq = 0;
   for (const v of g.d) sum += v;
   const d = g.d.map((v) => v - sum / g.d.length);
@@ -34,13 +34,13 @@ function level(g: Gray): Gray {
   const n = Math.sqrt(sq) || 1;
   return { ...g, d: d.map((v) => v / n) };
 }
-function soften(g: Gray, s: number): Gray {
+export function soften(g: Gray, s: number): Gray {
   const r = Math.ceil(s * 2.5), k = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * s * s))), sum = k.reduce((a, b) => a + b);
   const pass = (src: Float32Array, step: number, n: number, lines: number, jump: number) => { const out = new Float32Array(src.length); for (let l = 0; l < lines; l++) for (let i = 0; i < n; i++) { let t = 0; for (let j = Math.max(-r, -i); j <= r && i + j < n; j++) t += src[l * jump + (i + j) * step]! * k[j + r]!; out[l * jump + i * step] = t / sum; } return out; };
   return { ...g, d: pass(pass(g.d, 1, g.w, g.h, g.w), g.w, g.h, g.w, 1) };
 }
 /** How well a levelled picture fits with its corner at x, y: 1 is perfect, 0 is chance, below 0 is the opposite of light and dark. */
-function fit(g: Gray, p: Gray, x: number, y: number): number {
+export function fit(g: Gray, p: Gray, x: number, y: number): number {
   if (x < 0 || y < 0 || x + p.w > g.w || y + p.h > g.h) return 0;
   let s = 0, q = 0, c = 0;
   for (let j = 0; j < p.h; j++) { let a = (y + j) * g.w + x, b = j * p.w; for (let i = 0; i < p.w; i++, a++, b++) { const v = g.d[a]!; s += v; q += v * v; c += v * p.d[b]!; } }

@@ -11,7 +11,7 @@ import type { CatalogFile, Manifest } from './schema.ts';
 export type Status =
   | { state: 'opening' }
   | { state: 'loading'; done: number; total: number }
-  | { state: 'ready'; version: string; source: string; prices: string; langs: string[]; checking: boolean }
+  | { state: 'ready'; version: string; source: string; prices: string; langs: string[]; /** Bytes to load for each language there is. */ sizes: Record<string, number>; checking: boolean }
   | { state: 'failed'; reason: 'offline' | 'damaged' | 'outdated' | 'other' };
 export type Call = { id: number; fn: string; args: unknown[] };
 export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string } | { status: Status };
@@ -27,8 +27,13 @@ let sqlite: Promise<Sqlite3Static> | undefined;
 let open: Catalog | null = null;
 let current: Manifest | null = null;
 let owned: OwnedTile[] = [];
+/** Languages the user has switched on. English is part of the core, German always comes along. */
+let active: string[] = [];
+const chosen = (m: Manifest) => m.langs.filter((f) => f.lang === 'de' || active.includes(f.lang!));
+/** What is open right now; a language may be missing until it has arrived. */
+let used: CatalogFile[] = [];
 /** Changes whenever answers may change. */
-const versionOf = (m: Manifest) => [m.core, ...m.langs, m.prices].map((f) => f.name).join();
+const names = (list: CatalogFile[]) => list.map((f) => f.name).join();
 
 class Damaged extends Error {}
 
@@ -36,19 +41,20 @@ async function unpack(gz: Blob) {
   return new Uint8Array(await new Response(gz.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-async function start(m: Manifest, read: (f: CatalogFile) => Promise<Blob>) {
+async function start(m: Manifest, read: (f: CatalogFile) => Promise<Blob>, langs = chosen(m)) {
   const s = await (sqlite ??= init());
   const next = new Catalog(s, await unpack(await read(m.core)));
-  for (const f of m.langs) next.addLanguage(f.lang!, await unpack(await read(f)));
+  for (const f of langs) next.addLanguage(f.lang!, await unpack(await read(f)));
   next.setPrices(await unpack(await read(m.prices)));
   next.setOwned(owned);
   open?.close();
   open = next;
   current = m;
+  used = [m.core, ...langs, m.prices];
 }
 
 const ready = (checking: boolean) => {
-  if (current) post({ status: { state: 'ready', version: versionOf(current), source: current.source, prices: current.prices.asOf, langs: open!.langs, checking } });
+  if (current) post({ status: { state: 'ready', version: names(used), source: current.source, prices: current.prices.asOf, langs: open!.langs, sizes: Object.fromEntries(current.langs.map((f) => [f.lang!, f.size])), checking } });
 };
 
 async function download(f: CatalogFile, progress: (n: number) => void): Promise<Blob> {
@@ -75,7 +81,9 @@ async function load() {
     try {
       const m = (await (await store.match(MANIFEST))?.json()) as Manifest | undefined;
       if (m?.schema === SCHEMA) {
-        await start(m, async (f) => { const r = await store.match(base + f.name); if (!r) throw new Error('gone'); return r.blob(); });
+        const here: CatalogFile[] = [];
+        for (const f of chosen(m)) if (await store.match(base + f.name)) here.push(f);
+        await start(m, async (f) => { const r = await store.match(base + f.name); if (!r) throw new Error('gone'); return r.blob(); }, here);
       }
     } catch { /* a broken copy is simply fetched again */ }
   }
@@ -85,8 +93,8 @@ async function load() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const m = (await r.json()) as Manifest;
     if (m.schema !== SCHEMA) { if (!open) post({ status: { state: 'failed', reason: 'outdated' } }); return; }
-    if (current && versionOf(m) === versionOf(current)) return;
-    const files = [m.core, ...m.langs, m.prices];
+    const files = [m.core, ...chosen(m), m.prices];
+    if (open && names(files) === names(used)) return;
     const total = files.reduce((n, f) => n + f.size, 0);
     let done = 0;
     const got = new Map<string, Blob>();
@@ -96,8 +104,7 @@ async function load() {
       got.set(f.name, await download(f, (n) => { done += n; if (!open) post({ status: { state: 'loading', done, total } }); }));
     }
     // The old catalogue stays in use until the new one is complete and has opened.
-    const cards = (x: Manifest) => [x.core, ...x.langs].map((f) => f.name).join();
-    if (open && current && cards(m) === cards(current)) { open.setPrices(await unpack(got.get(m.prices.name)!)); current = m; } else await start(m, async (f) => got.get(f.name)!);
+    if (open && names(files.slice(0, -1)) === names(used.slice(0, -1))) { open.setPrices(await unpack(got.get(m.prices.name)!)); current = m; used = files; } else await start(m, async (f) => got.get(f.name)!);
     try {
       for (const [name, blob] of got) await store.put(base + name, new Response(blob));
       await store.put(MANIFEST, new Response(JSON.stringify(m)));
@@ -112,7 +119,11 @@ async function load() {
 
 let loading: Promise<void> | null = null;
 const api: Record<string, (...a: never[]) => unknown> = {
-  load: () => (loading ??= load().finally(() => { loading = null; })),
+  load: (langs: string[]) => {
+    active = langs;
+    // A language switched on while loading gets a round of its own.
+    return (loading ??= (async () => { let seen; do { seen = active.join(); await load(); } while (seen !== active.join()); })().finally(() => { loading = null; }));
+  },
   search: (text: string, prefer: string, o?: Browse) => open!.search(text, prefer, o),
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
   card: (o: number) => open!.card(o),

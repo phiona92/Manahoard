@@ -22,6 +22,7 @@ import { SortDialog, useShares } from './Sorting.tsx';
 import type { Share } from '../domain/sorting.ts';
 import type { Photo, Read } from './camera.ts';
 import { CardArt } from './CardArt.tsx';
+import { languages } from './Dialogs.tsx';
 import { ScanEdit } from './ScanEdit.tsx';
 import { ScanMenu } from './ScanMenu.tsx';
 
@@ -76,7 +77,9 @@ export default function Scan({ check }: { check?: string }) {
     let { print, open } = choose(found.prints, o.set, now), lang = o.lang, foil = o.foil;
     // The picture tells the card, the line at the bottom which printing it is. Glare can mislead the picture, so all printings are asked.
     const all = (await versions(print.set, print.cn, usePrefs.getState().cards))?.prints ?? [];
-    const r = await read(p.strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : []);
+    const { read: r, tongue } = await read(p.strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : [], found.type, languages());
+    // Several languages can say the same, such as Land; then the setting stays if it is one of them.
+    if (tongue && !tongue.includes(lang)) lang = tongue.length === 1 || tongue.includes('en') ? tongue.find((x) => x === 'en') ?? tongue[0]! : lang;
     if (r?.sure) {
       const s = settle(all, r);
       if (s) ({ print, open } = s);
@@ -91,7 +94,7 @@ export default function Scan({ check }: { check?: string }) {
     let shot: number | undefined;
     if (o.photos && p.card && p.frame) {
       const { seen: s } = p;
-      shot = await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'waiting', guess: { name: found.name, prints: found.prints.map((x) => `${x.set}/${x.cn}`) }, score: s.score, lead: s.lead, sure: s.sure, upsideDown: s.upsideDown, hits: s.hits, stepMs: s.ms.map(Math.round), frames: p.frames, totalMs: p.ms, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent, ...(r ? { line: { read: r.sure, print: r.ranked[0]?.keys, score: r.score, lead: r.lead, lang: r.lang, foil: r.foil, list: r.list } } : {}) } }).catch(() => undefined);
+      shot = await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'waiting', guess: { name: found.name, prints: found.prints.map((x) => `${x.set}/${x.cn}`) }, score: s.score, lead: s.lead, sure: s.sure, upsideDown: s.upsideDown, hits: s.hits, stepMs: s.ms.map(Math.round), frames: p.frames, totalMs: p.ms, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent, ...(r ? { line: { read: r.sure, print: r.ranked[0]?.keys, score: r.score, lead: r.lead, lang: r.lang, foil: r.foil, list: r.list } } : {}), tongue } }).catch(() => undefined);
       void db.shots.orderBy(':id').reverse().offset(KEPT_PHOTOS).primaryKeys().then((k) => db.shots.bulkDelete(k));
     }
     await db.scans.add({ at: Date.now(), name: found.name, local: found.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, lang, finish, cond: 'NM', qty: 1, open: open && !check, ...(check ? { check } : {}), line: p.line, ...(shot ? { shot } : {}) });
@@ -210,7 +213,7 @@ function Last({ x, prefer, prices, again, onAgain, onEdit }: { x: ScanItem; pref
         : x.open && same.length > 1 ? <div className="quick versions" role="radiogroup" aria-label={t('whichPrint')}>{same.map((p) => <button key={p.p} className="btn" role="radio" aria-checked={p.set === x.set && p.cn === x.cn} title={p.setName} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false })}><b>{p.set.toUpperCase()}</b><span>{same.filter((y) => y.set === p.set).length > 1 ? p.cn : p.released.slice(0, 4)}</span></button>)}</div>
           : null}
       <div className="quick">
-        <button className="btn" onClick={() => { const lang = x.lang === 'en' ? 'de' : 'en'; void patch(x, { lang }); setScan({ lang }); }} aria-label={`${t('langs')}: ${x.lang.toUpperCase()}`}>{x.lang.toUpperCase()}</button>
+        <button className="btn" onClick={() => { const all = languages(), lang = all[(all.indexOf(x.lang) + 1) % all.length]!; void patch(x, { lang }); setScan({ lang }); }} aria-label={`${t('langs')}: ${x.lang.toUpperCase()}`}>{x.lang.toUpperCase()}</button>
         <button className="btn" aria-pressed={x.finish === 'foil'} onClick={() => void patch(x, { finish: x.finish === 'foil' ? 'nonfoil' : 'foil' })}>{t('foil')}</button>
         <button className="btn wide" onClick={onEdit}>{t('changeIt')}</button>
       </div>

@@ -11,6 +11,7 @@
   "scripts": {
     "catalog": "node pipeline/build.ts",
     "dev": "vite",
+    "licenses": "node pipeline/licenses.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run"

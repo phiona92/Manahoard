@@ -12,7 +12,7 @@
 | Lizenz der Scanner-Modelle | Beide MIT | Modellkarten auf Hugging Face |
 | Eckenmodell 640×640, vier Punkte, ca. 7 MB | Stimmt: `mtg_4kp_s_r4b_fp16.onnx`, 7,5 MB | Modellkarte |
 | Bildmodell 448×320, 256 Dimensionen, 4 bzw. 7 MB | Stimmt. Recall@1 94,1 %, Recall@5 94,6 % auf dem Validierungssatz des Autors | Modellkarte |
-| ManaBox-Export: passt die Scryfall-ID zur Sprachspalte? | **Nein.** Alle 1.184 deutschen Zeilen tragen die englische ID. Set und Nummer stimmen in allen 1.548 Zeilen. Für 60 Zeilen führt Scryfall keine deutsche Fassung | dein Export, abgeglichen mit `all_cards` |
+| CSV-Export: passt die Scryfall-ID zur Sprachspalte? | **Nein.** Alle 1.184 deutschen Zeilen tragen die englische ID. Set und Nummer stimmen in allen 1.548 Zeilen. Für 60 Zeilen führt Scryfall keine deutsche Fassung | dein Export, abgeglichen mit `all_cards` |
 | Cardmarket-Preise über Scryfall | Felder `eur` und `eur_foil`, 101.852 von 111.145 Auflagen haben einen Preis. Für Etched gibt es keinen. Scryfall nennt die Preise nach 24 Stunden veraltet und nur für Schätzungen geeignet | Scryfall-Doku „Bulk Data“, Export vom 23.12. |
 | Darf die App Scryfall-Daten verteilen? | Ja, solange sie einen eigenen Nutzen bietet, nichts kostet und nicht nur Daten weiterreicht. Die App liefert deshalb nur aus, was sie selbst braucht | Scryfall-Doku „Use of Scryfall Data and Images“ |
 | Bildmodell kennt 82.115 Karten | Irreführend: 82.110 Klassen, aber nur 8.791 Illustrationen, neueste vom 09.10.2025 | `class_map.json`, abgeglichen mit Scryfall |
@@ -33,7 +33,7 @@ Quelle: Bulk-Dateien vom 23.12.2026, nur gedruckte Karten. Laufzeiten in Node au
 
 Diese Werte stammen aus einem vereinfachten Testschema. Der fertige Katalog mit Tippfehlersuche ist größer: 18 MB plus 8 MB für Deutsch als Download, rund 100 MB im Speicher. In Chromium startet die App damit beim ersten Mal (lokaler Server) und ohne Netz jeweils in unter einer Sekunde.
 
-**Dein ManaBox-Export** in Chromium: lesen und zuordnen 0,3 s, speichern und anzeigen 0,3 s. 1.548 von 1.548 Zeilen eindeutig, 2.721 Karten, 9 Orte. Zweiter Import: keine Änderung. Export und erneuter Import: identischer Bestand.
+**Dein CSV-Export** in Chromium: lesen und zuordnen 0,3 s, speichern und anzeigen 0,3 s. 1.548 von 1.548 Zeilen eindeutig, 2.721 Karten, 9 Orte. Zweiter Import: keine Änderung. Export und erneuter Import: identischer Bestand.
 
 **Rechenaufwand der Kartenerkennung:** rund 2 ms für die Merkmale und 50 ms für die Suche in 29 Lagen, in Node auf einem Kern, ohne Optimierung und ohne GPU.
 
@@ -123,7 +123,11 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Ergebnis bei alten Karten:** Auf 36 iPhone-Fotos war die Zeile 31-mal zu sehen. 30-mal lag die richtige Auflage vorn, 25-mal gilt sie als sicher gelesen, falsch war keine. Von 327 Scans aus rund 100 Sets waren 293 sicher und keiner falsch, mit künstlicher Unschärfe 278 und keiner falsch. Karten vor 1998 haben keine Nummer: 53 Gegenproben, keine angeblich gelesen.
 - **Nicht sicher gelesene alte Zeilen** bestimmen trotzdem den Vorschlag, denn sie lagen öfter richtig als das Bild. Die Karte bleibt dann offen markiert.
 - **Weltmeisterschafts-Decks und The List** tragen die Zeile der nachgedruckten Karte. Bei alten Karten nimmt die App das Original an.
-- **Die Sprache** steht in der alten Zeile nicht, dort gilt die Einstellung des Scanners.
+- **Die Sprache alter Karten** liest der Scanner an der Typzeile („Kreatur“ oder „Creature“). Die Kartenart ist zu dem Zeitpunkt bekannt, verglichen werden nur ihre Bezeichnungen in den aktiven Sprachen, auch frühere wie „Summon“ und „Kreaturenverzauberung“. Bei neueren Karten geschieht das nur, wenn das Kürzel unten nicht lesbar war.
+- **Ergebnis:** Deutsch gegen Englisch auf 320 Scans und 80 iPhone-Fotos ohne Fehler, auf den Fotos 70-mal eindeutig. Mit sechs Sprachen auf 640 Scans ebenfalls ohne Fehler; drei Abweichungen waren bei Scryfall falsch beschriftete Bilder. Ist es nicht eindeutig oder heißt es in beiden Sprachen gleich („Land“), gilt die Einstellung.
+- **Weitere Kartensprachen** (Französisch, Italienisch, Spanisch, Portugiesisch, Japanisch, Koreanisch, Russisch, Chinesisch) werden in den Einstellungen zugeschaltet, weil jede 3 bis 10 MB lädt. Nur aktive Sprachen stehen zur Auswahl und werden beim Scannen geprüft. Die Oberfläche bleibt deutsch und englisch.
+- **Andere Apps werden nicht genannt,** weder in der Oberfläche noch in der Doku. Der CSV-Import erkennt Spalten an ihren Namen, nicht an der Herkunft.
+- **Lizenztexte** aller Bibliotheken und Fonts liegen der App als `licenses.txt` bei (`npm run licenses` nach Änderungen an den Paketen). Dazu gibt es in den Einstellungen einen Datenschutz-Abschnitt.
 - **Overboard trägt jetzt das Design von Manahoard:** Schrift, Grautöne, schwarzer Hauptknopf, Blau für Ausgewähltes, Dialoge und Symbol. Eigene Farben behält dort nur, was im Spiel etwas bedeutet: das gelbe ×-Schild, Würfel und Rot für Angriff und Tod.
 - **Übergabe an Overboard nur mit Namen,** ohne Scryfall- und Oracle-IDs, Farbe und Kürzel. Overboard nutzt sie nicht, und hundert zufällige IDs hätten den QR-Code gesprengt.
 - **Layout zusätzlich in WebKit prüfen.** Auf dem iPhone ist jeder Browser WebKit. Es misst Auswahlfelder an ihrem längsten Eintrag, dadurch waren Dialoge dort breiter als der Bildschirm. In Chromium fiel das nie auf. Unter Ubuntu reicht `webkit2gtk-driver`.

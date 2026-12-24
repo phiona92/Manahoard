@@ -124,7 +124,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 
 **Decks importieren** aus Archidekt, Moxfield, MTGO, Arena und anderen: als Text oder Datei, eingefügt oder ausgewählt. Das funktioniert auf jedem Gerät. Ein Import über den **Link** eines Decks hängt davon ab, ob die Seite Zugriffe aus fremden Webseiten erlaubt. Ohne eigenen Server lässt sich das nicht umgehen. Geprüft am 24.12.2026: Weder Archidekt noch Moxfield dokumentieren einen solchen Zugang, und Moxfield soll fremde Zugriffe blockieren. Die App bittet deshalb um den Textexport.
 
-**ManaBox:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
+**CSV aus anderen Apps:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
 
 **Löschen** in den Einstellungen, zwei Stufen:
 - **Sammlung löschen** entfernt Karten, Ordner und Decks. Eine Sicherung bleibt im Browser und lässt sich wiederherstellen.
@@ -158,6 +158,6 @@ Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, s
 
 - **Geräte:** Getestet wird zuerst auf einem aktuellen iPhone mit Chrome. Die App soll auf allen modernen Geräten laufen.
 - **Cloud:** OneDrive mit privatem Konto zuerst, dazu Google Drive und iCloud.
-- **ManaBox-Export** liegt vor und dient nur zum Testen. Er kommt nicht ins Repo.
+- **CSV-Export** liegt vor und dient nur zum Testen. Er kommt nicht ins Repo.
 - **Repo öffentlich** seit dem 24.12.2026, für den Test auf dem iPhone.
 - **Zusammenarbeit:** Kleinere Abweichungen entscheide ich und halte sie in `DECISIONS.md` fest. Größere schlage ich vor und warte auf ein OK.

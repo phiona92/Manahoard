@@ -8,7 +8,7 @@ import { CONDITIONS, FINISHES } from '../domain/stock.ts';
 import { t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { useUi } from '../store.ts';
-import { LANGUAGES, langName } from './Dialogs.tsx';
+import { langName, languages } from './Dialogs.tsx';
 
 const TYPES = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'] as const;
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -48,7 +48,7 @@ export function FilterPane({ own }: { own: boolean }) {
       {own && <>
         <Group label={t('place')}><div className="wrap">{([['', 'everywhere'], ['free', 'free'], ['decks', 'inDecks']] as const).map(([v, k]) => <Chip key={k} on={f.place === v} set={() => set({ place: v })}>{t(k)}</Chip>)}</div></Group>
         <Group label={t('finish')}><select value={f.finish} aria-label={t('finish')} onChange={(e) => set({ finish: e.target.value })}><option value="">{t('any')}</option>{FINISHES.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></Group>
-        <Group label={t('langs')}><select value={f.lang} aria-label={t('langs')} onChange={(e) => set({ lang: e.target.value })}><option value="">{t('any')}</option>{LANGUAGES.map((x) => <option key={x} value={x}>{langName(x)}</option>)}</select></Group>
+        <Group label={t('langs')}><select value={f.lang} aria-label={t('langs')} onChange={(e) => set({ lang: e.target.value })}><option value="">{t('any')}</option>{[...new Set([...languages(), ...(f.lang ? [f.lang] : [])])].map((x) => <option key={x} value={x}>{langName(x)}</option>)}</select></Group>
         <Group label={t('condition')}><select value={f.cond} aria-label={t('condition')} onChange={(e) => set({ cond: e.target.value })}><option value="">{t('any')}</option>{CONDITIONS.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></Group>
         <Group label={t('atLeast')}><input className="text" inputMode="numeric" value={f.copies} aria-label={t('atLeast')} onChange={(e) => set({ copies: e.target.value })} /></Group>
       </>}

@@ -4,6 +4,7 @@ import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
+import { usePrefs } from '../store.ts';
 
 export const useCatalog = create<Status>(() => ({ state: 'opening' }));
 
@@ -28,7 +29,7 @@ function call<T>(fn: string, ...args: unknown[]): Promise<T> {
   });
 }
 
-export const loadCatalog = () => call<void>('load');
+export const loadCatalog = () => call<void>('load', usePrefs.getState().langs);
 /** Waits for the catalogue; if fetching it has failed, tries once more. */
 export function catalogReady(): Promise<void> {
   if (useCatalog.getState().state === 'failed') { useCatalog.setState({ state: 'opening' }, true); void loadCatalog(); }

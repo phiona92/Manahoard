@@ -1,7 +1,7 @@
 /**
  * Builds the card catalogue the app downloads, from Scryfall's daily bulk files.
- *   npm run catalog                     download (cached for 20 h in .cache) and build English plus German
- *   npm run catalog -- de fr            choose the extra languages
+ *   npm run catalog                     download (cached for 20 h in .cache) and build all languages
+ *   npm run catalog -- de fr            only these besides English
  *   npm run catalog -- --reuse URL      keep the catalogue published at URL while it is under a week old
  *                                       and refresh the prices only, so users do not load 26 MB every day
  *
@@ -28,7 +28,7 @@ const SCAN_CACHE = `${TMP}/scan-${RECIPE}.bin`;
 const argv = process.argv.slice(2);
 const reuse = argv.includes('--reuse') ? argv[argv.indexOf('--reuse') + 1] : undefined;
 const langs = argv.filter((a) => /^[a-z]{2,3}$/.test(a));
-if (!langs.length) langs.push('de');
+if (!langs.length) langs.push('de', 'fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht');
 
 async function bulk(type: string): Promise<{ path: string; updated: string }> {
   const path = `${TMP}/${type}.jsonl.gz`;

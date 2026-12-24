@@ -1,4 +1,4 @@
-import { Heart, Trash2, Users } from 'lucide-react';
+import { Heart, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { euro, num, t } from '../i18n.ts';
 import { open, toast } from '../store.ts';
@@ -11,9 +11,9 @@ export function WishesPage() {
   const list = useWishes(), cheap = list.filter((x) => x.cheap);
   const shown = [...cheap, ...list.filter((x) => !x.cheap)];
   return (
-    <div className="page"><div className="title-row"><h2 className="title">{t('wishes')}</h2><button className="btn" onClick={() => open({ type: 'trade' })}><Users />{t('tradeIt')}</button></div>
-      {!list.length ? <div className="empty"><p><b>{t('noWishes')}</b></p><p>{t('noWishesHint')}</p></div> : <>
-        <p className="soft">{t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })}</p>
+    <div className="page"><div className="title-row"><h2 className="title">{t('wishes')}</h2><span className="pair"><button className="btn" onClick={() => open({ type: 'trade' })}><Users />{t('tradeIt')}</button><button className="btn primary" onClick={() => open({ type: 'add', wish: true })}><Plus />{t('addCard')}</button></span></div>
+      {!list.length ? <div className="empty"><p><b>{t('noWishes')}</b></p><p>{t('noWishesHint')}</p><button className="btn primary" onClick={() => open({ type: 'add', wish: true })}><Plus />{t('addCard')}</button></div> : <>
+        {cheap.length > 0 && <p className="soft">{t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })}</p>}
         <ul className="wishes">{shown.map((x) => <Line key={x.s.id} x={x} />)}</ul>
         <button className="btn" onClick={() => void copyText(list.map((x) => `${x.s.qty} ${x.s.name}`).join('\n'), t('copied'))}>{t('copyCardmarket')}</button></>}
     </div>

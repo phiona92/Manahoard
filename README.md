@@ -19,10 +19,10 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Browse by set, and change or move many cards at once
 - Send a deck to [Overboard](https://phiona92.github.io/Overboard/), which finds every token it can make
 - Sync between devices through a file in your own OneDrive, Google Drive or iCloud Drive: by itself in Chrome and Edge on computers, by hand on iPhones
-- Import from ManaBox, Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens and plain lists
-- Export to ManaBox CSV or text, and full backups
+- Import CSV files and plain lists from other apps
+- Export as CSV (compatible with other apps) or text, and full backups
 - Current Cardmarket prices, updated daily
-- A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It reads collector number, set and language from the bottom line of cards since 2014, and the number in the copyright line of cards since 1998; for older ones, some printings have to be picked by hand
+- A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It reads collector number, set and language from the bottom line of cards since 2014, and the number in the copyright line of cards since 1998, whose language shows in their type line; for older ones, some printings have to be picked by hand
 
 The plan is in [docs/PLAN.md](docs/PLAN.md) (German).
 
@@ -42,7 +42,7 @@ npm run catalog
 npm run dev
 ```
 
-`npm run catalog` downloads about 275 MB from Scryfall, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 35 MB. It is not part of the repository. For other card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
+`npm run catalog` downloads about 275 MB from Scryfall, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 100 MB with all languages. It is not part of the repository. For fewer card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
 
 | Command | What it does |
 | --- | --- |

@@ -184,7 +184,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   </>;
 
   /** Adding means adding here, if a folder or deck is open. */
-  const addHere = () => open({ type: 'add', ...(place ? { place } : {}) });
+  const addHere = () => open({ type: 'add', ...(place ? { place } : view.kind === 'wishes' ? { wish: true } : {}) });
   const marking = !!marks && !catalog && !listing;
 
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
@@ -253,7 +253,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {toast ? <div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.undo && <button onClick={() => void (toast.undo === 'redo' ? redo() : undo())}>{t(toast.undo)}</button>}</div>
         : fresh && <div className="toast" role="status"><span>{t('update')}</span><button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></div>}
       {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} place={d.place} onOpen={(o, p) => open({ type: 'card', o, p, adding: d.adding, place: d.place })} onClose={close} />}
-      {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from}`} text={d.text} place={d.place} from={d.from} />}
+      {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
       {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
       {d?.type === 'sync' && <SyncDialog />}

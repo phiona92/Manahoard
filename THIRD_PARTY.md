@@ -1,6 +1,6 @@
 # Third-party components
 
-Shipped with the app:
+Shipped with the app; the full texts are in `public/licenses.txt`:
 
 | Component | Licence |
 | --- | --- |
@@ -17,6 +17,7 @@ Shipped with the app:
 | Montserrat SemiBold, as small pictures of letters in `scanner/glyphs.ts` (Copyright 2011 The Montserrat Project Authors) | OFL-1.1 |
 | Crimson Text SemiBold, as small pictures of words in `scanner/serif.ts` (Copyright 2010 The Crimson Text Project Authors) | OFL-1.1 |
 | Newsreader Medium, as small pictures of digits in `scanner/serif.ts` (Copyright 2020 The Newsreader Project Authors) | OFL-1.1 |
+| Libre Caslon Text and Gelasio Bold, as small pictures of letters in `scanner/typeglyphs.ts` (Copyright 2012 The Libre Caslon Text Project Authors, 2022 The Gelasio Project Authors) | OFL-1.1 |
 
 Used for building and testing only: sharp (Apache-2.0), Vite, Vitest, vite-plugin-pwa, fast-check (MIT), fake-indexeddb (Apache-2.0), TypeScript (Apache-2.0).
 

@@ -3,7 +3,7 @@ import { deleteLocation, saveLocation, useCollection } from '../data/db.ts';
 import { deckCode } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
-import { close, locale, open, show, useUi } from '../store.ts';
+import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
 import { num, t } from '../i18n.ts';
 import { edit, editMany, marked, moveMany, moveTo, placeName, removeMany } from './actions.ts';
 import { useChosen } from './Bar.tsx';
@@ -11,7 +11,9 @@ import { Modal, Seg } from './controls.tsx';
 import { DeckMark } from './Nav.tsx';
 
 const COLOURS = ['#0b6e75', '#b4480f', '#4b3fa8', '#2f6b3a', '#a3285a', '#1f5fae', '#7a5a00', '#5b4a3f', '#7d2ea0', '#38606b'];
-export const LANGUAGES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht'];
+/** Card languages that can be switched on in the settings. */
+export const MORE_LANGUAGES = ['fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht'];
+export const languages = () => ['en', 'de', ...MORE_LANGUAGES.filter((l) => usePrefs.getState().langs.includes(l))];
 export const langName = (l: string) => new Intl.DisplayNames(locale(), { type: 'language' }).of(l === 'zhs' ? 'zh-Hans' : l === 'zht' ? 'zh-Hant' : l) ?? l;
 
 /** Where to put the chosen copies. On phones one dialog offers all kinds of places. */
@@ -49,7 +51,7 @@ export function MoveDialog({ to, many }: { to: 'folder' | 'deck' | 'lent'; many?
 export function CopyFields({ lang, finish, cond, traits, finishes, onChange }: { lang: string; finish: Finish; cond: Condition; traits: Trait[]; finishes?: Finish[]; onChange: (p: { lang?: string; finish?: Finish; cond?: Condition; traits?: Trait[] }) => void }) {
   return <>
     <div className="fields">
-      <label>{t('langs')}<select value={lang} onChange={(e) => onChange({ lang: e.target.value })}>{[...new Set([...LANGUAGES, lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
+      <label>{t('langs')}<select value={lang} onChange={(e) => onChange({ lang: e.target.value })}>{[...new Set([...languages(), lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
       <label>{t('condition')}<select value={cond} onChange={(e) => onChange({ cond: e.target.value as Condition })}>{CONDITIONS.map((x) => <option key={x} value={x}>{`${t(x)} (${x})`}</option>)}</select></label>
     </div>
     <Seg<Finish> label={t('finish')} value={finish} options={(finishes ?? FINISHES).map((f) => [f, t(f)])} onChange={(f) => onChange({ finish: f })} />
@@ -77,7 +79,7 @@ export function EditMany() {
   const field = <K extends keyof typeof p>(k: K, label: string, options: [string, string][]) => <label>{label}<select value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value || undefined })}><option value="">{t('leaveIt')}</option>{options.map(([v, x]) => <option key={v} value={v}>{x}</option>)}</select></label>;
   return (
     <Modal title={t('editMany', { n: num(n) })} onClose={close}>
-      <div className="fields">{field('lang', t('langs'), LANGUAGES.map((l) => [l, langName(l)]))}{field('cond', t('condition'), CONDITIONS.map((x) => [x, `${t(x)} (${x})`]))}{field('finish', t('finish'), FINISHES.map((x) => [x, t(x)]))}</div>
+      <div className="fields">{field('lang', t('langs'), languages().map((l) => [l, langName(l)]))}{field('cond', t('condition'), CONDITIONS.map((x) => [x, `${t(x)} (${x})`]))}{field('finish', t('finish'), FINISHES.map((x) => [x, t(x)]))}</div>
       <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!Object.values(p).some(Boolean)} onClick={() => { close(); void editMany(Object.fromEntries(Object.entries(p).filter(([, v]) => v))); }}>{t('save')}</button></div>
     </Modal>
   );

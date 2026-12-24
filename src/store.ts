@@ -4,7 +4,7 @@ import type { Filters } from './domain/filters.ts';
 
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
-export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: 'de' | 'en'; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
+export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
   scan: ScanPrefs }
@@ -16,7 +16,7 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
   try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
@@ -32,7 +32,7 @@ export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
-  | { type: 'add'; text?: string; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
+  | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;

@@ -12,7 +12,7 @@ import { euro, num, t } from '../i18n.ts';
 import { usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
 import { Modal, useDebounced } from './controls.tsx';
-import { LANGUAGES, langName } from './Dialogs.tsx';
+import { langName, languages } from './Dialogs.tsx';
 import { patch } from './Scan.tsx';
 
 /** Everything about one scanned card. Changes apply at once. */
@@ -34,7 +34,7 @@ export function ScanEdit({ x, prefer, onClose }: { x: ScanItem; prefer: string; 
         <CardArt sid={p.sid} name={x.name} type="" size="thumb" img={p.img > 0} /><span><b>{p.setName}</b><span>{p.set.toUpperCase()} {p.cn} · {p.released.slice(0, 4)}{prices && p.eur !== null && ` · ${euro(p.eur)}`}</span></span></button></li>; })}</ul>
       {rest.length > 0 && !all && <button className="btn full" onClick={() => setAll(true)}>{t('morePrints', { n: num(rest.length) })}</button>}
       <div className="fields spaced">
-        <label>{t('langs')}<select value={x.lang} onChange={(e) => void patch(x, { lang: e.target.value })}>{[...new Set([...LANGUAGES, x.lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
+        <label>{t('langs')}<select value={x.lang} onChange={(e) => void patch(x, { lang: e.target.value })}>{[...new Set([...languages(), x.lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
         <label>{t('finish')}<select value={x.finish} onChange={(e) => void patch(x, { finish: e.target.value as ScanItem['finish'] })}>{FINISHES.map((f) => <option key={f} value={f}>{t(f)}</option>)}</select></label>
         <label>{t('condition')}<select value={x.cond} onChange={(e) => void patch(x, { cond: e.target.value as Condition })}>{CONDITIONS.map((c) => <option key={c} value={c}>{t(c)}</option>)}</select></label>
         <label>{t('copies')}<span className="stepper"><button className="btn icon" disabled={x.qty < 2} onClick={() => void patch(x, { qty: x.qty - 1 })} aria-label={t('minus1')}>−</button><output>{x.qty}</output><button className="btn icon" onClick={() => void patch(x, { qty: x.qty + 1 })} aria-label={t('plus1')}>+</button></span></label>

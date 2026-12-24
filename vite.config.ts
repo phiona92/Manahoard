@@ -34,7 +34,7 @@ export default defineConfig({
         // Pictures of the very first visit are kept as well.
         clientsClaim: true,
         // The catalogue is not precached: the worker loads, checks and keeps it itself.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,txt}'],
         globIgnores: ['data/**'],
         navigateFallbackDenylist: [/\/data\//],
         maximumFileSizeToCacheInBytes: 6e6,

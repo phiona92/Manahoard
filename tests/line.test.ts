@@ -3,6 +3,8 @@ import { isOldRead, readCopyright, writeLine } from '../scanner/copyright.ts';
 import { imprint, oldImprint } from '../scanner/imprint.ts';
 import { isRead, picture, readLine } from '../scanner/line.ts';
 import type { Imprint, Piece } from '../scanner/line.ts';
+import { TYPE_BOX, TYPE_WIDE, isClear, readTongue, writeType } from '../scanner/typeline.ts';
+import { TYPE_LANGS, TYPE_WORDS } from '../scanner/typewords.ts';
 import { settle } from '../src/domain/scans.ts';
 
 const p = (set: string, cn: string, rarity = 2) => imprint({ set, cn, rarity, basic: false })!;
@@ -73,5 +75,28 @@ describe('reading the copyright line of older cards', () => {
   it('asks only printings that carry such a line', () => {
     expect(oldImprint({ set: '8ed', cn: '163★', released: '2003-07-28' }, 350)).toMatchObject({ num: '163', of: 350 });
     for (const p of [{ set: '5ed', cn: '12', released: '1997-03-24' }, { set: 'm15', cn: '12', released: '2014-07-18' }, { set: 'wc01', cn: '12', released: '2001-08-08' }, { set: 'unh', cn: 'A', released: '2004-11-19' }]) expect(oldImprint(p, 100)).toBeNull();
+  });
+});
+
+describe('telling the language by the type line', () => {
+  const box = (text: string, face: 0 | 1, dark = false) => {
+    const g = writeType(text, face, { w: Math.round((TYPE_BOX[2] - TYPE_BOX[0]) * TYPE_WIDE), h: Math.round(((TYPE_BOX[3] - TYPE_BOX[1]) * TYPE_WIDE * 88) / 63), x: 0.09, y: 40 });
+    let s = 7;
+    return { ...g, d: g.d.map((v) => (dark ? 200 - v * 0.6 : 40 + v * 0.6) + ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) * 20) };
+  };
+  it('knows German from English in both frames', () => {
+    for (const [text, face, dark, type, want] of [['Kreatur', 0, false, 'Creature — Zombie', 'de'], ['Creature', 0, false, 'Creature — Zombie', 'en'], ['Artefaktkreatur', 1, true, 'Artifact Creature — Golem', 'de'], ['Summon Elf', 0, false, 'Creature — Zombie', 'en'], ['Basic Land', 1, true, 'Basic Land — Swamp', 'en']] as const) {
+      const r = readTongue(box(text, face, dark), TYPE_WIDE, type, ['en', 'de'])!;
+      expect([text, r.ranked[0]!.langs, isClear(r)]).toEqual([text, [want], true]);
+    }
+  });
+  it('does not guess where languages say the same, or nothing is to be seen', () => {
+    const r = readTongue(box('Land', 1, true), TYPE_WIDE, 'Land', ['en', 'de']);
+    expect(r).toBeNull();
+    const none = readTongue({ w: 381, h: 102, d: new Float32Array(381 * 102).fill(90) }, TYPE_WIDE, 'Creature — Elf', ['en', 'de']);
+    expect(!!none && isClear(none)).toBe(false);
+  });
+  it('has words for every type in every language, and letters for all of them', () => {
+    for (const w of Object.values(TYPE_WORDS)) { expect(w).toHaveLength(TYPE_LANGS.length); for (const x of w.flatMap((y) => y.split('|'))) { expect(x).not.toBe(''); for (const f of [0, 1] as const) expect(() => box(x.replace('*', ''), f)).not.toThrow(); } }
   });
 });

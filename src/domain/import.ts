@@ -12,7 +12,7 @@ export interface Wanted {
 }
 export interface Table { format: string; header: string[]; rows: Wanted[]; hasPlaces: boolean }
 
-/** Column names of the known apps, lower case. The first match wins. */
+/** Column names in common use, lower case. The first match wins. */
 const COLUMNS = {
   qty: ['quantity', 'count', 'qty', 'amount', 'tradelist count', 'anzahl', 'menge', 'quantityx'],
   name: ['name', 'card name', 'card', 'simple name', 'kartenname', 'karte'],
@@ -31,11 +31,6 @@ const COLUMNS = {
   misprint: ['misprint'], altered: ['altered', 'altered art', 'alter'], signed: ['signed'], proxy: ['proxy'],
 } as const;
 type Column = keyof typeof COLUMNS;
-
-const FORMATS: [string, string[]][] = [
-  ['ManaBox', ['manabox id']], ['Moxfield', ['tradelist count', 'last modified']], ['Archidekt', ['edition name', 'scryfall id']],
-  ['Dragon Shield', ['folder name', 'date bought']], ['Deckbox', ['tradelist count', 'my price']], ['Delver Lens', ['scryfall id']],
-];
 
 const LANGS: Record<string, string> = {
   english: 'en', german: 'de', deutsch: 'de', french: 'fr', italian: 'it', spanish: 'es', portuguese: 'pt', japanese: 'ja', korean: 'ko', russian: 'ru',
@@ -71,7 +66,6 @@ export function readTable(text: string): Table | null {
   const at = {} as Record<Column, number>;
   for (const k of Object.keys(COLUMNS) as Column[]) at[k] = COLUMNS[k].map((n) => names.indexOf(n)).find((i) => i >= 0) ?? -1;
   if (at.name < 0 && at.sid < 0) return null;
-  const known = FORMATS.find(([, need]) => need.every((n) => names.includes(n)));
   const rows = body.map((r, i): Wanted => {
     const get = (k: Column) => (at[k] >= 0 ? (r[at[k]] ?? '').trim() : '');
     const set = get('set');
@@ -88,7 +82,7 @@ export function readTable(text: string): Table | null {
       ...(price ? { price, currency: get('currency') || undefined } : {}),
     };
   }).filter((r) => r.qty > 0 && (r.name || r.sid));
-  return { format: known?.[0] ?? 'CSV', header, rows, hasPlaces: at.place >= 0 && rows.some((r) => r.place) };
+  return { format: 'CSV', header, rows, hasPlaces: at.place >= 0 && rows.some((r) => r.place) };
 }
 
 /** Board a heading or category names, null if it is about something else. */
@@ -96,20 +90,20 @@ export function boardOf(s: string): Board | null {
   return /^\W*commanders?\b/i.test(s) ? 'commander' : /^\W*(side ?board|companion)\b/i.test(s) ? 'side' : /^\W*(maybe ?board|considering)\b/i.test(s) ? 'maybe' : /^\W*(deck|main ?(board|deck)?)\b/i.test(s) ? 'main' : null;
 }
 
-/** "1 Sol Ring (C21) 263 *F*" and its relatives from Arena, Moxfield, Archidekt and MTGO. */
+/** "1 Sol Ring (C21) 263 *F*" and its relatives, as deck sites and apps export them. */
 export function readList(text: string): Table {
   const rows: Wanted[] = [];
   let board: Board = 'main';
   const push = (line: number, raw: string, name: string, qty: number, b: Board, set = '', cn = '', finish: Finish = 'nonfoil') =>
     rows.push({ line, raw: [raw], name, set: set.toLowerCase(), setName: '', cn, sid: '', lang: '', finish, cond: 'NM', traits: [], qty, place: '', placeKind: 'binder', board: b });
-  // MTGO's own files.
+  // Files with <Cards> elements.
   if (/<Cards\s/.test(text)) {
     const plain = (x: string) => x.replace(/&(apos|quot|amp|lt|gt);/g, (_, e: string) => ({ apos: "'", quot: '"', amp: '&', lt: '<', gt: '>' })[e]!);
     [...text.matchAll(/<Cards\s[^>]*>/g)].forEach(([tag], i) => {
       const get = (k: string) => plain(new RegExp(`${k}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '');
       if (get('Name')) push(i + 1, tag, get('Name').replace('/', ' // '), Number(get('Quantity')) || 1, /true/i.test(get('Sideboard')) ? 'side' : 'main');
     });
-    return { format: 'MTGO', header: [], rows, hasPlaces: false };
+    return { format: 'DEK', header: [], rows, hasPlaces: false };
   }
   text.split(/\r?\n/).forEach((raw, i) => {
     let s = raw.trim();
@@ -120,7 +114,7 @@ export function readList(text: string): Table {
     let b = board;
     if (/^SB:\s*/i.test(s)) { b = 'side'; s = s.replace(/^SB:\s*/i, ''); }
     if (/\*CMDR\*/i.test(s)) b = 'commander';
-    // Archidekt adds its categories: [Commander{top}], [Maybeboard{noDeck}{noPrice},Ramp]
+    // Some sites add their categories: [Commander{top}], [Maybeboard{noDeck}{noPrice},Ramp]
     const category = /\s\[([^\]]+)\]/.exec(s)?.[1];
     if (category && !/^foil$/i.test(category)) b = category.split(',').map(boardOf).find((x) => x && x !== 'main') ?? b;
     const n = /^(\d+)\s*x?\s+/i.exec(s);

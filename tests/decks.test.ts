@@ -92,11 +92,11 @@ describe('commander rules', () => {
 
 describe('reading decklists', () => {
   const boards = (s: string) => readList(s).rows.map((r) => `${r.qty} ${r.name} ${r.board}`);
-  it('knows the headings of Arena and Moxfield', () => {
+  it('knows the headings of common exports', () => {
     expect(boards('Commander\n1 Boss (AAA) 1\n\nDeck\n1 Ring\n\nSideboard\n2 Bolt')).toEqual(['1 Boss commander', '1 Ring main', '2 Bolt side']);
     expect(boards('// COMMANDER\n1 Boss\n// CREATURES (1)\n1 Pal\nSB: 1 Bolt\n1 Ring *CMDR*')).toEqual(['1 Boss commander', '1 Pal main', '1 Bolt side', '1 Ring commander']);
   });
-  it('knows the categories of Archidekt and files from MTGO', () => {
+  it('knows categories in square brackets and files with card elements', () => {
     expect(boards('1x Boss (aaa) 1 [Commander{top}]\n1x Ring (aaa) 2 *F* [Ramp]\n1x Bolt (aaa) 3 [Maybeboard{noDeck}{noPrice},Burn]')).toEqual(['1 Boss commander', '1 Ring main', '1 Bolt maybe']);
     expect(boards('<Deck><Cards CatID="1" Quantity="4" Sideboard="false" Name="Will O&apos;Wisp" /><Cards CatID="2" Quantity="1" Sideboard="true" Name="Fire/Ice" /></Deck>')).toEqual(["4 Will O'Wisp main", '1 Fire // Ice side']);
   });

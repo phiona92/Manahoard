@@ -12,6 +12,7 @@ import type { Card, PrintRow } from '../data/catalog.ts';
 import { FLAG, FORMATS, stylesOf } from '../data/schema.ts';
 import { euro, num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
+import { langName } from './Dialogs.tsx';
 import { WISH } from '../domain/decks.ts';
 import { WishButton } from './Wishes.tsx';
 import { Mana, Modal } from './controls.tsx';
@@ -45,7 +46,7 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
           {(print.flags & FLAG.backFace) !== 0 && <button className="btn" onClick={() => setBack(!back)}><RotateCw />{t('turn')}</button>}
           <p className="soft">{print.setName}, {print.set.toUpperCase()} {print.cn}, {print.released.slice(0, 4)}{stylesOf(print.flags).length > 0 && <><br /><b>{stylesOf(print.flags).map((x) => t(`style_${x}`)).join(', ')}</b></>}<br />{t('artist', { a: print.artist })}</p>
           <WishButton name={c.name} label={name} pin={{ set: print.set, cn: print.cn }} special={stylesOf(print.flags).length > 0} on={wished} />
-          {!own && translated && print.img > 0 && <p className="soft">{t('pictureIn', { l: t('German') })}</p>}
+          {!own && translated && print.img > 0 && <p className="soft">{t('pictureIn', { l: langName(prefer) })}</p>}
         </div>
         <div className="detail-text">
           <p className="type">{local?.type || c.type}{c.pt && <b>{c.pt}</b>}<span className="cost"><Mana text={c.mana} /></span></p>

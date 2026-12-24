@@ -6,7 +6,7 @@ import { locale, usePrefs } from '../store.ts';
 import { saveFile } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { SetPicker } from './FilterPane.tsx';
-import { LANGUAGES, langName } from './Dialogs.tsx';
+import { langName, languages } from './Dialogs.tsx';
 import { setScan } from './Scan.tsx';
 
 export function ScanMenu({ cam, onCamera, onClose, onClear, count }: { cam: { list: MediaDeviceInfo[]; id: string } | null; onCamera: (id: string) => void; onClose: () => void; onClear: () => void; count: number }) {
@@ -16,7 +16,7 @@ export function ScanMenu({ cam, onCamera, onClose, onClear, count }: { cam: { li
     <Modal title={t('scanOptions')} onClose={onClose}>
       <div className="fields">
         {cam && cam.list.length > 1 && <label className="wide">{t('camera')}<select value={cam.id} onChange={(e) => onCamera(e.target.value)}>{cam.list.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${t('camera')} ${i + 1}`}</option>)}</select></label>}
-        <label className="wide">{t('langs')}<select value={scan.lang} onChange={(e) => setScan({ lang: e.target.value })}>{LANGUAGES.map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
+        <label className="wide">{t('langs')}<select value={scan.lang} onChange={(e) => setScan({ lang: e.target.value })}>{languages().map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>
       </div>
       <fieldset className="group spaced"><legend>{t('onlyOneSet')}</legend><SetPicker value={scan.set ?? ''} onPick={(s) => setScan({ set: s || null })} /><p className="soft tiny">{t('onlyOneSetHint')}</p></fieldset>
       <Seg<'n' | 'y'> label={t('newCardsAre')} value={scan.foil ? 'y' : 'n'} options={[['n', t('nonfoil')], ['y', t('foil')]]} onChange={(v) => setScan({ foil: v === 'y' })} />
