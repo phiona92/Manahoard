@@ -197,7 +197,7 @@ export default function Scan() {
     <div className="app scan">
       <header className="scan-top">
         <button className="btn icon" onClick={() => show({ kind: 'all' })} aria-label={t('back')}><ArrowLeft /></button>
-        <h1>{t('scanTitle')}</h1>
+        {state === 'on' ? <span className="gap" /> : <h1>{t('scanTitle')}</h1>}
         {cam && cam.list.length > 1 && <label className="cam"><SwitchCamera aria-hidden /><select value={cam.id} aria-label={t('camera')} onChange={(e) => void start(e.target.value)}>{cam.list.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${t('camera')} ${i + 1}`}</option>)}</select></label>}
         {cam?.torch && <button className="btn icon" aria-pressed={light} onClick={() => void torch()} aria-label={t('torch')}><Flashlight /></button>}
       </header>
@@ -263,10 +263,12 @@ function Verdict({ x, onRight, onWrong, onSkip }: { x: Taken; onRight: (truth: R
   const [p, setP] = useState<number | null>(look.prints.length === 1 ? look.prints[0]!.p : null);
   const [lang, setLang] = useState(usePrefs((s) => s.scanLang));
   const [finish, setFinish] = useState<Finish>('nonfoil');
-  const line = useRef<HTMLCanvasElement>(null);
+  const line = useRef<HTMLCanvasElement>(null), photo = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    void createImageBitmap(new Blob([x.line], { type: 'image/jpeg' })).then((b) => { const c = line.current; if (!c) return; c.width = b.width; c.height = b.height; c.getContext('2d')!.drawImage(b, 0, 0); });
-  }, [x.line]);
+    for (const [ref, data] of [[line, x.line], [photo, x.card]] as const) {
+      void createImageBitmap(new Blob([data], { type: 'image/jpeg' })).then((b) => { const c = ref.current; if (!c) return; c.width = b.width; c.height = b.height; c.getContext('2d')!.drawImage(b, 0, 0); });
+    }
+  }, [x]);
   const print = look.prints.find((y) => y.p === p);
   const name = look.local ?? look.name;
   const done = () => {
@@ -276,12 +278,12 @@ function Verdict({ x, onRight, onWrong, onSkip }: { x: Taken; onRight: (truth: R
   };
   return (
     <Panel>
-      <div className="verdict"><CardArt sid={(print ?? look.prints[0]!).sid} name={name} type="" size="thumb" /><div><h2>{name}</h2>{look.local && look.local !== look.name && <p className="soft">{look.name}</p>}<p className="soft">{t(look.prints.length > 1 ? 'whichPrint' : 'isIt')}</p></div></div>
+      <div className="verdict"><canvas ref={photo} role="img" aria-label={t('yourPhoto')} /><CardArt sid={(print ?? look.prints[0]!).sid} name={name} type="" size="thumb" /><div><h2>{name}</h2>{look.local && look.local !== look.name && <p className="soft">{look.name}</p>}<p className="soft">{t(look.prints.length > 1 ? 'whichPrint' : 'isIt')}</p></div></div>
       <canvas className="cardline" ref={line} role="img" aria-label={t('printHint')} />
       {look.prints.length > 1 && <p className="soft tiny">{t('printHint')}</p>}
-      <ul className="scan-prints">{look.prints.map((y) => <li key={y.p}><button className="btn" aria-pressed={y.p === p} onClick={() => setP(y.p)}><b>{y.set.toUpperCase()} {y.cn}</b><span>{y.setName}, {y.released.slice(0, 4)}{prices && y.eur !== null && `, ${euro(y.eur)}`}</span></button></li>)}</ul>
+      <ul className="scan-prints">{look.prints.map((y) => <li key={y.p}><button className="btn" title={y.setName} aria-label={`${y.setName} ${y.cn}, ${y.released.slice(0, 4)}`} aria-pressed={y.p === p} onClick={() => setP(y.p)}><b>{y.set.toUpperCase()} {y.cn}</b><span>{y.released.slice(0, 4)}{prices && y.eur !== null && `, ${euro(y.eur)}`}</span></button></li>)}</ul>
       <div className="two">
-        <Seg label={t('langs')} value={lang} options={[['en', t('english')], ['de', t('german')]]} onChange={setLang} />
+        <Seg label={t('langs')} value={lang} options={[['en', 'EN'], ['de', 'DE']]} onChange={setLang} />
         <Seg<Finish> label={t('finish')} value={finish} options={[['nonfoil', t('nonfoil')], ['foil', t('foil')]]} onChange={setFinish} />
       </div>
       <label className="check"><input type="checkbox" checked={alsoAdd} onChange={(e) => usePrefs.setState({ scanAdds: e.target.checked })} />{t('alsoAdd')}</label>

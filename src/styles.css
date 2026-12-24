@@ -325,19 +325,21 @@ details.add[open] { padding-bottom: 16px; }
 .hits b { color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.25; }
 
 /* ---- scanner ---- */
-.scan { background: #23272c; }
-.scan-top { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; }
-.scan-top h1 { flex: 1; font-size: 17px; font-weight: 600; color: #fff; }
+.scan { position: relative; background: #23272c; }
+.scan-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; }
+.scan-top h1 { flex: 1; min-width: 0; white-space: nowrap; font-size: 17px; font-weight: 600; color: #fff; }
 .cam { display: flex; align-items: center; gap: 6px; color: #fff; min-width: 0; }
 .cam select { color: var(--ink); max-width: 44vw; }
-.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* Always the whole screen, with the panel on top: iPhones keep drawing a video in its first size. */
+.stage { position: absolute; inset: 0; overflow: hidden; }
 .stage video, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .stage polygon { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-width: 3px; }
 .stage polygon[data-sure] { stroke: #5aa2ff; stroke-width: 5px; }
-.scan-hint, .scan-note { position: absolute; left: 50%; translate: -50% 0; bottom: 14px; width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 8px; background: rgb(23 25 28 / .86); color: #fff; font-weight: 500; text-align: center; }
-.scan-note { bottom: auto; top: 14px; background: #1d6b45; }
-.scan-panel { display: grid; gap: 12px; max-height: 66%; overflow-y: auto; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--ground); border-radius: 16px 16px 0 0; }
-.scan-panel > * { max-width: 640px; width: 100%; margin-inline: auto; }
+.scan-hint, .scan-note { position: absolute; left: 50%; translate: -50% 0; top: calc(74px + env(safe-area-inset-top)); width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 8px; background: rgb(23 25 28 / .86); color: #fff; font-weight: 500; text-align: center; }
+.scan-note { background: #1d6b45; }
+/* No grid here: Safari squeezes the row of printings flat when the panel is as tall as it may get. */
+.scan-panel { position: relative; z-index: 1; margin-top: auto; flex: none; display: flex; flex-direction: column; gap: 12px; max-height: 72%; overflow-y: auto; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--ground); border-radius: 16px 16px 0 0; }
+.scan-panel > * { flex: none; max-width: 640px; width: 100%; margin-inline: auto; }
 .scan-panel .foot { margin-top: 0; }
 .scan-panel .seg { margin: 0; }
 .shots { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -346,12 +348,16 @@ details.add[open] { padding-bottom: 16px; }
 .tiny { font-size: 12px; font-variant-numeric: tabular-nums; }
 .verdict { display: flex; gap: 14px; align-items: center; }
 .verdict .art { width: 62px; flex: none; }
+.verdict > canvas { width: 62px; aspect-ratio: 63 / 88; flex: none; border-radius: 4px; }
+.verdict > div { min-width: 0; }
 .verdict h2 { font-size: 19px; font-weight: 600; line-height: 1.2; }
 .cardline { display: block; height: auto; border-radius: 6px; background: #000; }
 .scan-prints { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
-.scan-prints .btn { display: grid; justify-items: start; gap: 1px; padding: 7px 12px; text-align: left; }
+.scan-prints .btn { min-height: 52px; display: grid; justify-items: start; gap: 1px; padding: 7px 12px; text-align: left; }
 .scan-prints span { font-size: 12px; color: var(--soft); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; }
+.two .seg div { flex-wrap: nowrap; }
+.two .seg span { padding: 0 8px; }
 .scan-tab { color: var(--on-main) !important; background: var(--main); }
 
 @media (max-width: 700px) {
