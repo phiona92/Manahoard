@@ -12,6 +12,7 @@ import { placeName } from './actions.ts';
 import { Seg } from './controls.tsx';
 import { Trend } from './Trend.tsx';
 import { copyText } from './deckActions.ts';
+import { Page, PageTitle } from './Pages.tsx';
 
 interface Bar { key: string; label: ReactNode; value: number; text: string }
 /** One quantity, one colour; every bar carries its name and number. */
@@ -46,14 +47,14 @@ export function StatsPage() {
     for (const g of m.values()) { let extra = g.reduce((n, l) => n + l.free, 0) - Number(keep); for (const l of g.sort((a, b) => (b.eur ?? 0) - (a.eur ?? 0))) { const n = Math.min(extra, l.free); if (n <= 0) break; extra -= n; out.push({ l, qty: n }); } }
     return out.sort((a, b) => (b.l.eur ?? 0) - (a.l.eur ?? 0));
   }, [all, keep]);
-  if (!s || !all) return <div className="page"><p className="soft">{t('opening')}</p></div>;
-  if (!all.length) return <div className="page"><div className="empty"><p><b>{t('emptyTitle')}</b></p></div></div>;
+  if (!s || !all) return <Page><PageTitle>{t('stats')}</PageTitle><p className="soft">{t('opening')}</p></Page>;
+  if (!all.length) return <Page><PageTitle>{t('stats')}</PageTitle><div className="empty"><p><b>{t('emptyTitle')}</b></p></div></Page>;
   const best = [...all].filter((l) => l.eur).sort((a, b) => b.eur! - a.eur!).slice(0, 10);
   const count = (m: Map<string, number>, k: string, label: ReactNode): Bar => ({ key: k, label, value: m.get(k) ?? 0, text: num(m.get(k) ?? 0) });
   const row = (l: Line, qty: number) => <li key={l.id}><button disabled={!l.o} onClick={() => l.o && open({ type: 'card', o: l.o, p: l.p! })}><span>{qty > 1 && `${num(qty)}× `}{l.local ?? l.name}</span><em>{l.set.toUpperCase()}{prices && l.eur !== null && `, ${euro(l.eur)}`}</em></button></li>;
   const spareSum = spare.reduce((n, x) => n + x.qty * (x.l.eur ?? 0), 0), spareN = spare.reduce((n, x) => n + x.qty, 0);
   return (
-    <div className="page"><h2 className="title">{t('stats')}</h2>
+    <Page><PageTitle>{t('stats')}</PageTitle>
       <dl className="kpis"><div><dt>{t('kCards')}</dt><dd>{num(s.copies)}</dd></div><div><dt>{t('kNames')}</dt><dd>{num(s.names)}</dd></div>{prices && <div><dt>{t('kValue')}</dt><dd>{euro(s.value)}</dd></div>}</dl>
       {prices && <Trend names={new Map(all.map((l) => [l.id, `${l.local ?? l.name} (${l.set.toUpperCase()})`]))} />}
       <div className="stats">
@@ -68,6 +69,6 @@ export function StatsPage() {
           <ul className="cardlist">{spare.slice(0, 12).map((x) => row(x.l, x.qty))}</ul>
           <button className="btn full" disabled={!spare.length} onClick={() => void copyText(spare.map((x) => `${x.qty} ${x.l.name} (${x.l.set.toUpperCase()}) ${x.l.id.split('|')[1]}${x.l.id.endsWith('|nonfoil') ? '' : ' *F*'}`).join('\n'), t('copied'))}>{t('copySpare')}</button></section>
       </div>
-    </div>
+    </Page>
   );
 }

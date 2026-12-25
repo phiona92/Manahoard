@@ -1,5 +1,6 @@
 import { Redo2, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ownedRows } from '../data/client.ts';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
@@ -9,6 +10,7 @@ import { tileId } from '../domain/stock.ts';
 import type { Stack, Tile } from '../domain/stock.ts';
 import { chosen, marked, minusOne, openCard, placeName, plusOne, redo, undo } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
+import { usePull } from './gestures.ts';
 import { ScopeButton } from './OwnedTile.tsx';
 
 /** The chosen tile together with its catalogue entry. */
@@ -98,7 +100,7 @@ export function ActionSheet() {
   const { planned } = useCollection.getState().decks;
   const free = c.tile.stacks.filter((s) => !['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '')).reduce((n, s) => n + s.qty - (planned.get(s.key) ?? []).reduce((k, x) => k + x.qty, 0), 0);
   return (
-    <section className="sheet-bar" aria-label={c.label}>
+    <Pulled className="sheet-bar" label={c.label}>
       <div className="sheet-head"><h2>{c.label}</h2><span>×{c.tile.qty}, {free} {t('free').toLowerCase()}{prices && c.row?.eur != null && ` · ${euro(c.row.eur)}`}</span></div>
       <ul className="piles" role="radiogroup" aria-label={t('from')}>
         {c.piles.map((s) => { const l = places.get(s.loc); return (
@@ -114,6 +116,11 @@ export function ActionSheet() {
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'edit' })}>{t('edit')}</button>
         <button className="btn" disabled={!c.row?.o} onClick={() => void openCard(c.pile)}>{t('more')}</button>
       </div>
-    </section>
+    </Pulled>
   );
+}
+function Pulled({ className, label, children }: { className: string; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  usePull(ref, true, () => useUi.setState({ tile: null, pile: null }));
+  return <section ref={ref} className={className} aria-label={label}>{children}</section>;
 }

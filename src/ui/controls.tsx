@@ -2,13 +2,26 @@ import { ArrowLeft, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { t } from '../i18n.ts';
+import { PHONE, layer } from '../store.ts';
+import { usePull } from './gestures.ts';
 
-/** A dialog on large screens, a sheet from the bottom edge on phones. */
+/** When the last dialog went. One that follows at once takes its place instead of coming up again. */
+let left = 0;
+/** A dialog on large screens, a sheet from the bottom edge on phones, which can be pulled down again. */
 export function Modal({ title, wide, back, foot, onClose, children }: { title: ReactNode; wide?: boolean; /** Stays in view however far the content is scrolled. */ foot?: ReactNode; back?: () => void; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); }, []);
+  const away = useRef(onClose);
+  away.current = onClose;
+  useEffect(() => {
+    const d = ref.current!, fresh = performance.now() - left > 80;
+    if (!d.open) d.showModal();
+    d.toggleAttribute('data-fresh', fresh);
+    const gone = layer(() => away.current());
+    return () => { left = performance.now(); gone(); };
+  }, []);
+  usePull(ref, matchMedia(PHONE).matches, () => away.current());
   return (
-    <dialog ref={ref} className={wide ? 'modal wide' : 'modal'} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={wide ? 'modal wide' : 'modal'} onCancel={(e) => { e.preventDefault(); onClose(); }} onClose={(e) => { /* Some browsers close it without asking. */ if (e.target === ref.current) onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="modal-in">
         <header className="modal-head">{back && <button className="btn icon" onClick={back} aria-label={t('back')}><ArrowLeft /></button>}<h2>{title}</h2><button className="btn icon" onClick={onClose} aria-label={t('close')}><X /></button></header>
         <div className="modal-body">{children}</div>

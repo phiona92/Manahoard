@@ -3,7 +3,7 @@ import { deleteLocation, saveLocation, useCollection } from '../data/db.ts';
 import { deckCode } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
-import { close, locale, open, show, usePrefs, useUi } from '../store.ts';
+import { close, locale, open, show, up, usePrefs, useUi } from '../store.ts';
 import { num, t } from '../i18n.ts';
 import { edit, editMany, marked, moveMany, moveTo, placeName, removeMany } from './actions.ts';
 import { useChosen } from './Bar.tsx';
@@ -103,7 +103,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
   const inside = [...stock.values()].filter((s) => s.loc === id).reduce((n, s) => n + s.qty, 0);
   const taken = [...places.values()].filter((l) => l.kind === 'deck' && l.id !== id).map((l) => l.code ?? '');
   const save = async () => { const x = await saveLocation({ id, kind, name, code, color, ...(kind === 'deck' ? { proxies, loose: !rules } : {}) }); close(); if (!id) show({ kind: 'place', id: x }); };
-  const remove = async (cards: 'keep' | 'remove') => { close(); if (useUi.getState().view.kind === 'place') show({ kind: 'all' }); await deleteLocation(old!, cards); };
+  const remove = async (cards: 'keep' | 'remove') => { close(); const { view } = useUi.getState(); if (view.kind === 'place' && view.id === id) up(); await deleteLocation(old!, cards); };
   const title = old ? t(old.kind === 'deck' ? 'editDeck' : 'editFolder') : t(deck ? 'newDeck' : 'newFolder');
   return (
     <Modal title={title} onClose={close}>

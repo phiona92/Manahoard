@@ -11,7 +11,7 @@ import { choose, priceOf, settle, startFinish, sumUp } from '../domain/scans.ts'
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
-import { show, toast, usePrefs } from '../store.ts';
+import { show, toast, up, usePrefs } from '../store.ts';
 import type { ScanPrefs } from '../store.ts';
 import { placeName } from './actions.ts';
 import { useScanner } from './camera.ts';
@@ -139,7 +139,7 @@ export default function Scan({ check }: { check?: string }) {
         {flash > 0 && <span key={flash} className="flash" aria-hidden />}
       </div>
       <header className="scan-top">
-        <button className="btn icon" onClick={() => show(check ? { kind: 'place', id: check } : { kind: 'all' })} aria-label={t('close')}><X /></button>
+        <button className="btn icon" onClick={up} aria-label={t('close')}><X /></button>
         {check ? <p className="goal"><span>{t('checkingDeck')}</span><b>{placeName(places.get(check))}</b></p> : <label className="goal"><span>{t('goalTo')}</span><select value={auto ? '*' : goal} aria-label={t('goalTo')} onChange={(e) => { if (e.target.value === '*') return setScan({ auto: true }); setScan({ auto: false }); usePrefs.setState({ target: e.target.value }); }}><option value="*">{t('sortAuto')}</option>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>}
         {c.cam?.torch && <button className="btn icon" aria-pressed={c.light} onClick={() => void c.torch()} aria-label={t('torch')}><Flashlight /></button>}
         <button className="btn icon" onClick={() => setMenu(true)} aria-label={t('scanOptions')}><Settings2 /></button>

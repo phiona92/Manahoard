@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { euro, num, t } from '../i18n.ts';
 import { open, toast } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
+import { Page, PageTitle } from './Pages.tsx';
 import { copyText } from './deckActions.ts';
 import { saveWish, useWishes } from './useWishes.ts';
 import type { Wish } from './useWishes.ts';
@@ -11,12 +12,12 @@ export function WishesPage() {
   const list = useWishes(), cheap = list.filter((x) => x.cheap);
   const shown = [...cheap, ...list.filter((x) => !x.cheap)];
   return (
-    <div className="page"><div className="title-row"><h2 className="title">{t('wishes')}</h2><span className="pair"><button className="btn" onClick={() => open({ type: 'trade' })}><Users />{t('tradeIt')}</button><button className="btn primary" onClick={() => open({ type: 'add', wish: true })}><Plus />{t('addCard')}</button></span></div>
+    <Page><div className="title-row"><PageTitle>{t('wishes')}</PageTitle><span className="pair"><button className="btn" onClick={() => open({ type: 'trade' })}><Users />{t('tradeIt')}</button><button className="btn primary" onClick={() => open({ type: 'add', wish: true })}><Plus />{t('addCard')}</button></span></div>
       {!list.length ? <div className="empty"><p><b>{t('noWishes')}</b></p><p>{t('noWishesHint')}</p><button className="btn primary" onClick={() => open({ type: 'add', wish: true })}><Plus />{t('addCard')}</button></div> : <>
         {cheap.length > 0 && <p className="soft">{t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })}</p>}
         <ul className="wishes">{shown.map((x) => <Line key={x.s.id} x={x} />)}</ul>
         <button className="btn" onClick={() => void copyText(list.map((x) => `${x.s.qty} ${x.s.name}`).join('\n'), t('copied'))}>{t('copyCardmarket')}</button></>}
-    </div>
+    </Page>
   );
 }
 
