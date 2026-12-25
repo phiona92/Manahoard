@@ -7,9 +7,12 @@ import type { Imprint } from '../../scanner/line.ts';
 import type { Answer, Seen, Strip, ToScanner } from '../data/scanWorker.ts';
 import { TYPE_BOX, TYPE_WIDE } from '../../scanner/typeline.ts';
 import { Steady } from '../domain/steady.ts';
+import { Still } from '../domain/still.ts';
 
 /** Long side of the picture the recognition works on. */
 const WORK = 480;
+/** Milliseconds between two glances while nothing happens. A hand is in the picture well before the card it brings. */
+const GLANCE = 200;
 export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
 export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
 export type Read = (s: Strip, options: Imprint[], old: OldImprint[], type: string, langs: string[]) => Promise<Pick<Answer, 'read' | 'tongue'>>;
@@ -48,6 +51,8 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   /** Seconds since the last card, to know when help is due. */
   const [idle, setIdle] = useState(0);
   const steady = useRef(new Steady());
+  const before = useRef<Seen | null>(null);
+  const still = useRef(new Still());
   const worker = useRef<Worker | null>(null);
   const cards = useRef(new Int32Array());
   const busy = useRef(false), began = useRef(0);
@@ -104,6 +109,13 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     // eslint-disable-next-line
   }, []);
 
+  /** Copies the camera picture in full size. With 4K that is 33 MB, so only where the small one is not enough. */
+  const sharp = useCallback(() => {
+    const v = video.current!, full = grab.current;
+    if (full.width !== v.videoWidth || full.height !== v.videoHeight) { full.width = v.videoWidth; full.height = v.videoHeight; }
+    full.getContext('2d', { willReadFrequently: true })!.drawImage(v, 0, 0);
+    return full;
+  }, []);
   const take = useCallback(async (s: Seen): Promise<Photo> => {
     const full = grab.current, sm = small.current, k = full.width / sm.width;
     const quad = (s.quad ?? [{ x: 0, y: 0 }, { x: sm.width, y: 0 }, { x: sm.width, y: sm.height }, { x: 0, y: sm.height }]).map((p) => ({ x: p.x * k, y: p.y * k })) as Quad;
@@ -139,32 +151,36 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   useEffect(() => {
     const w = worker.current;
     if (state !== 'on' || !w) return;
-    let live = true, timer: ReturnType<typeof setTimeout>, id = 0;
+    let live = true, timer: ReturnType<typeof setTimeout>, id = 0, looked = 0;
+    still.current.forget();
     const later = (ms: number) => { clearTimeout(timer); timer = setTimeout(next, ms); };
     const next = () => {
       if (!live) return;
       const v = video.current;
       if (busy.current || now.current.paused || !v?.videoWidth || document.visibilityState !== 'visible') { began.current = performance.now(); return later(120); }
-      const full = grab.current, s = small.current;
-      if (full.width !== v.videoWidth || full.height !== v.videoHeight) { full.width = v.videoWidth; full.height = v.videoHeight; setSize([v.videoWidth, v.videoHeight]); }
-      const k = WORK / Math.max(v.videoWidth, v.videoHeight);
-      if (s.width !== Math.round(v.videoWidth * k)) { s.width = Math.round(v.videoWidth * k); s.height = Math.round(v.videoHeight * k); }
-      full.getContext('2d', { willReadFrequently: true })!.drawImage(v, 0, 0);
-      const c = s.getContext('2d', { willReadFrequently: true })!;
+      const s = small.current, k = WORK / Math.max(v.videoWidth, v.videoHeight), sw = Math.round(v.videoWidth * k), sh = Math.round(v.videoHeight * k);
+      setSize((o) => (o[0] === v.videoWidth && o[1] === v.videoHeight ? o : [v.videoWidth, v.videoHeight]));
+      if (s.width !== sw || s.height !== sh) { s.width = sw; s.height = sh; }
+      // Explicitly not read often: the graphics chip shrinks the picture, and only the small result is fetched from it.
+      const c = s.getContext('2d', { willReadFrequently: false })!;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(full, 0, 0, s.width, s.height);
-      const d = c.getImageData(0, 0, s.width, s.height);
+      // The picture that confirms a card is also the one its small print is read from, so both must be the same.
+      c.drawImage(steady.current.close ? sharp() : v, 0, 0, sw, sh);
+      const d = c.getImageData(0, 0, sw, sh), at = performance.now();
+      if (!still.current.moved(d.data, sw, sh) && at - looked < steady.current.rest) { setIdle(Math.floor((at - began.current) / 1000)); return later(GLANCE); }
+      still.current.keep();
+      looked = at;
       busy.current = true;
-      w.postMessage({ type: 'frame', id: ++id, rgba: d.data, w: s.width, h: s.height } satisfies ToScanner, [d.data.buffer]);
+      w.postMessage({ type: 'frame', id: ++id, rgba: d.data, w: sw, h: sh, known: steady.current.lies ? before.current : null } satisfies ToScanner, [d.data.buffer]);
     };
     w.onmessage = ({ data }: MessageEvent<Seen | Answer>) => {
       if ('type' in data) return;
       if (!live || now.current.paused) { busy.current = false; if (live) later(120); return; }
-      setSeen(data);
+      setSeen(before.current = data);
       setIdle(Math.floor((performance.now() - began.current) / 1000));
       if (!steady.current.see(data, (l) => cards.current[l - 1]!)) {
         busy.current = false;
-        // A short break between pictures saves battery and is not noticeable.
+        // A short break between pictures saves battery and is not noticeable. Without any change it gets longer, see Steady.rest.
         return later(40);
       }
       const again = steady.current.repeat;
@@ -178,7 +194,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     };
     next();
     return () => { live = false; clearTimeout(timer); };
-  }, [state, take, read]);
+  }, [state, take, read, sharp]);
 
   // The screen must not go dark between two cards.
   useEffect(() => {
@@ -191,5 +207,5 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   }, [state]);
 
   const torch = async () => { const on = !light; try { await cam!.stream.getVideoTracks()[0]!.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }); setLight(on); } catch { /* the camera changed its mind */ } };
-  return { video, cam, light, torch, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => (seen ? take(seen) : Promise.resolve(null)), /** Lets the same card count again. */ forget: () => steady.current.next(true) };
+  return { video, cam, light, torch, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => { if (!seen) return Promise.resolve(null); sharp(); return take(seen); }, /** Lets the same card count again. */ forget: () => steady.current.next(true) };
 }

@@ -16,11 +16,15 @@ export interface Recognition {
 export const SURE = { score: 0.42, lead: 0.1 };
 export const isSure = (r: Recognition) => r.score >= SURE.score && r.lead >= SURE.lead;
 
-/** `cardOf` tells which card a look belongs to; other printings of the same card are no rivals. */
-export function recognise(photo: Gray, index: HashIndex, cardOf: ArrayLike<number>, now: () => number = () => performance.now()): Recognition | null {
-  const t0 = now();
-  const found = findCards(photo, 10);
-  const ms = { corners: now() - t0, hash: 0, search: 0 };
+/** Both ends the search early: sure, and so similar that no other rectangle needs a try. */
+const isPlain = (r: Recognition) => isSure(r) && r.score > 0.55;
+
+/**
+ * `cardOf` tells which card a look belongs to; other printings of the same card are no rivals. `known` is where a card
+ * lay a moment ago. If it still does, that saves most of the work, but the corners are then only roughly right.
+ */
+export function recognise(photo: Gray, index: HashIndex, cardOf: ArrayLike<number>, known?: Pick<Recognition, 'quad' | 'upsideDown'> | null, now: () => number = () => performance.now()): Recognition | null {
+  const ms = { corners: 0, hash: 0, search: 0 };
   let best: Recognition | null = null;
   const look = (quad: Quad, poses?: number) => {
     const t1 = now();
@@ -38,6 +42,13 @@ export function recognise(photo: Gray, index: HashIndex, cardOf: ArrayLike<numbe
     const rival = hits.find((x) => cardOf[x.look] !== cardOf[first.look]);
     if (!best || first.score > best.score) best = { quad, hits, score: first.score, lead: first.score - (rival?.score ?? 0.2), upsideDown, ms };
   };
+  if (known) {
+    attempt(known.quad, known.upsideDown);
+    if (best && isPlain(best)) return best;
+    best = null;
+  }
+  const t0 = now(), found = findCards(photo, 10);
+  ms.corners = now() - t0;
   // A quick look at everything each rectangle could be; then a thorough one at the most promising.
   const ideas = found.flatMap((f, i) => RECTS.slice(0, i < 6 ? RECTS.length : 2).map((r) => ({ quad: outline(f.quad, r), upsideDown: false })));
   const rate = (list: typeof ideas) => {
@@ -54,7 +65,7 @@ export function recognise(photo: Gray, index: HashIndex, cardOf: ArrayLike<numbe
   if (ranked[0] && ranked[0].score < 0.5) ranked = [...ranked, ...rate(ideas.slice(0, RECTS.length * 3).map((x) => ({ quad: turned(x.quad), upsideDown: true })))].sort((a, b) => b.score - a.score);
   for (const x of ranked.slice(0, 5)) {
     attempt(x.quad, x.upsideDown);
-    if (best && isSure(best) && (best as Recognition).score > 0.55) break;
+    if (best && isPlain(best)) break;
   }
   if (!best && found[0]) return { quad: found[0].quad, hits: [], score: 0, lead: 0, upsideDown: false, ms };
   return best;

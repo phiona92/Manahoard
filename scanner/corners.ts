@@ -30,7 +30,8 @@ export function findCards(photo: Gray, count = 4): Found[] {
     const a = d[i - w - 1]!, b = d[i - w + 1]!, e = d[i + w - 1]!, f = d[i + w + 1]!;
     gx[i] = b + 2 * d[i + 1]! + f - a - 2 * d[i - 1]! - e;
     gy[i] = e + 2 * d[i + w]! + f - a - 2 * d[i - w]! - b;
-    mag[i] = Math.hypot(gx[i]!, gy[i]!);
+    // Math.hypot is many times slower and guards against sizes that do not occur here.
+    mag[i] = Math.sqrt(gx[i]! * gx[i]! + gy[i]! * gy[i]!);
   }
   // Edges count relative to their surroundings, so a dark card on a dark table still has some.
   const near = blur({ w, h, d: mag }, 7).d;

@@ -12,7 +12,7 @@ import { isSure, recognise } from '../../scanner/recognise.ts';
 /** The bottom of the card in full sharpness, a little more than the card itself. */
 export interface Strip { rgba: Uint8ClampedArray; w: number; h: number; /** Pixels to a full card width. */ perCard: number; margin: number;
   /** The type line, see typeline.ts. */ kind: { rgba: Uint8ClampedArray; w: number; h: number; perCard: number } }
-export type ToScanner = { type: 'read'; id: number; strip: Strip; options: Imprint[]; old: OldImprint[]; /** The card's English type and the languages it may be in. */ is: string; langs: string[] } | { type: 'index'; hashes: Uint32Array; cards: Int32Array } | { type: 'frame'; id: number; rgba: Uint8ClampedArray; w: number; h: number };
+export type ToScanner = { type: 'read'; id: number; strip: Strip; options: Imprint[]; old: OldImprint[]; /** The card's English type and the languages it may be in. */ is: string; langs: string[] } | { type: 'index'; hashes: Uint32Array; cards: Int32Array } | { type: 'frame'; id: number; rgba: Uint8ClampedArray; w: number; h: number; /** Where the card already counted was last seen. */ known: Pick<Seen, 'quad' | 'upsideDown'> | null };
 export interface Seen {
   id: number; quad: Quad | null; look: number | null; score: number; lead: number; sure: boolean; upsideDown: boolean;
   /** Milliseconds spent on corners, fingerprint and search. */
@@ -40,7 +40,8 @@ self.onmessage = ({ data }: MessageEvent<ToScanner>) => {
     return self.postMessage({ type: 'read', id: data.id, read, tongue } satisfies Answer);
   }
   if (!index) return;
-  const r = recognise(toGray(data.rgba, data.w, data.h), index, cards);
+  const { known } = data;
+  const r = recognise(toGray(data.rgba, data.w, data.h), index, cards, known?.quad ? { quad: known.quad, upsideDown: known.upsideDown } : null);
   const seen: Seen = r ? {
     // Looks are numbered from 1 in the catalogue.
     id: data.id, quad: r.quad, look: r.hits[0] ? r.hits[0].look + 1 : null, score: r.score, lead: r.lead, sure: isSure(r), upsideDown: r.upsideDown,

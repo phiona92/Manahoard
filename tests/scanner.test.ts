@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { findCards } from '../scanner/corners.ts';
 import { HashIndex, WORDS, hashCard } from '../scanner/hash.ts';
@@ -6,6 +7,7 @@ import type { Gray, Quad } from '../scanner/image.ts';
 import { isSure, recognise } from '../scanner/recognise.ts';
 import { packScan, unpackScan } from '../src/data/schema.ts';
 import { Steady } from '../src/domain/steady.ts';
+import { Still } from '../src/domain/still.ts';
 import { crc32, zip } from '../src/domain/zip.ts';
 
 /** A made-up card: black border, frame, and an illustration of soft blobs that depends on the seed. */
@@ -59,6 +61,14 @@ describe('recognition', () => {
     const r = recognise(scene(all[5]!, [c, d, a, b]), index, ids)!;
     expect([r.hits[0]!.look, r.upsideDown]).toEqual([5, true]);
   });
+  it('checks a known place first, and is not fooled when another card lies there', () => {
+    const known = { quad: tilted, upsideDown: false }, shifted = tilted.map((p) => ({ x: p.x + 2, y: p.y - 2 })) as Quad;
+    const still = recognise(scene(all[8]!, shifted), index, ids, known)!;
+    expect([still.hits[0]!.look, isSure(still), still.ms.corners]).toEqual([8, true, 0]);
+    const far = tilted.map((p) => ({ x: p.x - 30, y: p.y + 40 })) as Quad;
+    for (const q of [tilted, far]) { const r = recognise(scene(all[9]!, q), index, ids, known)!; expect([r.hits[0]!.look, isSure(r)]).toEqual([9, true]); }
+    expect(recognise({ w: 360, h: 480, d: new Float32Array(360 * 480).fill(140) }, index, ids, known)).toBeNull();
+  });
   it('stays unsure about a card it has never seen, and about an empty table', () => {
     const r = recognise(scene(card(999), tilted), index, ids);
     expect(!!r && isSure(r)).toBe(false);
@@ -100,6 +110,36 @@ describe('counting cards', () => {
     expect([card2, card2].map((x) => s.see(x, same))).toEqual([false, true]);
     s.next(true);
     expect([card2, card2].map((x) => s.see(x, same))).toEqual([false, true]);
+  });
+});
+
+describe('saving battery', () => {
+  const quad = tilted, a = { look: 1, sure: true, quad }, b = { look: 2, sure: true, quad }, blurred = { look: 1, sure: false, quad }, none = { look: null, sure: false, quad: null };
+  const same = (l: number) => l;
+  const rgba = (g: Gray, noise = 0, gain = 1) => { const o = new Uint8ClampedArray(g.d.length * 4); g.d.forEach((v, i) => { o[i * 4 + 1] = v * gain + ((i * 7919) % 13 - 6) * noise; }); return o; };
+  const shifted = (n: number) => tilted.map((p) => ({ x: p.x + n, y: p.y + n })) as Quad;
+  it('ignores noise, exposure and a trembling hand, but not another card', () => {
+    const s = new Still(), look = (g: Gray, noise = 0, gain = 1) => s.moved(rgba(g, noise, gain), g.w, g.h);
+    expect(look(scene(all[3]!, tilted))).toBe(true);
+    s.keep();
+    expect([look(scene(all[3]!, tilted), 1), look(scene(all[3]!, tilted), 0, 1.05), look(scene(all[3]!, shifted(1)))]).toEqual([false, false, false]);
+    expect([look(scene(all[4]!, tilted)), look(scene(all[3]!, shifted(25))), look({ w: 360, h: 480, d: new Float32Array(360 * 480).fill(150) })]).toEqual([true, true, true]);
+  });
+  it('rests only once the answer is settled', () => {
+    const s = new Steady(), rest = (x: typeof a | typeof none) => { s.see(x, same); return s.rest; };
+    expect(rest(a)).toBe(0);
+    s.see(a, same); s.next();
+    // Counted, then seen again: it just lies there. Leaving takes full attention until the table is empty.
+    expect([s.rest, rest(a)]).toEqual([0, 2000]);
+    expect([none, none, none, none].map(rest)).toEqual([0, 0, 0, 500]);
+    expect(rest(b)).toBe(0);
+    expect(Array.from({ length: 12 }, () => rest(blurred)).filter((x) => x)).toEqual([250]);
+  });
+  it('always has the sharp picture of the moment a card is recognised', () => {
+    fc.assert(fc.property(fc.array(fc.constantFrom(a, b, blurred, none), { maxLength: 40 }), fc.boolean(), (seen, again) => {
+      const s = new Steady();
+      for (const x of seen) { const { close } = s; if (s.see(x, same)) { expect(close).toBe(true); s.next(again); } }
+    }));
   });
 });
 
