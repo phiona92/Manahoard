@@ -108,7 +108,7 @@ export function OwnedGrid({ found, tiles, place }: { found: OwnedFound; tiles: M
     <Virtual<OwnedRow | null> count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
       {(i, r, cell) => {
         const tile = tiles.get(found.tiles[i]!);
-        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} cell={cell} /> : null;
+        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} cell={cell} order={found.tiles} /> : null;
       }}
     </Virtual>
   );

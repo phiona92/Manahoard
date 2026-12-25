@@ -4,7 +4,7 @@ import { useCollection } from '../data/db.ts';
 import type { Location, Stack, Tile } from '../domain/stock.ts';
 import { stylesOf } from '../data/schema.ts';
 import { euro, num, t } from '../i18n.ts';
-import { open, toggleMark, usePrefs, useUi } from '../store.ts';
+import { mark as markTile, open, usePrefs, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
 import { chosen, minusOne, nextScope, openCard, placeName, plusOne } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
@@ -47,7 +47,7 @@ const seen = new Map<string, OwnedRow>();
 
 export interface Group { tiles: string[]; low: number | null; high: number | null }
 
-export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
+export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /** All tiles as shown, to mark a range. */ order: string[]; tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
   if (fresh) seen.set(tile.id, fresh);
   const row = fresh ?? seen.get(tile.id);
   const places = useCollection((s) => s.places);
@@ -76,7 +76,7 @@ export function OwnedTile({ tile, row: fresh, place, cell, group }: { tile: Tile
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}
       <div className="body" style={{ width: w }}>
-        <button className="card" aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onClick={(e) => (marking || e.ctrlKey || e.metaKey ? toggleMark(tile.id) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
+        <button className="card" aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* or the browser selects text */ }} onClick={(e) => (marking || e.shiftKey || e.ctrlKey || e.metaKey ? markTile(tile.id, e.shiftKey ? order : undefined) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
           {row ? <CardArt sid={row.sid} name={name} type={row.type} img={row.img} /> : <span className="art wait" />}
           <span className="badge">×{num(qty)}</span>
           {marking && <span className="tick" aria-hidden>{mark && <Check />}</span>}
