@@ -152,6 +152,7 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Vor der Installation sichern:** Auf Apple-Geräten hat die installierte App einen eigenen, leeren Speicher. Der Hinweis führt deshalb erst zur Sicherung und dann zur Installation.
 - **Das Wort „Abgleich“** heißt in der App jetzt „Synchronisation“. „Bestand abgleichen“ beim Import bleibt, das ist etwas anderes.
 - **Mehrere Karten mit Shift auswählen:** Shift und Klick reicht von der zuletzt angeklickten Karte bis zu dieser, in der angezeigten Reihenfolge und auch ohne „Auswählen“. Der Anfang bleibt stehen, ein weiterer Shift-Klick macht den Bereich größer oder kleiner. Hat der erste Klick eine Karte abgewählt, wählt Shift den Bereich ab. Strg und Klick wählt einzelne Karten.
+- **App-Symbol:** ein Goblin auf einem Kartenstapel, der eine Karte festhält. Vorlagen sind `design/icon.svg` und `design/icon-maskable.svg` (kleiner gesetzt, damit runde Android-Masken die Ohren nicht abschneiden), die PNGs in `public/icons/` sind daraus gerendert. Im Browser-Tab steht nur der Kopf, weil die ganze Szene bei 16 Pixeln nicht mehr lesbar ist.
 
 ## Noch zu prüfen
 
