@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { t } from '../i18n.ts';
 
 /** A dialog on large screens, a sheet from the bottom edge on phones. */
@@ -37,6 +37,27 @@ export function Mana({ text }: { text: string }) {
   })}</>;
 }
 
+/** Holding a finger on something. The tap that would follow is swallowed; mice keep their context menu. */
+export function useHold(onHold: () => void) {
+  const now = useRef(onHold);
+  now.current = onHold;
+  const s = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; touch: boolean; held: boolean }>({ x: 0, y: 0, touch: false, held: false }).current;
+  useEffect(() => () => clearTimeout(s.timer), [s]);
+  const end = () => { clearTimeout(s.timer); /* Some browsers send the tap a moment later, others not at all. */ if (s.held) s.timer = setTimeout(() => { s.held = false; }, 400); };
+  return {
+    /** True for the tap that ends a hold. */ swallow: () => { const h = s.held; s.held = false; return h; },
+    on: {
+      onPointerDown: (e: PointerEvent) => {
+        clearTimeout(s.timer);
+        Object.assign(s, { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', held: false });
+        if (s.touch && e.isPrimary) s.timer = setTimeout(() => { s.held = true; navigator.vibrate?.(12); now.current(); }, 420);
+      },
+      onPointerMove: (e: PointerEvent) => { if (!s.held && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) clearTimeout(s.timer); },
+      onPointerUp: end, onPointerCancel: end,
+      onContextMenu: (e: MouseEvent) => { if (s.touch) e.preventDefault(); },
+    },
+  };
+}
 export function useDebounced<T>(v: T, ms: number): T {
   const [d, set] = useState(v);
   useEffect(() => { const id = setTimeout(() => set(v), ms); return () => clearTimeout(id); }, [v, ms]);
