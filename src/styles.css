@@ -122,6 +122,10 @@ h3 { font-size: 15px; font-weight: 600; }
 .seg input { position: absolute; opacity: 0; }
 .seg span { min-height: 44px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-weight: 500; cursor: pointer; }
 .seg input:checked + span { border-color: var(--pick); background: var(--pick-bg); font-weight: 600; }
+.seg.icons span { padding: 10px 4px 8px; gap: 6px; font-size: 14px; }
+.seg.icons div { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.seg.icons img { border-radius: 22%; display: block; }
+.seg.icons .note { margin: 8px 0 0; }
 .seg input:focus-visible + span { outline: 3px solid var(--pick); outline-offset: 2px; }
 .panel { padding: 16px 18px; margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .panel dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); }

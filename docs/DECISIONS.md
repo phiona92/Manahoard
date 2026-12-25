@@ -152,10 +152,12 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Vor der Installation sichern:** Auf Apple-Geräten hat die installierte App einen eigenen, leeren Speicher. Der Hinweis führt deshalb erst zur Sicherung und dann zur Installation.
 - **Das Wort „Abgleich“** heißt in der App jetzt „Synchronisation“. „Bestand abgleichen“ beim Import bleibt, das ist etwas anderes.
 - **Mehrere Karten mit Shift auswählen:** Shift und Klick reicht von der zuletzt angeklickten Karte bis zu dieser, in der angezeigten Reihenfolge und auch ohne „Auswählen“. Der Anfang bleibt stehen, ein weiterer Shift-Klick macht den Bereich größer oder kleiner. Hat der erste Klick eine Karte abgewählt, wählt Shift den Bereich ab. Strg und Klick wählt einzelne Karten.
-- **App-Symbol:** ein Goblin auf einem Kartenstapel, der eine Karte festhält. Vorlagen sind `design/icon.svg` und `design/icon-maskable.svg` (kleiner gesetzt, damit runde Android-Masken die Ohren nicht abschneiden), die PNGs in `public/icons/` sind daraus gerendert. Im Browser-Tab steht nur der Kopf, weil die ganze Szene bei 16 Pixeln nicht mehr lesbar ist.
+- **App-Symbol:** ein Goblin auf einem Kartenstapel, in den Einstellungen gegen Drache, Eichhörnchen oder Krake tauschbar. Vorlagen sind `design/icon-*.svg`, die PNGs in `public/icons/` sind daraus gerendert. Die Fassung `-maskable` ist kleiner gesetzt, damit runde Android-Masken nichts abschneiden. Im Browser-Tab steht nur der Kopf, weil die ganze Szene bei 16 Pixeln nicht mehr lesbar ist.
+- **Symbol wechseln:** Je Symbol gibt es ein eigenes Manifest ohne `id`, für den Browser bleibt es damit dieselbe App. Chrome und Edge übernehmen das Symbol bei installierten Apps verzögert und eventuell erst nach Bestätigung. Auf dem iPhone steht es seit dem Hinzufügen zum Home-Bildschirm fest, die Einstellungen sagen das dazu. Chrome bemerkt ein neues Bild nur an einer neuen Adresse: Wer ein Symbol neu zeichnet, muss die Dateien umbenennen.
 
 ## Noch zu prüfen
 
+- Symbolwechsel bei installierter App: Android (Chrome), Chrome und Edge am Computer. Kommt das neue Symbol an, und wann fragt der Browser nach?
 - Hinweis zur Datensicherheit auf echten Geräten: Sichern über das Teilen-Menü auf dem iPhone, Installationsdialog auf Android, Dock-App auf dem Mac (startet sie leer?)
 - GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab. Dann bleiben die Preise stehen, bis jemand den Ablauf wieder einschaltet. Die App zeigt deshalb das Datum der Preise.
 - Safari und Chrome auf dem iPhone: Start, Speicher, Installation (sobald die App online ist)

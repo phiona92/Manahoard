@@ -6,6 +6,7 @@ import type { CatalogSort, Found, OwnedFound, Sort } from '../data/catalog.ts';
 import { openCollection, useCollection } from '../data/db.ts';
 import { startSync } from '../data/sync.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
+import { ICONS, manifestName } from '../icons.ts';
 import { close, locale, open, show, toast as toastNow, usePrefs, useUi } from '../store.ts';
 import { recordValue } from '../data/history.ts';
 import { wantsIn } from '../domain/trade.ts';
@@ -57,6 +58,17 @@ function useTheme() {
     return () => m.removeEventListener('change', set);
   }, [theme]);
 }
+/** For the browser tab at once. An installed app follows once the browser has read the other manifest. */
+function useIcon() {
+  const icon = usePrefs((s) => s.icon);
+  useEffect(() => {
+    if (!ICONS.includes(icon)) return;
+    for (const l of document.querySelectorAll<HTMLLinkElement>('link[data-icon]')) {
+      const next = l.rel === 'manifest' ? `./${manifestName(icon)}` : l.dataset.icon!.replace('*', icon);
+      if (l.getAttribute('href') !== next) l.setAttribute('href', next);
+    }
+  }, [icon]);
+}
 function useMedia(q: string) {
   const [on, set] = useState(() => matchMedia(q).matches);
   useEffect(() => { const m = matchMedia(q); const f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
@@ -71,6 +83,7 @@ const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['adde
 
 export function App() {
   useTheme();
+  useIcon();
   const { cards, prices, byName: grouped } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
