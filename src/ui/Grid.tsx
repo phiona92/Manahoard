@@ -9,13 +9,14 @@ import { euro, t } from '../i18n.ts';
 import { usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
 import { OwnedTile } from './OwnedTile.tsx';
+import { useHere, useKeptScroll } from './Pages.tsx';
 
 const PAGE = 60;
 export interface Cell { w: number; phone: boolean }
 interface Shape { /** Narrowest tile on large screens. */ min: number; gap: number; height: (c: Cell) => number }
 
 /** Only visible lines exist, and details are fetched in pages as they come into view. */
-function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A new value starts again from the top. */ of: unknown; shape: Shape; load: (from: number, to: number) => Promise<R[]>; children: (i: number, row: R | undefined, c: Cell) => ReactNode }) {
+function Virtual<R>({ count, of, at, shape, load, children }: { count: number; /** What was asked for; the same question finds its place again. */ at: string; /** A new value starts again from the top. */ of: unknown; shape: Shape; load: (from: number, to: number) => Promise<R[]>; children: (i: number, row: R | undefined, c: Cell) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -36,6 +37,7 @@ function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A
   const rowH = Math.round(shape.height(cell));
   const v = useVirtualizer({ count: Math.ceil(count / cols), getScrollElement: () => box.current, estimateSize: () => rowH, overscan: 3 });
   useEffect(() => v.measure(), [v, rowH]);
+  useKeptScroll(box, `${useHere()}|${at}`, width > 0);
 
   const [data, setData] = useState<{ of: unknown; at: Map<number, R> }>({ of, at: new Map() });
   const asked = useRef<{ of: unknown; pages: Set<number> }>({ of, pages: new Set() });
@@ -73,12 +75,12 @@ function Virtual<R>({ count, of, shape, load, children }: { count: number; /** A
 
 const CATALOG: Shape = { min: 156, gap: 22, height: ({ w, phone }) => (w * 88) / 63 + 24 + 17 + 15 + (phone ? 12 : 22) };
 
-export function CatalogGrid({ found, prefer, owned, alone, onOpen }: { found: Found; prefer: string; /** Versions stand on their own, so each says what it is. */ alone?: boolean; owned: (r: Row, cns?: string) => number; onOpen: (o: number, p: number) => void }) {
+export function CatalogGrid({ at, found, prefer, owned, alone, onOpen }: { at: string; found: Found; prefer: string; /** Versions stand on their own, so each says what it is. */ alone?: boolean; owned: (r: Row, cns?: string) => number; onOpen: (o: number, p: number) => void }) {
   const prices = usePrefs((s) => s.prices);
   const [load] = useState(() => new WeakMap<Found, (a: number, b: number) => Promise<Row[]>>());
   if (!load.has(found)) load.set(found, (a, b) => rows(found.ids.slice(a, b), found.prints.slice(a, b), prefer));
   return (
-    <Virtual<Row> count={found.ids.length} of={found} shape={CATALOG} load={load.get(found)!}>
+    <Virtual<Row> at={at} count={found.ids.length} of={found} shape={CATALOG} load={load.get(found)!}>
       {(i, r) => {
         const o = found.ids[i]!, id = `${o}-${found.prints[i]}`;
         if (!r) return <div key={id} className="tile"><span className="art wait" /></div>;
@@ -101,11 +103,11 @@ export function CatalogGrid({ found, prefer, owned, alone, onOpen }: { found: Fo
 export const RAIL = 48, TABS = 24;
 const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w - 18 : Math.min(w - RAIL - TABS, 160)) * 88) / 63 + 17 + (phone ? 54 : 62) };
 
-export function OwnedGrid({ found, tiles, place }: { found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
+export function OwnedGrid({ at, found, tiles, place }: { at: string; found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
   const [load] = useState(() => new WeakMap<OwnedFound, (a: number, b: number) => Promise<(OwnedRow | null)[]>>());
   if (!load.has(found)) load.set(found, (a, b) => ownedRows(found.tiles.slice(a, b).map((id) => found.groups?.[id]?.tiles[0] ?? id)));
   return (
-    <Virtual<OwnedRow | null> count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
+    <Virtual<OwnedRow | null> at={at} count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
       {(i, r, cell) => {
         const tile = tiles.get(found.tiles[i]!);
         return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} cell={cell} order={found.tiles} /> : null;

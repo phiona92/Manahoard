@@ -1,10 +1,13 @@
 import { create } from 'zustand';
+import { enter, leave, parentOf, viewKey } from './domain/path.ts';
 import { NO_FILTERS } from './domain/filters.ts';
 import type { Filters } from './domain/filters.ts';
 import { ranged, toggled } from './domain/marks.ts';
 import type { Pivot } from './domain/marks.ts';
 import type { Notice } from './domain/notice.ts';
+import { follow, startHistory } from './history.ts';
 import type { Icon } from './icons.ts';
+import { forgetScroll } from './scroll.ts';
 
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
@@ -32,9 +35,9 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 
 /* ---------- what is on screen ---------- */
 
-export type View = { kind: 'all' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | { kind: 'wishes' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
+export type View = { kind: 'all' } | /** The list of folders and decks, a page of its own on phones. */ { kind: 'places' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | { kind: 'wishes' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
 export type Dialog =
-  | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'places' }
+  | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'view' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
@@ -44,7 +47,7 @@ export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
 export type AddFrom = 'own' | 'new' | 'list';
 interface Ui {
-  view: View; dialog: Dialog; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
+  view: View; /** The way to the view, which is its last part. */ stack: View[]; /** The browser has already shown this change itself. */ quiet: boolean; dialog: Dialog; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
@@ -55,10 +58,52 @@ interface Ui {
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog });
 export const close = () => useUi.setState({ dialog: null });
-export const show = (view: View) => useUi.setState({ view, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null });
+/** Whether the folders are a page of their own instead of standing beside the cards. */
+export const PHONE = '(max-width: 700px)';
+const phone = () => typeof matchMedia === 'function' && matchMedia(PHONE).matches;
+
+function walk(stack: View[], quiet = false) {
+  const old = useUi.getState().stack, view = stack.at(-1)!;
+  // A folder opened anew starts at the top. What one goes back to, and the pages of the tab bar, stay as they were left.
+  if (!quiet) for (const v of stack) if (parentOf(v, false) && !old.some((x) => viewKey(x) === viewKey(v))) forgetScroll(viewKey(v));
+  // Before anything is drawn: the browser keeps a picture of the page one leaves, for swiping back to it.
+  follow(stack, false);
+  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null, ...(view.kind === 'places' ? { text: '' } : {}) });
+}
+export const show = (view: View) => walk(enter(useUi.getState().stack, view, phone()));
+/** One level up: from a folder to the list of folders, from a set to all sets. */
+export const up = () => { const to = leave(useUi.getState().stack, phone()); if (to) walk(to); };
+
+/* What lies in front of the page: dialogs, and marking cards. Going back closes the topmost. */
+interface Layer { close: () => void; closing?: boolean }
+const layers: Layer[] = [];
+const tell = () => follow(useUi.getState().stack, layers.some((l) => !l.closing));
+/** One dialog often makes room for the next, which should not count as leaving and coming back. */
+let told = false;
+const tellSoon = () => { if (told) return; told = true; queueMicrotask(() => { told = false; tell(); }); };
+export function layer(close: () => void): () => void {
+  const l: Layer = { close };
+  layers.push(l);
+  tellSoon();
+  return () => { layers.splice(layers.indexOf(l), 1); tellSoon(); };
+}
+export function startNavigation() {
+  const stack = startHistory((stack) => {
+    const top = layers.filter((l) => !l.closing).at(-1), same = stack.map(viewKey).join() === useUi.getState().stack.map(viewKey).join();
+    if (top) {
+      top.closing = true;
+      top.close();
+      // If it did not go after all, it counts again.
+      setTimeout(() => { top.closing = false; if (layers.includes(top)) tell(); }, 400);
+    }
+    if (!same && stack.length) walk(stack, true);
+  });
+  if (stack) useUi.setState({ stack, view: stack.at(-1)! });
+  tell();
+}
 /** Marks or unmarks one card. With `order`, the tiles as shown, it reaches from the card clicked last to this one. */
 export const mark = (id: string, order?: string[]) => useUi.setState((s) => {
   // A card chosen before marking began is a start as well.

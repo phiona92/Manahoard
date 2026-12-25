@@ -205,9 +205,6 @@ main > .count { margin: -4px 24px 12px; }
 .nav-head h2 [aria-expanded='false'] svg { rotate: -90deg; }
 .nav-head > button { width: 40px; height: 32px; display: grid; place-items: center; color: var(--faint); border-radius: 8px; }
 .nav-end { margin-top: auto; padding-top: 14px; }
-.nav.sheet { width: 100%; padding: 0; background: none; border: 0; overflow: visible; }
-.nav.sheet .nav-head button { height: 44px; }
-.nav.sheet .nav-head > button { width: 44px; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 65px; padding: 10px 24px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
 .actions strong { font-weight: 600; margin-right: 6px; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -509,8 +506,7 @@ details.add[open] { padding-bottom: 16px; }
 }
 
 /* ---- sync ---- */
-.nav-end svg, .nav-sync svg { flex: none; width: 17px; height: 17px; color: var(--soft); }
-.nav-sync { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.nav-end svg { flex: none; width: 17px; height: 17px; color: var(--soft); }
 .nav svg.alarm-icon { color: #c98a10; display: block; }
 .first-panel { margin-top: 0; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
@@ -564,7 +560,7 @@ a.btn { text-decoration: none; }
 .hits.own b { font-size: 15px; font-weight: 600; color: var(--ink); }
 .pair { flex: none; display: flex; gap: 6px; }
 .hits.own .pair .btn { width: auto; height: 44px; min-height: 44px; padding: 0 12px; display: inline-flex; border-color: var(--edge); }
-@media (min-width: 1100px) { .nav:not(.sheet) { width: 264px; } }
+@media (min-width: 1100px) { .nav:not(.rows) { width: 264px; } }
 @media (max-width: 1180px) and (min-width: 701px) { .wide-only { display: none; } }
 @media (max-width: 700px) {
   .name { font-size: 12px; margin-top: 4px; }
@@ -690,3 +686,66 @@ svg.alarm-icon { color: #c98a10; }
 .lang-list small { display: block; color: var(--soft); font-size: 13px; }
 .langs { margin-bottom: 16px; } .lang-list { margin-top: 12px; row-gap: 10px; }
 .panel details p + p { margin-top: 10px; }
+
+/* ---- pages on top of each other, on phones ---- */
+.pages { position: relative; flex: 1; min-width: 0; display: flex; }
+.pages > main { position: relative; outline: 0; }
+.page-title { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+.page-title .title { flex: 1; min-width: 0; }
+.title-row .page-title { flex: 1; min-width: 0; margin: 0; }
+.menu-list.apart { margin-top: 14px; }
+.menu-list > .btn .ellipsis { min-width: 0; }
+@media (min-width: 701px) { .page-title .back { display: none; } }
+@media (max-width: 700px) {
+  .pages { overflow: hidden; }
+  /* The page moves sideways under the finger, the browser scrolls up and down. */
+  .pages > main { z-index: 2; background: var(--ground); touch-action: pan-y; }
+  .pages:not([data-phase='still']) > main { box-shadow: 0 0 18px rgb(0 0 0 / .18); will-change: translate; }
+  .below { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; background: var(--ground); will-change: translate; }
+  .shade { position: absolute; inset: 0; z-index: 1; background: rgb(0 0 0 / .16); pointer-events: none; }
+  [data-theme='dark'] .shade { background: rgb(0 0 0 / .4); }
+
+  /* The names of pages stay in view together with the way back. */
+  .page { padding-top: 0; }
+  .page > .page-title, .page > .title-row { position: sticky; top: 0; z-index: 3; margin: 0 -16px 14px; padding: 4px 16px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .page > :is(.page-title, .title-row) { min-height: 60px; }
+  .page-title { gap: 5px; }
+  /* The plus at the top does the same here. */
+  .title-row { flex-wrap: nowrap; } .title-row .btn.primary { display: none; }
+  .page:not(:has(> .page-title, > .title-row)) { padding-top: 14px; }
+  .title { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .back, .deck-head .back, .page-title .back { width: 40px; margin-left: -8px; border-color: transparent; background: none; }
+  .bar .back svg, .deck-head .back svg, .page-title .back svg { width: 22px; height: 22px; }
+
+  .deck-head { flex-wrap: wrap; padding-top: 4px; }
+  .deck-head .title { font-size: 20px; }
+  .deck-head .heading .count { margin: 0; }
+  .deck-sides { flex: 1 0 100%; display: flex; gap: 6px; }
+  .deck-sides .switch { flex: 1; } .deck-sides .switch button { flex: 1; }
+
+  .rows { width: 100%; padding: 0; background: none; border: 0; overflow: visible; }
+  .rows ul { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .rows li + li { border-top: 1px solid var(--rule); }
+  .rows li > button:first-child { min-height: 52px; padding: 0 10px 0 14px; gap: 12px; border: 0; border-radius: 0; font-size: 16px; }
+  .rows li > button:active { background: var(--rule); }
+  .rows li svg { width: 20px; height: 20px; color: var(--soft); }
+  .rows li .onward { width: 16px; height: 16px; margin-left: -4px; color: var(--edge); }
+  .rows em { font-size: 14px; }
+  .rows .set-code { flex: none; min-width: 2.8em; font-size: 13px; }
+  .rows .nav-head { padding: 12px 0 2px 4px; }
+  .rows .nav-head h2 button { height: 44px; }
+  .rows .nav-head > button { width: 44px; height: 44px; color: var(--ink); }
+  .rows .alone { margin-top: 20px; }
+
+  /* A handle says that a sheet can be pulled down. */
+  .modal::before, .sheet-bar::before { content: ''; position: absolute; z-index: 1; top: 6px; left: 50%; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: var(--edge); }
+  .modal, .sheet-bar { position: relative; }
+  .modal { position: fixed; }
+  .modal-head { padding-top: 16px; touch-action: none; }
+  .sheet-bar { padding-top: 18px; } .sheet-head { touch-action: none; }
+  .modal[data-fresh] { animation: rise .3s cubic-bezier(.32,.72,0,1); }
+  .modal[data-fresh]::backdrop { animation: veil .3s; }
+}
+@keyframes rise { from { translate: 0 100%; } }
+@keyframes veil { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .modal, .modal::backdrop { animation: none !important; } }

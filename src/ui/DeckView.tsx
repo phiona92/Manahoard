@@ -13,20 +13,24 @@ import { copyText, listContents, toBuy } from './deckActions.ts';
 import { DoctorPanel } from './Doctor.tsx';
 import { DeckMark } from './Nav.tsx';
 import { BuyList, PullList } from './Lists.tsx';
+import { BackButton, Page } from './Pages.tsx';
 import { useFactsOf } from './useFacts.ts';
 
 const SHOWN = 8;
 
-export function DeckHead({ l, st }: { l: Location; st?: DeckState }) {
+export function DeckHead({ l, st, phone, count, children }: { l: Location; st?: DeckState; phone: boolean; /** What the cards say about themselves. */ count: string; /** Buttons for the cards, on phones beside the switch. */ children?: ReactNode }) {
   const tab = useUi((s) => s.deckTab);
   const stock = useCollection((s) => s.stock);
   const inside = [...stock.values()].filter((s) => s.loc === l.id).reduce((n, s) => n + s.qty, 0);
   const hasList = !!st?.rows.length;
+  const said = tab === 'cards' && phone ? count : `${hasList ? t('listOf', { n: num(st!.want) }) : t('noListYet')}, ${t('insideN', { n: cardsText(inside) })}`;
+  const sides = <div className="switch" role="tablist" aria-label={l.name}>{(['list', 'cards'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => useUi.setState({ deckTab: x, tile: null, pile: null, marks: null })}>{t(x === 'list' ? 'tabList' : 'tabCards')}</button>)}</div>;
   return (
     <header className="deck-head">
-      <DeckMark l={l} /><div className="heading"><h2 className="title">{l.name}</h2><p className="count">{hasList ? t('listOf', { n: num(st!.want) }) : t('noListYet')}, {t('insideN', { n: cardsText(inside) })}</p></div>
-      <div className="switch" role="tablist" aria-label={l.name}>{(['list', 'cards'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => useUi.setState({ deckTab: x, tile: null, pile: null })}>{t(x === 'list' ? 'tabList' : 'tabCards')}</button>)}</div>
+      {phone && <BackButton />}<DeckMark l={l} /><div className="heading"><h2 className="title">{l.name}</h2><p className="count">{said}</p></div>
+      {!phone && sides}
       <button className="btn icon" onClick={() => open({ type: 'deckMenu', id: l.id })} aria-label={t('more')}><Ellipsis /></button>
+      {phone && <div className="deck-sides">{sides}{children}</div>}
     </header>
   );
 }
@@ -41,8 +45,8 @@ export function DeckView({ l }: { l: Location }) {
   const [full, setFull] = useState<string[]>([]);
   const inside = [...stock.values()].some((s) => s.loc === l.id && s.qty > 0);
   if (!st || !rows.length) return (
-    <div className="page"><div className="empty"><p><b>{t('noListYet')}</b></p><p>{t(inside ? 'listFromCardsHint' : 'listEmptyHint')}</p>
-      <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button><button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}>{t('addCard')}</button></div></div></div>);
+    <Page><div className="empty"><p><b>{t('noListYet')}</b></p><p>{t(inside ? 'listFromCardsHint' : 'listEmptyHint')}</p>
+      <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button><button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}>{t('addCard')}</button></div></div></Page>);
 
   const main = rows.filter((r) => r.slot.board === 'main');
   const groups: { id: string; title: string; rows: Row[] }[] = [
@@ -61,7 +65,7 @@ export function DeckView({ l }: { l: Location }) {
   const value = list.filter((s) => s.board !== 'maybe').reduce((n, s) => n + s.qty * (facts.get(s.name)?.eur ?? 0), 0);
   const buying = toBuy(decks, l.id).size > 0;
   return (
-    <div className="page deck">
+    <Page className="deck">
       <div className="deck-main">
         <section className="panel" aria-label={t('stateOf')}>
           <div className="state-head"><h3>{t('inDeckOf', { a: num(st.here), b: num(st.want - st.basic) })}</h3>{st.want - st.basic > st.here && <span className="soft">{t('stillMissing', { n: num(st.want - st.basic - st.here) })}</span>}</div>
@@ -89,7 +93,7 @@ export function DeckView({ l }: { l: Location }) {
         <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}>{t('toOverboard')}</button>
         <button className="btn full" onClick={() => void copyText(deckText(list), t('copied'))}>{t('copyList')}</button>
       </aside>
-    </div>
+    </Page>
   );
 }
 const LABELS = ['0–1', '2', '3', '4', '5', '6+'];

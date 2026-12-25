@@ -24,7 +24,7 @@ export function Trend({ names }: { names: Map<string, string> }) {
   return (
     <section className="panel trend"><h3>{t('trend')}</h3>
       <p className="trend-now"><b>{euro((spot ?? days.at(-1)!).value)}</b> <span className="soft">{date((spot ?? days.at(-1)!).day, true)}</span></p>
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${t('trend')}: ${euro(days[0]!.value)} – ${euro(days.at(-1)!.value)}`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
+      <svg ref={svg} data-still viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${t('trend')}: ${euro(days[0]!.value)} – ${euro(days.at(-1)!.value)}`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
         {axis.map((v) => <g key={v}><line className="rule" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{Math.round(v).toLocaleString(locale())}</text></g>)}
         <text x={L} y={H - 6}>{date(days[0]!.day)}</text><text x={W - R} y={H - 6} textAnchor="end">{date(days.at(-1)!.day)}</text>
         <path className="area" d={`${line}L${x(days.at(-1)!.day)} ${y(lo)}L${L} ${y(lo)}Z`} /><path className="line" d={line} />
