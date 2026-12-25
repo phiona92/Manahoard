@@ -40,6 +40,7 @@ describe('reading files', () => {
     const t = read('Deck\n1 Sol Ring (C21) 263 *F*\n4x Forest\nSB: 2 Fox, the Sly (AAA)\n// note\nMoss Fox');
     expect(t.rows.map((r) => [r.qty, r.name, r.set, r.cn, r.finish])).toEqual([[1, 'Sol Ring', 'c21', '263', 'foil'], [4, 'Forest', '', '', 'nonfoil'], [2, 'Fox, the Sly', 'aaa', '', 'nonfoil'], [1, 'Moss Fox', '', '', 'nonfoil']]);
     // A comma in the first card's name does not make it a table.
+    expect(read('1 Etched Fox (AAA) 7\n1 Fox (AAA) 7 *E*\n1 Fox (AAA) 7 etched\n1 Fox (AAA) 7 (Etched)').rows.map((r) => [r.name, r.finish])).toEqual([['Etched Fox', 'nonfoil'], ['Fox', 'etched'], ['Fox', 'etched'], ['Fox', 'etched']]);
     expect(read('1 Fox, the Sly\n2 Forest').rows.map((r) => r.name)).toEqual(['Fox, the Sly', 'Forest']);
   });
   it('understands numbers and foil in all spellings', () => {

@@ -502,7 +502,16 @@ details.add[open] { padding-bottom: 16px; }
 .order { list-style: none; margin: 12px 0 0; padding: 0; }
 .order li { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--rule); }
 .order li span:not(.mark) { flex: 1; font-weight: 500; }
-.paste.first { margin-top: 0; }
+.choices { display: grid; gap: 10px; margin: 18px 0; }
+/* Typing must not make the sheet jump. */
+.precons { min-height: 60dvh; }
+.precons h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 0 6px; background: var(--ground); color: var(--soft); }
+.precons section { margin-bottom: 14px; }
+.precons button { width: 100%; min-height: 56px; padding: 7px 0; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--rule); }
+.precons button > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.precons b { font-weight: 600; } .precons em { font-style: normal; font-size: 13px; color: var(--soft); }
+.precons i { flex: none; display: flex; gap: 3px; font-style: normal; }
+@media (hover: hover) { .precons button:hover { background: var(--rule); } }
 @media (max-width: 1000px) { .deck { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .deck-head { padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); gap: 8px; }

@@ -21,4 +21,6 @@ Shipped with the app; the full texts are in `public/licenses.txt`:
 
 Used for building and testing only: sharp (Apache-2.0), Vite, Vitest, vite-plugin-pwa, fast-check (MIT), fake-indexeddb (Apache-2.0), TypeScript (Apache-2.0).
 
+The decklists of precons come from [taw/magic-preconstructed-decks-data](https://github.com/taw/magic-preconstructed-decks-data), which MTGJSON uses as well. That repository states no licence. The lists are fetched when the catalogue is built and are not part of this repository; the app links the page each list was taken from.
+
 Card data and pictures are loaded from Scryfall and are not part of this repository.

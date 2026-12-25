@@ -114,7 +114,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
           <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map((x) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={x} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>
           <label className="check"><input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} />{t('checkRules')}</label>
           <label className="check"><input type="checkbox" checked={proxies} onChange={(e) => setProxies(e.target.checked)} />{t('allowProxies')}</label>
-          {!old && <button type="button" className="btn full spaced" onClick={() => open({ type: 'deckImport' })}>{t('importDeckList')}</button>}
+          {!old && <div className="choices"><button type="button" className="btn full" onClick={() => open({ type: 'deckImport', sold: true })}>{t('pickSold')}</button><button type="button" className="btn full" onClick={() => open({ type: 'deckImport' })}>{t('importDeckList')}</button></div>}
         </>}
         <div className="foot">
           {old && !ask && <button type="button" className="btn danger" onClick={() => (inside ? setAsk(true) : void remove('keep'))}>{t('del')}</button>}

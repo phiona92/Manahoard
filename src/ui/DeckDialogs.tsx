@@ -5,6 +5,8 @@ import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
 import { byRank } from '../domain/decks.ts';
 import type { Board } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
+import { isFirstHand } from '../domain/precons.ts';
+import type { Precon } from '../domain/precons.ts';
 import type { Match, Resolved, Table, Wanted } from '../domain/import.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
@@ -14,6 +16,7 @@ import { Modal, Seg } from './controls.tsx';
 import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
 import { DeckMark } from './Nav.tsx';
+import { PreconList } from './Precons.tsx';
 import { useFacts } from './useFacts.ts';
 
 /** One line of a decklist: how many, where they are, and what to do about it. */
@@ -76,8 +79,8 @@ export function DeckOrder() {
   );
 }
 
-/** A decklist from another site, as text or file. */
-export function DeckImport({ id }: { id?: string }) {
+/** A decklist from another site, as text or file, or one of the decks Wizards has sold. */
+export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   const { places, slots } = useCollection();
   const ready = useCatalog((s) => s.state === 'ready');
   const deck = id ? places.get(id) : undefined;
@@ -87,6 +90,9 @@ export function DeckImport({ id }: { id?: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'empty'>('idle');
   const [have, setHave] = useState<'list' | 'cards'>('list');
   const [lead, setLead] = useState('');
+  const [picking, setPicking] = useState(!!sold);
+  const [find, setFind] = useState('');
+  const [precon, setPrecon] = useState<Precon | null>(null);
   const { scan } = usePrefs.getState();
   const load = async (s: string, file?: string) => {
     setState('busy');
@@ -98,9 +104,15 @@ export function DeckImport({ id }: { id?: string }) {
     setState('idle');
   };
   const old = deck ? slots.filter((s) => s.deck === deck.id) : [];
+  const first = () => open({ type: 'location', kind: 'deck' });
+  if (!got && picking) return (
+    <Modal title={t('soldTitle')} back={sold ? first : () => setPicking(false)} onClose={close}>
+      <PreconList find={find} setFind={setFind} busy={state === 'busy'} onPick={(p) => { setPrecon(p); if (!deck) setName(p.name); void load(p.list); }} />
+    </Modal>);
   if (!got) return (
-    <Modal title={deck ? t('pasteList') : t('deckImportTitle')} back={deck ? undefined : () => open({ type: 'location', kind: 'deck' })} onClose={close}>
-      <label className="paste first">{t('deckPaste')}<textarea rows={9} value={text} placeholder={'Commander\n1 …\n\nDeck\n1 Sol Ring\n1 …'} onChange={(e) => setText(e.target.value)} /></label>
+    <Modal title={deck ? t('pasteList') : t('deckImportTitle')} back={deck ? undefined : first} onClose={close}>
+      <button className="btn full" onClick={() => setPicking(true)}>{t('pickSold')}</button>
+      <label className="paste">{t('deckPaste')}<textarea rows={9} value={text} placeholder={'Commander\n1 …\n\nDeck\n1 Sol Ring\n1 …'} onChange={(e) => setText(e.target.value)} /></label>
       <p className="soft">{t('deckPasteHint')}</p>
       {/^https?:\/\//.test(text.trim()) && <p className="hint warn flat">{t('noLinks')}</p>}
       {state === 'empty' && <p className="hint warn flat" role="alert">{t('unreadable')}</p>}
@@ -125,9 +137,10 @@ export function DeckImport({ id }: { id?: string }) {
     toast(t('listRead', { n: num(total) }), true);
   };
   return (
-    <Modal title={deck?.name ?? t('deckImportTitle')} back={() => setGot(null)} onClose={close}>
+    <Modal title={deck?.name ?? t('deckImportTitle')} back={() => { setGot(null); if (precon) { setPrecon(null); if (!deck) setName(''); } }} onClose={close}>
       {!deck && <div className="fields"><label className="wide">{t('name')}<input className="text" value={name} maxLength={60} placeholder={t('newDeck')} onChange={(e) => setName(e.target.value)} /></label></div>}
       <p className="tags"><span className="tag good">{t('nCards', { n: num(total) })}</span>{guessed.length > 0 && <span className="tag warn">{t('check2', { n: num(guessed.length) })}</span>}{lost.length > 0 && <span className="tag bad">{t('missing2', { n: num(lost.length) })}</span>}</p>
+      {precon && <p className="soft">{[precon.type, precon.set, precon.released.slice(0, 4)].join(' · ')}{precon.source && <><br /><a href={precon.source} target="_blank" rel="noreferrer">{t(isFirstHand(precon.source) ? 'listByWizards' : 'listFrom', { h: new URL(precon.source).hostname })}</a></>}</p>}
       {guessed.length > 0 && <p className="soft">{guessed.join(', ')}</p>}
       {lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{lost.map((r) => r.name).join(', ')}</b></span></p>}
       {!leads && <div className="fields spaced"><label className="wide">{t('whoLeads')}<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">{t('nobody')}</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label></div>}

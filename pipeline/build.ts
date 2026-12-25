@@ -20,6 +20,8 @@ import { RECIPE, WORDS } from '../scanner/hash.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
 import { fingerprints } from './scan.ts';
 import type { SfCard } from './convert.ts';
+import { PRECONS_URL, lookup, precons } from './precons.ts';
+import type { RawDeck } from './precons.ts';
 
 const headers = { 'User-Agent': 'manahoard-catalog/1.0', Accept: 'application/json;q=0.9,*/*;q=0.8' };
 const OUT = 'public/data';
@@ -97,6 +99,34 @@ async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
   return out;
 }
 
+/** Decks as they are sold. They are an extra: if the source is down, yesterday's stay, and prices still go out. */
+async function sold(core: DatabaseSync): Promise<CatalogFile | undefined> {
+  try {
+    const path = `${TMP}/precons.json`;
+    if (!existsSync(path) || Date.now() - statSync(path).mtimeMs > 72e6) {
+      const r = await fetch(PRECONS_URL, { headers });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      writeFileSync(path, await r.text());
+    }
+    const { decks, dropped } = precons(JSON.parse(readFileSync(path, 'utf8')) as RawDeck[], lookup(core));
+    if (decks.length < 700) throw new Error(`only ${decks.length} decks are usable`);
+    console.log(`${decks.length} decks as sold, ${dropped.length} left out${dropped.length ? `: ${dropped.slice(0, 10).join(', ')}` : ''}`);
+    return publish('decks', Buffer.from(JSON.stringify(decks)));
+  } catch (e) {
+    console.warn(`::warning::No new list of decks: ${e instanceof Error ? e.message : e}`);
+  }
+  if (!reuse) return undefined;
+  try {
+    const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
+    const f = ((await (await fetch(new URL('manifest.json', base), { headers })).json()) as Manifest).decks;
+    if (!f) return undefined;
+    const b = new Uint8Array(await (await fetch(new URL(f.name, base), { headers })).arrayBuffer());
+    if (createHash('sha256').update(b).digest('hex') !== f.sha256) return undefined;
+    writeFileSync(`${OUT}/${f.name}`, b);
+    return f;
+  } catch { return undefined; }
+}
+
 mkdirSync(TMP, { recursive: true });
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -129,6 +159,7 @@ if (old) {
 const file = new DatabaseSync(`${TMP}/core.sqlite`, { readOnly: true });
 const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; sid: string }[];
 const looks = (file.prepare('SELECT sid FROM look ORDER BY id').all() as { sid: string }[]).map((r) => r.sid);
+const decks = await sold(file);
 file.close();
 const at = new Map(rows.map((r) => [r.sid, r.id]));
 const regular = new Uint32Array(rows.length + 1), foil = new Uint32Array(rows.length + 1);
@@ -145,7 +176,7 @@ if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a pric
 const hashes = await fingerprints(looks, known, headers);
 const scan = packScan(looks, hashes);
 writeFileSync(SCAN_CACHE, scan);
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE } };
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!, ...(decks ? [decks] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);
