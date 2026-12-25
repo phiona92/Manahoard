@@ -96,6 +96,7 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Weichzeichnen und Verkleinern** sind umgeschrieben: rund ein Viertel weniger Zeit je Bild, auf 104 Testbildern bis auf die letzte Stelle gleiche Ergebnisse.
 - **Der Tonausgang** wird beim Verlassen des Scanners und bei abgeschaltetem Ton angehalten. Vorher lief er in der ganzen App weiter.
 - **Ergebnis** in Chromium mit simulierter 4K-Kamera, zitternder Hand und 6 Karten in 40 s: 64 statt 155 Erkennungen, 8,2 statt 25,8 s Rechenzeit, 6 statt 155 volle Kopien. Alle Karten richtig, vom Hinlegen bis zum Zählen im Mittel 1,5 statt 1,6 s.
+- **Standby:** Nach 60 s ohne neue Karte und ohne Berührung gehen Kamera und Licht aus, und das Display darf wieder dunkel werden. Antippen startet dieselbe Kamera, samt Licht. Eine Karte, die noch daliegt, zählt danach nicht noch einmal.
 - **Bleibt:** Kamera in 4K und Bildschirm. Weniger Auflösung würde das Lesen der Nummer verschlechtern.
 
 ## Entscheidungen
@@ -188,5 +189,6 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - Ordnerauswahl auf Android mit Cloud-Ordnern
 - Synchronisation mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist sie bisher mit einem simulierten Ordner
 - Bilderkennung mit echten Fotos (Phase 0b)
+- Standby auf dem iPhone: Fragt Safari beim Weiterscannen erneut nach der Kamera?
 - Akkuverbrauch auf dem iPhone: vorher und nachher je 20 Minuten scannen. Gemessen ist bisher nur die Rechenzeit
 - Verkleinern des Kamerabilds direkt durch den Grafikchip in Safari: Erkennt der Scanner dort genauso gut?

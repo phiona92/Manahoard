@@ -13,6 +13,8 @@ import { Still } from '../domain/still.ts';
 const WORK = 480;
 /** Milliseconds between two glances while nothing happens. A hand is in the picture well before the card it brings. */
 const GLANCE = 200;
+/** Milliseconds without a new card or a touch until the camera goes off. */
+const STANDBY = 60_000;
 export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
 export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
 export type Read = (s: Strip, options: Imprint[], old: OldImprint[], type: string, langs: string[]) => Promise<Pick<Answer, 'read' | 'tongue'>>;
@@ -45,7 +47,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   const [cam, setCam] = useState<{ stream: MediaStream; list: MediaDeviceInfo[]; id: string; torch: boolean } | null>(null);
   const [light, setLight] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
-  const [state, setState] = useState<'starting' | 'loading' | 'on' | 'off'>('starting');
+  const [state, setState] = useState<'starting' | 'loading' | 'on' | 'off' | 'asleep'>('starting');
   const [seen, setSeen] = useState<Seen | null>(null);
   const [size, setSize] = useState<[number, number]>([3, 4]);
   /** Seconds since the last card, to know when help is due. */
@@ -55,14 +57,14 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   const still = useRef(new Still());
   const worker = useRef<Worker | null>(null);
   const cards = useRef(new Int32Array());
-  const busy = useRef(false), began = useRef(0);
+  const busy = useRef(false), began = useRef(0), touched = useRef(0);
   const grab = useRef(canvas(2, 2)), small = useRef(canvas(2, 2));
   const now = useRef({ paused, photos, onCard });
   now.current = { paused, photos, onCard };
   const stream = useRef<MediaStream | null>(null);
   const alive = useRef(true);
 
-  const start = useCallback(async (id: string | null) => {
+  const start = useCallback(async (id: string | null, relight = false) => {
     setTrouble(null);
     setState('starting');
     stream.current?.getTracks().forEach((x) => x.stop());
@@ -87,6 +89,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     if (!v) return;
     v.srcObject = s;
     await v.play().catch(() => undefined);
+    if (relight) await track.applyConstraints({ advanced: [{ torch: true } as MediaTrackConstraintSet] }).then(() => setLight(true), () => undefined);
     if (!worker.current) {
       setState('loading');
       // On a first visit the catalogue may still be on its way.
@@ -183,6 +186,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
         // A short break between pictures saves battery and is not noticeable. Without any change it gets longer, see Steady.rest.
         return later(40);
       }
+      touched.current = performance.now();
       const again = steady.current.repeat;
       void take(data).then((p) => now.current.onCard(p, again, read)).catch(() => undefined).finally(() => {
         steady.current.next();
@@ -196,6 +200,27 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     return () => { live = false; clearTimeout(timer); };
   }, [state, take, read, sharp]);
 
+  // A phone left lying would otherwise keep camera and screen on until the battery is empty.
+  useEffect(() => {
+    if (state !== 'on') return;
+    let timer: ReturnType<typeof setTimeout>;
+    const touch = () => { touched.current = performance.now(); };
+    const check = () => {
+      const left = touched.current + STANDBY - performance.now();
+      if (left > 0) { timer = setTimeout(check, left); return; }
+      stream.current?.getTracks().forEach((x) => x.stop());
+      if (video.current) video.current.srcObject = null;
+      setSeen(null);
+      setIdle(0);
+      setState('asleep');
+    };
+    touch();
+    check();
+    addEventListener('pointerdown', touch);
+    addEventListener('keydown', touch);
+    return () => { clearTimeout(timer); removeEventListener('pointerdown', touch); removeEventListener('keydown', touch); };
+  }, [state]);
+
   // The screen must not go dark between two cards.
   useEffect(() => {
     if (state !== 'on' || !('wakeLock' in navigator)) return;
@@ -207,5 +232,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   }, [state]);
 
   const torch = async () => { const on = !light; try { await cam!.stream.getVideoTracks()[0]!.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }); setLight(on); } catch { /* the camera changed its mind */ } };
-  return { video, cam, light, torch, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => { if (!seen) return Promise.resolve(null); sharp(); return take(seen); }, /** Lets the same card count again. */ forget: () => steady.current.next(true) };
+  /** Goes on after standby, with the same camera and light. */
+  const resume = () => start(cam?.id || null, light);
+  return { video, cam, light, torch, resume, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => { if (!seen) return Promise.resolve(null); sharp(); return take(seen); }, /** Lets the same card count again. */ forget: () => steady.current.next(true) };
 }
