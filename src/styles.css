@@ -535,6 +535,9 @@ a.btn { text-decoration: none; }
 /* ---- names, marking, sets ---- */
 .name { display: block; margin-top: 6px; height: 17px; font-size: 13px; line-height: 17px; font-weight: 500; text-align: left; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name + .caption { padding-top: 1px; }
+/* Holding a card marks it instead of opening the menu for pictures or dragging the picture away. */
+.owned .card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.owned .card img { -webkit-user-drag: none; }
 .tick { position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: rgb(16 18 21 / .5); color: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 .tick svg { width: 16px; height: 16px; stroke-width: 3; }
 [data-mark] .tick { background: var(--pick); }
