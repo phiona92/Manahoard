@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'manifests', apply: 'build',
       generateBundle() { for (const icon of ICONS) this.emitFile({ type: 'asset', fileName: manifestName(icon), source: JSON.stringify(manifest(icon)) }); },
       // Ahead of theme.js, which points it to the chosen icon.
-      transformIndexHtml: () => [{ tag: 'link', attrs: { rel: 'manifest', href: `./${manifestName('goblin')}`, 'data-icon': './manifest-*.webmanifest' }, injectTo: 'head-prepend' }],
+      transformIndexHtml: () => [{ tag: 'link', attrs: { rel: 'manifest', href: `./${manifestName('neutral')}`, 'data-icon': './manifest-*.webmanifest' }, injectTo: 'head-prepend' }],
     },
     VitePWA({
       registerType: 'prompt',

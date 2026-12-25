@@ -7,5 +7,5 @@
   document.documentElement.dataset.theme = d ? 'dark' : 'light';
   document.documentElement.toggleAttribute('data-oled', t === 'oled');
   // As early as this, or the browser reads the manifest with the default icon first and sets an installed app back to it.
-  if (/^(dragon|squirrel|kraken|neutral)$/.test(p.icon)) document.querySelectorAll('link[data-icon]').forEach(function (l) { l.href = l.getAttribute('data-icon').replace('*', p.icon); });
+  if (/^(goblin|dragon|squirrel|kraken)$/.test(p.icon)) document.querySelectorAll('link[data-icon]').forEach(function (l) { l.href = l.getAttribute('data-icon').replace('*', p.icon); });
 })();
