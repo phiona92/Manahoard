@@ -20,8 +20,12 @@ export function wake() {
 async function prepare(into: Partial<Record<Tier, AudioBuffer>>, rate: number) {
   for (const tier of [1, 2, 3] as const) try { into[tier] = await render(tier, rate); } catch { /* the plain tone has to do */ }
 }
-/** An open audio output draws power even in silence. */
-export const hush = () => void audio?.suspend().catch(() => undefined);
+/** An open audio output draws power even in silence. A sound cut short must not go on once it opens again. */
+export function hush() {
+  playing?.source.stop();
+  playing = null;
+  void audio?.suspend().catch(() => undefined);
+}
 
 export function chime(tier: Tier) {
   if (!audio || audio.state !== 'running') return;
