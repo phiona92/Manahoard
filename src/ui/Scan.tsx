@@ -7,7 +7,7 @@ import type { Versions } from '../data/client.ts';
 import { commit, db, openCollection, useCollection } from '../data/db.ts';
 import { imprint, oldImprint } from '../../scanner/imprint.ts';
 import { isBasic } from '../domain/decks.ts';
-import { choose, priceOf, settle, startFinish, sumUp } from '../domain/scans.ts';
+import { choose, priceOf, settle, startFinish, sumUp, tierOf } from '../domain/scans.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
@@ -25,27 +25,11 @@ import { CardArt } from './CardArt.tsx';
 import { languages } from './Dialogs.tsx';
 import { ScanEdit } from './ScanEdit.tsx';
 import { ScanMenu } from './ScanMenu.tsx';
+import { beep, chime, hush, wake } from './sound.ts';
 
 export const setScan = (p: Partial<ScanPrefs>) => usePrefs.setState((s) => ({ scan: { ...s.scan, ...p } }));
 const KEPT_PHOTOS = 100;
 const NONE: ScanItem[] = [];
-
-/** A short tone, because iPhones cannot vibrate for a web page. */
-let audio: AudioContext | null = null;
-/** An open audio output draws power even in silence. */
-const hush = () => void audio?.suspend().catch(() => undefined);
-function wake() { if (usePrefs.getState().scan.sound) try { audio ??= new AudioContext(); void audio.resume(); } catch { /* no sound then */ } }
-function beep(high: boolean) {
-  if (!audio || audio.state !== 'running') return;
-  const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime;
-  o.frequency.value = high ? 1320 : 660;
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(0.16, at + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
-  o.connect(g).connect(audio.destination);
-  o.start(at);
-  o.stop(at + 0.14);
-}
 
 export const patch = (x: ScanItem, p: Partial<ScanItem>) => db.scans.update(x.id!, p);
 
@@ -75,7 +59,7 @@ export default function Scan({ check }: { check?: string }) {
     const found = await lookUp(p.seen.look!, usePrefs.getState().cards);
     if (!found) return;
     // The same card again is either a second copy or just a hand that passed by. Only its owner knows.
-    if (repeat && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(false); return; }
+    if (repeat && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(); return; }
     setAgain(null);
     let { print, open } = choose(found.prints, o.set, now), lang = o.lang, foil = o.foil;
     // The picture tells the card, the line at the bottom which printing it is. Glare can mislead the picture, so all printings are asked.
@@ -102,7 +86,8 @@ export default function Scan({ check }: { check?: string }) {
     }
     await db.scans.add({ at: Date.now(), name: found.name, local: found.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, lang, finish, cond: 'NM', qty: 1, open: open && !check, ...(check ? { check } : {}), line: p.line, ...(shot ? { shot } : {}) });
     setFlash((n) => n + 1);
-    if (o.sound) beep(true);
+    // Whoever hides prices does not want to hear them either.
+    if (o.sound) chime(usePrefs.getState().prices ? tierOf({ finish, eur: print.eur, eurFoil: print.eurFoil }) : 1);
     navigator.vibrate?.(35);
   }, [check]);
   const c = useScanner({ camera: scan.camera, paused: list || menu || edit !== null || ask || result || sorting, photos: scan.photos, onCard });

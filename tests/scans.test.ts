@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { choose, priceOf, startFinish, sumUp } from '../src/domain/scans.ts';
+import { choose, priceOf, startFinish, sumUp, tierOf } from '../src/domain/scans.ts';
 import type { ScanItem } from '../src/domain/scans.ts';
 import { Steady } from '../src/domain/steady.ts';
 
 const print = (set: string, cn = '1') => ({ set, cn, sid: '', eur: 1, eurFoil: 5, flags: 3 });
 const item = (x: Partial<ScanItem> = {}): ScanItem => ({ at: 0, name: 'Fox', local: null, set: 'aaa', cn: '1', sid: '', eur: 1, eurFoil: 5, lang: 'en', finish: 'nonfoil', cond: 'NM', qty: 1, open: false, ...x });
+
+describe('fanfare', () => {
+  it('goes by the price of the version at hand', () => {
+    const at = (finish: ScanItem['finish'], eur: number | null, eurFoil: number | null = null) => tierOf({ finish, eur, eurFoil });
+    expect([at('nonfoil', 0.3), at('nonfoil', 1), at('nonfoil', 1.01), at('nonfoil', 10), at('nonfoil', 10.01)]).toEqual([1, 1, 2, 2, 3]);
+    expect([at('foil', 0.3, 12), at('nonfoil', 0.3, 12), at('nonfoil', null, 12), at('foil', 12)]).toEqual([3, 1, 1, 1]);
+  });
+});
 
 describe('choosing a printing', () => {
   it('is settled if there is only one, or only one in the fixed set', () => {

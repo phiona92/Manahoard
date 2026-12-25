@@ -46,6 +46,8 @@ export function startFinish(flags: number, wantFoil: boolean): Finish {
   return wantFoil && has.foil ? 'foil' : has.nonfoil ? 'nonfoil' : has.foil ? 'foil' : has.etched ? 'etched' : 'nonfoil';
 }
 export const priceOf = (x: Pick<ScanItem, 'finish' | 'eur' | 'eurFoil'>) => (x.finish === 'nonfoil' ? x.eur : x.finish === 'foil' ? x.eurFoil : null);
+/** How much fuss a card deserves when it is scanned: more than one euro, more than ten. */
+export const tierOf = (x: Parameters<typeof priceOf>[0]) => { const eur = priceOf(x) ?? 0; return eur > 10 ? 3 : eur > 1 ? 2 : 1; };
 export function sumUp(pile: ScanItem[]) {
   return { cards: pile.reduce((n, x) => n + x.qty, 0), open: pile.filter((x) => x.open).length, value: pile.reduce((n, x) => n + x.qty * (priceOf(x) ?? 0), 0) };
 }
