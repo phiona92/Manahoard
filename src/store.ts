@@ -41,7 +41,7 @@ export type Dialog =
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
-  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
+  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */

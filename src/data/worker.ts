@@ -3,6 +3,7 @@ import init from '@sqlite.org/sqlite-wasm';
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { RECIPE } from '../../scanner/hash.ts';
 import type { Lookup } from '../domain/import.ts';
+import type { Precon } from '../domain/precons.ts';
 import { Catalog } from './catalog.ts';
 import type { Browse, OwnedTile, Sort } from './catalog.ts';
 import { SCHEMA, unpackScan } from './schema.ts';
@@ -94,7 +95,8 @@ async function load() {
     const m = (await r.json()) as Manifest;
     if (m.schema !== SCHEMA) { if (!open) post({ status: { state: 'failed', reason: 'outdated' } }); return; }
     const files = [m.core, ...chosen(m), m.prices];
-    if (open && names(files) === names(used)) return;
+    // The files that are only loaded on demand may have changed all the same.
+    if (open && names(files) === names(used)) { current = m; await store.put(MANIFEST, new Response(JSON.stringify(m))).catch(() => undefined); return; }
     const total = files.reduce((n, f) => n + f.size, 0);
     let done = 0;
     const got = new Map<string, Blob>();
@@ -108,13 +110,24 @@ async function load() {
     try {
       for (const [name, blob] of got) await store.put(base + name, new Response(blob));
       await store.put(MANIFEST, new Response(JSON.stringify(m)));
-      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
+      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : []), ...(m.decks ? [m.decks] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
     } catch { /* storage full: works now, loads again next time */ }
   } catch (e) {
     if (!open) post({ status: { state: 'failed', reason: e instanceof Damaged ? 'damaged' : !navigator.onLine || e instanceof TypeError ? 'offline' : 'other' } });
   } finally {
     ready(false);
   }
+}
+
+/** A file that is only loaded once it is needed, and kept from then on. */
+async function extra(f: CatalogFile) {
+  const store = await caches.open(STORE);
+  let blob = await (await store.match(base + f.name))?.blob();
+  if (!blob) {
+    blob = await download(f, () => undefined);
+    await store.put(base + f.name, new Response(blob)).catch(() => undefined);
+  }
+  return unpack(blob);
 }
 
 let loading: Promise<void> | null = null;
@@ -138,14 +151,9 @@ const api: Record<string, (...a: never[]) => unknown> = {
   scanIndex: async () => {
     const f = current?.scan;
     if (f?.recipe !== RECIPE) return null;
-    const store = await caches.open(STORE);
-    let blob = await (await store.match(base + f.name))?.blob();
-    if (!blob) {
-      blob = await download(f, () => undefined);
-      await store.put(base + f.name, new Response(blob)).catch(() => undefined);
-    }
-    return { hashes: unpackScan(await unpack(blob)).hashes, cards: open!.lookCards() };
+    return { hashes: unpackScan(await extra(f)).hashes, cards: open!.lookCards() };
   },
+  precons: async () => (current?.decks ? JSON.parse(new TextDecoder().decode(await extra(current.decks))) as Precon[] : null),
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
   searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),

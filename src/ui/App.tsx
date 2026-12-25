@@ -315,7 +315,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'edit' && <EditDialog />}
       {d?.type === 'slot' && <SlotDialog id={d.id} />}
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}
-      {d?.type === 'deckImport' && <DeckImport id={d.id} />}
+      {d?.type === 'deckImport' && <DeckImport id={d.id} sold={d.sold} />}
       {d?.type === 'deckOrder' && <DeckOrder />}
       {d?.type === 'handoff' && <HandoffDialog id={d.id} />}
     </div>

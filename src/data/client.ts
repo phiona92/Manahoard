@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Info } from '../domain/doctor.ts';
+import type { Precon } from '../domain/precons.ts';
 import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 import { usePrefs } from '../store.ts';
@@ -53,6 +54,8 @@ export const look = (id: number, prefer: string) => call<Look | null>('look', id
 export type Versions = NonNullable<ReturnType<import('./catalog.ts').Catalog['versions']>>;
 export const versions = (set: string, cn: string, prefer: string) => call<Versions | null>('versions', set, cn, prefer);
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
+/** Decks as they are sold; null if the published catalogue has none yet. */
+export const precons = () => call<Precon[] | null>('precons');
 export const forgetCatalog = () => call<boolean>('forget');
 export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
 export type Offer = Row & { owned: number };

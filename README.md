@@ -11,6 +11,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
 - Check a real deck by scanning it: what is missing, what does not belong
 - Deck doctor: suggests cards from your own folders, or fills a whole Commander deck with them; deck ideas from the commanders you own
+- Start a deck from any precon since the nineties: pick it from a list by year, commander and colours
 - Wish list with price limits, and trading with friends through QR codes that hold nothing but what one is looking for
 - Special versions (showcase, borderless, serialized and more) shown one by one or combined, sorted by price if you like
 - Overview of value over time, colours and spare copies, test hands, missing cards of a set

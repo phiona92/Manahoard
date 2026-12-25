@@ -178,6 +178,10 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Die gewählte Kachel hat keinen Eintrag im Verlauf.** Ihr Blatt verdeckt die Seite nicht, und jede angetippte Karte würde den Verlauf verlängern.
 - **Sortieren, Stapeln, Rückgängig und „Ordner bearbeiten“** liegen am Handy in einem Menü mit Beschriftung statt in vier kleinen Knöpfen ohne. So bleibt Platz für den Namen des Ordners.
 - **Suche und Scrollposition:** Wer zur Ordnerliste zurückgeht, beendet die Suche, denn sonst wirkt der nächste Ordner leer. Zum Katalog kommt sie mit. „Zurück“ und die Tabs finden die alte Scrollposition wieder, ein neu geöffneter Ordner beginnt oben.
+- **Precons** (Wunsch vom 25.12.2026) stehen bei „Neues Deck“ und im Deckimport zur Auswahl: je Jahr Name, Commander und Farben, zuerst nur Commander, auf Wunsch alle. 897 Decks, davon 206 für Commander, gepackt 0,36 MB. Geladen wird die Datei erst beim Öffnen der Auswahl.
+- **Quelle der Precons:** Wizards veröffentlicht Decklisten nur als Artikel, nicht als Daten. Genommen wird `taw/magic-preconstructed-decks-data`, aus dem auch MTGJSON seine Decks lädt (`mtgjson5/providers/github/provider.py`). Von den 206 Commander-Decks verweisen 195 auf den Artikel von Wizards, 11 auf mtg.wiki. Die App verlinkt die Quelle bei jedem Deck. Das Repo nennt keine Lizenz, deshalb liegt nichts davon in unserem.
+- **Precons werden beim Bauen geprüft:** Kennt Scryfall eine Karte nicht oder hat ein Commander-Deck nicht genau 100 Karten samt Commander, fällt das Deck weg. Am 25.12.2026 fiel keines weg. Fällt die Quelle aus, bleiben die Decks vom Vortag, und die Preise erscheinen trotzdem.
+- **Ein Precon ist eine Textliste** mit Auflage und Foil und nimmt denselben Weg wie eine eingefügte. Nicht dabei sind Jumpstart, Secret Lair Drops ohne Deck, Landpakete, Willkommensdecks und rein digitale Decks.
 
 ## Noch zu prüfen
 

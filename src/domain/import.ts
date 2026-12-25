@@ -119,8 +119,9 @@ export function readList(text: string): Table {
     if (category && !/^foil$/i.test(category)) b = category.split(',').map(boardOf).find((x) => x && x !== 'main') ?? b;
     const n = /^(\d+)\s*x?\s+/i.exec(s);
     if (n) s = s.slice(n[0].length);
-    const finish: Finish = /\*E\*|\betched\b/i.test(s) ? 'etched' : /\*F\*|\(foil\)|\[foil\]/i.test(s) ? 'foil' : 'nonfoil';
-    s = s.replace(/\*[A-Z]+\*|\(foil\)|\[foil\]/gi, '').replace(/\s+[\[{^#].*$/, '').trim();
+    // Not just anywhere: there are cards called Etched Oracle and Etched Champion.
+    const finish: Finish = /\*E\*|[([](foil )?etched[)\]]|\d\S*\s+etched$/i.test(s) ? 'etched' : /\*F\*|\(foil\)|\[foil\]/i.test(s) ? 'foil' : 'nonfoil';
+    s = s.replace(/\*[A-Z]+\*|\(foil\)|\[foil\]|[([](foil )?etched[)\]]/gi, '').replace(/(\d\S*)\s+etched$/i, '$1').replace(/\s+[\[{^#].*$/, '').trim();
     const p = /\s+\(([A-Za-z0-9_]{2,6})\)(?:\s+(\S+))?\s*$/.exec(s);
     const name = (p ? s.slice(0, p.index) : s).trim();
     if (name) push(i + 1, raw, name, n ? Number(n[1]) : 1, b, p?.[1], p?.[2], finish);

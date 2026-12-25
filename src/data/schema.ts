@@ -59,7 +59,7 @@ export const stylesOf = (flags: number): Style[] => STYLES.filter((s) => flags &
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
-export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number } }
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile }
 
 /**
  * Scanner file: number of looks, then for each the 16 bytes of the print whose picture it was made from,
