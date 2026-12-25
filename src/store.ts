@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import { NO_FILTERS } from './domain/filters.ts';
 import type { Filters } from './domain/filters.ts';
+import type { Notice } from './domain/notice.ts';
 
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
+  /** When each notice about the safety of the data was closed. */ closed: Partial<Record<Notice, number>>;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
 export interface ScanPrefs { /** Suggest a place for each card instead of putting all in one. */ auto: boolean; /** Suggestions fill decks first. */ fill: boolean; lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
@@ -16,7 +18,7 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
   try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }

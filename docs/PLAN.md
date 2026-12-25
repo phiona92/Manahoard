@@ -82,7 +82,7 @@ interface Move {              // unveränderlich
 - Orte, Decks und Deckplätze: Der letzte Schreiber gewinnt je Eintrag, Löschungen bleiben als Vermerk stehen.
 - Eine Geräte-ID lebt und stirbt mit ihrem Speicher. Nach einer Neuinstallation gibt es eine neue, sonst würde ein leeres Gerät seinen alten Stand überschreiben.
 
-Grenze: Importieren zwei Geräte vor dem ersten Sync **verschiedene** Exporte, kann die App das nicht von echten Zugängen unterscheiden. Haben Datei und Gerät beim ersten Abgleich nichts gemeinsam, fragt sie deshalb, ob die Datei gilt oder beide zusammengezählt werden.
+Grenze: Importieren zwei Geräte vor dem ersten Sync **verschiedene** Exporte, kann die App das nicht von echten Zugängen unterscheiden. Haben Datei und Gerät bei der ersten Synchronisation nichts gemeinsam, fragt sie deshalb, ob die Datei gilt oder beide zusammengezählt werden.
 
 ## 5. Scanner
 
@@ -148,7 +148,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 | 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
 | 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
 | 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
-| 4 ✓ | Abgleich über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
+| 4 ✓ | Synchronisation über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
 | 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, Sammlernummer, Set, Sprache, Foil und The List liest er ab Jahrgang 2014 ✓, Deck per Scan prüfen ✓, Einsortier-Modus ✓, Nummern der Karten von 1998 bis 2014 ✓ | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
 

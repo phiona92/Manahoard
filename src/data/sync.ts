@@ -25,8 +25,9 @@ interface Sync {
   trouble: Trouble | null; /** When this device last agreed with the file. */ last: number | null;
   /** Latest change the file is known to have. */ mark: string;
   choice: Choice | null;
+  /** The settings of the last visit have been read. */ known: boolean;
 }
-export const useSync = create<Sync>(() => ({ mode: 'off', folder: '', busy: false, asleep: false, trouble: null, last: null, mark: '', choice: null }));
+export const useSync = create<Sync>(() => ({ mode: 'off', folder: '', busy: false, asleep: false, trouble: null, last: null, mark: '', choice: null, known: false }));
 const set = useSync.setState;
 
 let handle: Handle | null = null;
@@ -195,7 +196,7 @@ export async function startSync() {
   started = true;
   const [mode, folder, mark, last] = await db.meta.bulkGet(['syncMode', 'syncFolder', 'syncMark', 'syncLast']);
   handle = (folder?.handle as Handle | undefined) ?? null;
-  set({ mode: (mode?.value as Sync['mode'] | undefined) ?? 'off', folder: folder?.value ?? '', mark: mark?.value ?? '', last: last ? Number(last.value) : null });
+  set({ mode: (mode?.value as Sync['mode'] | undefined) ?? 'off', folder: folder?.value ?? '', mark: mark?.value ?? '', last: last ? Number(last.value) : null, known: true });
   void syncNow();
   let timer: ReturnType<typeof setTimeout>;
   useCollection.subscribe((c, old) => {

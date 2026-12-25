@@ -270,5 +270,6 @@ function keep() {
   changed = true;
   if (asked) return;
   asked = true;
-  void navigator.storage?.persist?.().catch(() => undefined);
+  void protect();
 }
+export const protect = async () => { await navigator.storage?.persist?.().catch(() => undefined); };
