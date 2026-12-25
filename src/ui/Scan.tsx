@@ -32,7 +32,9 @@ const NONE: ScanItem[] = [];
 
 /** A short tone, because iPhones cannot vibrate for a web page. */
 let audio: AudioContext | null = null;
-function wake() { try { audio ??= new AudioContext(); void audio.resume(); } catch { /* no sound then */ } }
+/** An open audio output draws power even in silence. */
+const hush = () => void audio?.suspend().catch(() => undefined);
+function wake() { if (usePrefs.getState().scan.sound) try { audio ??= new AudioContext(); void audio.resume(); } catch { /* no sound then */ } }
 function beep(high: boolean) {
   if (!audio || audio.state !== 'running') return;
   const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime;
@@ -63,7 +65,8 @@ export default function Scan({ check }: { check?: string }) {
   const [ask, setAsk] = useState(false);
   const pileRef = useRef(pile);
   pileRef.current = pile;
-  useEffect(() => { void openCollection(); wake(); addEventListener('pointerdown', wake); return () => removeEventListener('pointerdown', wake); }, []);
+  useEffect(() => { void openCollection(); addEventListener('pointerdown', wake); return () => { removeEventListener('pointerdown', wake); hush(); }; }, []);
+  useEffect(() => { if (scan.sound) wake(); else hush(); }, [scan.sound]);
   const say = (s: string) => { setNote(s); setTimeout(() => setNote(''), 2200); };
 
   const onCard = useCallback(async (p: Photo, repeat: boolean, read: Read) => {

@@ -2,6 +2,8 @@ import type { Seen } from '../data/scanWorker.ts';
 
 /** Pictures without the last card before it may count once more. */
 const GONE = 4;
+/** Pictures of something unreadable before the scanner slows down. */
+const STUCK = 12;
 
 export type Phase = 'looking' | 'reading' | 'locked';
 /**
@@ -19,6 +21,22 @@ export class Steady {
   /** The card before this one was the same; whoever counts should ask. */
   repeat = false;
   private before: number | null = null;
+
+  /** A new card was seen once. Only the next picture can confirm it, so only that one is needed in full sharpness. */
+  get close(): boolean { return this.phase !== 'locked' && this.done === null && this.last !== null; }
+  /** The card that has just been counted still lies there. */
+  get lies(): boolean { return this.phase !== 'locked' && this.done !== null && this.last !== null && this.empty === 0; }
+  /**
+   * How many milliseconds the answer to an unchanged picture can wait; 0 while every picture counts. A look now and
+   * then stays, because a change can be too faint to notice.
+   */
+  get rest(): number {
+    if (this.phase === 'locked') return 0;
+    if (this.lies) return 2000;
+    if (this.empty >= GONE && this.phase === 'looking') return 500;
+    // Something is there that cannot be read. Noise and focus may still help, but not at full speed.
+    return this.empty >= STUCK ? 250 : 0;
+  }
 
   /** Returns true at the moment a card is recognised. */
   see(s: Pick<Seen, 'look' | 'sure' | 'quad'>, cardOf: (look: number) => number): boolean {

@@ -10,29 +10,33 @@ export function toGray(rgba: ArrayLike<number>, w: number, h: number, channels =
   return { w, h, d };
 }
 
+/** Which pixels each of `n` equal parts of `a` to `b` covers, and how much of each. */
+function parts(n: number, a: number, b: number, size: number) {
+  const from = new Int32Array(n), to = new Int32Array(n), wide = new Float64Array(n), at = new Int32Array(n);
+  const share: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const l = a + ((b - a) * i) / n, r = a + ((b - a) * (i + 1)) / n;
+    from[i] = Math.max(0, Math.floor(l)); to[i] = Math.min(size, Math.ceil(r)); wide[i] = r - l; at[i] = share.length;
+    for (let k = from[i]!; k < to[i]!; k++) share.push(Math.min(r, k + 1) - Math.max(l, k));
+  }
+  return { from, to, wide, at, share: Float64Array.from(share) };
+}
+
 /** Mean over the covered area; the honest way to make pictures smaller. */
 export function shrink(g: Gray, w: number, h: number, x0 = 0, y0 = 0, x1 = g.w, y1 = g.h): Gray {
-  const tmp = new Float32Array(w * g.h);
-  const out = new Float32Array(w * h);
-  const span = (n: number, a: number, b: number, i: number) => [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n] as const;
   const top = Math.max(0, Math.floor(y0)), bottom = Math.min(g.h, Math.ceil(y1));
-  for (let x = 0; x < w; x++) {
-    const [a, b] = span(w, x0, x1, x);
-    const i0 = Math.max(0, Math.floor(a)), i1 = Math.min(g.w, Math.ceil(b));
-    for (let y = top; y < bottom; y++) {
-      let s = 0;
-      for (let i = i0; i < i1; i++) s += g.d[y * g.w + i]! * (Math.min(b, i + 1) - Math.max(a, i));
-      tmp[y * w + x] = s / (b - a);
-    }
+  const tmp = new Float32Array(w * g.h), out = new Float32Array(w * h), { d } = g;
+  const across = parts(w, x0, x1, g.w), down = parts(h, y0, y1, g.h);
+  for (let y = top; y < bottom; y++) for (let x = 0, row = y * g.w; x < w; x++) {
+    let s = 0;
+    for (let i = across.from[x]!, k = across.at[x]!, e = across.to[x]!; i < e; i++, k++) s += d[row + i]! * across.share[k]!;
+    tmp[y * w + x] = s / across.wide[x]!;
   }
+  const sums = new Float64Array(w);
   for (let y = 0; y < h; y++) {
-    const [a, b] = span(h, y0, y1, y);
-    const i0 = Math.max(0, Math.floor(a)), i1 = Math.min(g.h, Math.ceil(b));
-    for (let x = 0; x < w; x++) {
-      let s = 0;
-      for (let i = i0; i < i1; i++) s += tmp[i * w + x]! * (Math.min(b, i + 1) - Math.max(a, i));
-      out[y * w + x] = s / (b - a);
-    }
+    sums.fill(0);
+    for (let i = down.from[y]!, k = down.at[y]!, e = down.to[y]!; i < e; i++, k++) for (let x = 0, f = down.share[k]!, row = i * w; x < w; x++) sums[x]! += tmp[row + x]! * f;
+    for (let x = 0; x < w; x++) out[y * w + x] = sums[x]! / down.wide[y]!;
   }
   return { w, h, d: out };
 }
@@ -56,8 +60,9 @@ export function warp(g: Gray, q: Quad, w: number, h: number): Gray {
   const m = homography(w, h, q);
   const d = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = project(m, x + 0.5, y + 0.5);
-    const fx = Math.min(g.w - 1.001, Math.max(0, p.x - 0.5)), fy = Math.min(g.h - 1.001, Math.max(0, p.y - 0.5));
+    // Same as project(), without an object for each pixel.
+    const u = x + 0.5, v = y + 0.5, z = m[6]! * u + m[7]! * v + 1;
+    const fx = Math.min(g.w - 1.001, Math.max(0, (m[0]! * u + m[1]! * v + m[2]!) / z - 0.5)), fy = Math.min(g.h - 1.001, Math.max(0, (m[3]! * u + m[4]! * v + m[5]!) / z - 0.5));
     const ix = fx | 0, iy = fy | 0, ax = fx - ix, ay = fy - iy, i = iy * g.w + ix;
     d[y * w + x] = (g.d[i]! * (1 - ax) + g.d[i + 1]! * ax) * (1 - ay) + (g.d[i + g.w]! * (1 - ax) + g.d[i + g.w + 1]! * ax) * ay;
   }
@@ -65,24 +70,30 @@ export function warp(g: Gray, q: Quad, w: number, h: number): Gray {
 }
 
 export function blur(g: Gray, sigma: number): Gray {
-  const r = Math.ceil(sigma * 3), k = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
-  const sum = k.reduce((a, b) => a + b);
-  const pass = (src: Float32Array, step: number, n: number, lines: number, jump: number) => {
-    const out = new Float32Array(src.length);
-    for (let l = 0; l < lines; l++) for (let i = 0; i < n; i++) {
-      let s = 0;
-      for (let j = -r; j <= r; j++) {
-        // Mirrored at the edge.
-        let t = i + j;
-        if (t < 0) t = Math.min(n - 1, -t);
-        if (t >= n) t = Math.max(0, 2 * n - 2 - t);
-        s += src[l * jump + t * step]! * k[j + r]!;
-      }
-      out[l * jump + i * step] = s / sum;
+  const { w, h } = g, r = Math.ceil(sigma * 3);
+  const k = Float64Array.from({ length: r + 1 }, (_, i) => Math.exp(-(i ** 2) / (2 * sigma * sigma)));
+  const sum = k.reduce((a, b) => a + 2 * b, -k[0]!);
+  // Where to read beyond the edge: mirrored.
+  const mirror = (n: number) => Int32Array.from({ length: n + 2 * r }, (_, i) => { const t = i - r; return t < 0 ? Math.min(n - 1, -t) : t >= n ? Math.max(0, 2 * n - 2 - t) : t; });
+  const across = mirror(w), down = mirror(h);
+  const mid = new Float32Array(w * h), out = new Float32Array(w * h);
+  const line = new Float64Array(w + 2 * r), sums = new Float64Array(w);
+  // The kernel is symmetric, so both sides share one multiplication.
+  for (let y = 0; y < h; y++) {
+    for (let i = 0; i < line.length; i++) line[i] = g.d[y * w + across[i]!]!;
+    for (let x = 0, c = r; x < w; x++, c++) {
+      let s = line[c]! * k[0]!;
+      for (let j = 1; j <= r; j++) s += (line[c - j]! + line[c + j]!) * k[j]!;
+      mid[y * w + x] = s / sum;
     }
-    return out;
-  };
-  return { w: g.w, h: g.h, d: pass(pass(g.d, 1, g.w, g.h, g.w), g.w, g.h, g.w, 1) };
+  }
+  // Whole rows at a time; walking down column by column would leave the processor's cache at every step.
+  for (let y = 0; y < h; y++) {
+    for (let x = 0, row = y * w; x < w; x++) sums[x] = mid[row + x]! * k[0]!;
+    for (let j = 1; j <= r; j++) for (let x = 0, f = k[j]!, a = down[y + r - j]! * w, b = down[y + r + j]! * w; x < w; x++) sums[x]! += (mid[a + x]! + mid[b + x]!) * f;
+    for (let x = 0; x < w; x++) out[y * w + x] = sums[x]! / sum;
+  }
+  return { w, h, d: out };
 }
 
 /** How crisp a picture is: mean square of its second derivative. Falls with blur and shake. */

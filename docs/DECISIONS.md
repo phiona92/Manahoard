@@ -85,6 +85,19 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Gezählt wird** erst nach zwei gleichen Antworten hintereinander. Eine liegende Karte zählt nicht erneut.
 - **Die Testseite** speichert je Karte das entzerrte Bild, die unterste Zeile in voller Schärfe, eine kleine Übersicht und die Antwort. Daran entscheidet sich, wie die Sammlernummer gelesen wird.
 
+## Akku beim Scannen
+
+Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erkannt, auch wenn eine schon gezählte Karte nur dalag, und dafür jedes Mal das volle 4K-Bild kopiert (33 MB).
+
+- **Gerechnet wird nur, wenn etwas passiert.** Bei Ruhe vergleicht die App fünfmal je Sekunde ein Raster aus 24×24 Helligkeiten mit dem zuletzt geprüften Bild. Die Hand ist vor der Karte im Bild, deshalb kostet das keine spürbare Zeit. Nachgeprüft wird trotzdem: alle 2 s bei einer gezählten Karte, alle 0,5 s bei leerem Tisch, alle 0,25 s bei etwas Unlesbarem.
+- **Schwelle:** Je 40 Bildpaare mit echten Karten. Rauschen, 6 % mehr Licht und Zittern bis 2 von 270 Punkten lösen nie aus, eine andere Karte in exakt gleicher Lage immer, auch bei einem Drittel des Lichts.
+- **Das volle Bild** wird nur noch für den Moment kopiert, der eine Karte bestätigt. Aus ihm wird auch die Nummer gelesen, daran ändert sich nichts.
+- **Liegt die gezählte Karte noch da,** wird zuerst ihre bekannte Lage geprüft, mit derselben Sicherheitsgrenze. In 156 Prüfungen, davon 39 mit einer anderen Karte an derselben Stelle, war keine falsch. Neue Karten durchlaufen immer die volle Prüfung.
+- **Weichzeichnen und Verkleinern** sind umgeschrieben: rund ein Viertel weniger Zeit je Bild, auf 104 Testbildern bis auf die letzte Stelle gleiche Ergebnisse.
+- **Der Tonausgang** wird beim Verlassen des Scanners und bei abgeschaltetem Ton angehalten. Vorher lief er in der ganzen App weiter.
+- **Ergebnis** in Chromium mit simulierter 4K-Kamera, zitternder Hand und 6 Karten in 40 s: 64 statt 155 Erkennungen, 8,2 statt 25,8 s Rechenzeit, 6 statt 155 volle Kopien. Alle Karten richtig, vom Hinlegen bis zum Zählen im Mittel 1,5 statt 1,6 s.
+- **Bleibt:** Kamera in 4K und Bildschirm. Weniger Auflösung würde das Lesen der Nummer verschlechtern.
+
 ## Entscheidungen
 
 - **Design:** Es gelten die Mockups in `design/`. Eine zwischenzeitliche Entscheidung für den Look von Overboard ist aufgehoben, Overboard zieht später nach.
@@ -175,3 +188,5 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - Ordnerauswahl auf Android mit Cloud-Ordnern
 - Synchronisation mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist sie bisher mit einem simulierten Ordner
 - Bilderkennung mit echten Fotos (Phase 0b)
+- Akkuverbrauch auf dem iPhone: vorher und nachher je 20 Minuten scannen. Gemessen ist bisher nur die Rechenzeit
+- Verkleinern des Kamerabilds direkt durch den Grafikchip in Safari: Erkennt der Scanner dort genauso gut?
