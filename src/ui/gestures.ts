@@ -6,7 +6,7 @@ export const EASE = 'cubic-bezier(.32,.72,0,1)';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Drag {
-  /** To the right, or down. */ axis: 'x' | 'y'; enabled: boolean;
+  /** To the right, or down. */ axis: 'x' | 'y'; /** To the left or up instead. */ against?: boolean; enabled: boolean;
   /** Whether a drag may begin here. `now` takes it from the very first movement, before the browser begins to scroll. */
   may: (on: Element, at: Touch) => boolean | 'now';
   begin: () => boolean; move: (by: number) => void; /** `done` if it was far or fast enough. */ end: (done: boolean, by: number) => void;
@@ -23,14 +23,18 @@ export function useDrag(ref: RefObject<HTMLElement | null>, options: Drag) {
     const el = ref.current!;
     let s: { x: number; y: number; from: number; on: boolean; eager: boolean; trail: [number, number][] } | null = null;
     const stop = (done: boolean) => { const was = s; s = null; if (was?.on) now.current.end(done, was.trail.at(-1)?.[0] ?? 0); };
+    // What the finger touched may leave the page while another one takes its place. It still gets the events, but nobody above it does.
+    let on: Element | null = null;
+    const lost = (f: (e: TouchEvent) => void) => (e: Event) => { if (!el.contains(on)) f(e as TouchEvent); };
     const start = (e: TouchEvent) => {
       if (e.touches.length > 1) return stop(false);
+      follow(e.target as Element);
       const p = e.touches[0]!, may = now.current.enabled && now.current.may(e.target as Element, p);
       s = may ? { x: p.clientX, y: p.clientY, from: 0, on: false, eager: may === 'now', trail: [] } : null;
     };
     const move = (e: TouchEvent) => {
       if (!s) return;
-      const p = e.touches[0]!, dx = p.clientX - s.x, dy = p.clientY - s.y, [along, across] = now.current.axis === 'x' ? [dx, Math.abs(dy)] : [dy, Math.abs(dx)];
+      const p = e.touches[0]!, way = now.current.against ? -1 : 1, dx = way * (p.clientX - s.x), dy = way * (p.clientY - s.y), [along, across] = now.current.axis === 'x' ? [dx, Math.abs(dy)] : [dy, Math.abs(dx)];
       if (!s.on) {
         if (along < 0 || across > 10) { if (Math.abs(along) + across > 3) s = null; return; }
         if (along < (s.eager ? 1 : 10) || along < 1.5 * across) return;
@@ -51,11 +55,16 @@ export function useDrag(ref: RefObject<HTMLElement | null>, options: Drag) {
       stop(speed > 0.25 ? by > 24 : speed > -0.1 && by > size * 0.4);
     };
     const cancel = () => stop(false);
+    const lone = { touchmove: lost(move), touchend: lost(end), touchcancel: lost(cancel) };
+    const follow = (next: Element | null) => {
+      for (const [k, f] of Object.entries(lone)) { on?.removeEventListener(k, f); next?.addEventListener(k, f, { passive: false }); }
+      on = next;
+    };
     el.addEventListener('touchstart', start, { passive: true });
     el.addEventListener('touchmove', move, { passive: false });
     el.addEventListener('touchend', end);
     el.addEventListener('touchcancel', cancel);
-    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', cancel); };
+    return () => { follow(null); el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', cancel); };
   }, [ref]);
 }
 

@@ -18,6 +18,9 @@ const save = (l: Entry[]): Saved => ({ manahoard: l });
 /** What the browser has, and what it should have. */
 let have: Entry[] = [], want: Entry[] = [];
 let waiting: ReturnType<typeof setTimeout> | undefined, moving = false;
+/** Whether the browser may have something to go forward to. After a reload nobody knows. */
+let ahead = false;
+export const canGoForward = () => ahead;
 
 function settle() {
   if (moving || !have.length) return;
@@ -29,13 +32,13 @@ function settle() {
   if (back > 0) return go(back);
   try {
     if (same < have.length) { history.replaceState(save(want.slice(0, keep)), ''); have = want.slice(0, keep); }
-    while (have.length < want.length) { const next = want.slice(0, have.length + 1); history.pushState(save(next), ''); have = next; }
+    while (have.length < want.length) { const next = want.slice(0, have.length + 1); history.pushState(save(next), ''); have = next; ahead = false; }
   } catch { /* Safari allows a hundred changes in half a minute. The next one catches up. */ }
 }
 
 /** Going back takes a moment, and nothing else may touch the history meanwhile. */
 function go(n: number) {
-  moving = true;
+  moving = ahead = true;
   // Later, because leaving Overboard first has to remove its frame, whose entries count as well.
   setTimeout(() => {
     history.go(-n);
@@ -55,7 +58,7 @@ export function follow(stack: View[], over: boolean) {
 }
 
 /** Returns the way the app was on before a reload, if there is one. */
-export function startHistory(onBack: (stack: View[]) => void): View[] | null {
+export function startHistory(onBack: (stack: View[], /** Went forward to a dialog that has long been closed. */ dead: boolean) => void): View[] | null {
   history.scrollRestoration = 'manual';
   const old = read(history.state);
   window.addEventListener('popstate', (e: PopStateEvent) => {
@@ -63,11 +66,14 @@ export function startHistory(onBack: (stack: View[]) => void): View[] | null {
     if (moving && now) { moving = false; clearTimeout(waiting); have = now; settle(); return; }
     // A link with a trade code adds an entry of its own; it goes again.
     if (!now) { have = [...have, have.at(-1)!]; settle(); return; }
+    // Forward or back, there is something on the other side now. Better once too often than fighting the system for its edge.
+    ahead = true;
     have = now;
-    onBack(now.filter((x): x is View => x.kind !== 'over'));
+    onBack(now.filter((x): x is View => x.kind !== 'over'), now.at(-1)!.kind === 'over');
     settle();
   });
   have = old ?? [{ kind: 'all' }];
+  ahead = !!old;
   if (!old) history.replaceState(save(have), '');
   const views = have.filter((x): x is View => x.kind !== 'over');
   // Neither the camera nor a game starts by itself.

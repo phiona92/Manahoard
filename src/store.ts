@@ -91,7 +91,7 @@ export function layer(close: () => void): () => void {
   return () => { layers.splice(layers.indexOf(l), 1); tellSoon(); };
 }
 export function startNavigation() {
-  const stack = startHistory((stack) => {
+  const stack = startHistory((stack, dead) => {
     const top = layers.filter((l) => !l.closing).at(-1), same = stack.map(viewKey).join() === useUi.getState().stack.map(viewKey).join();
     if (top) {
       top.closing = true;
@@ -100,6 +100,8 @@ export function startNavigation() {
       setTimeout(() => { top.closing = false; if (layers.includes(top)) tell(); }, 400);
     }
     if (!same && stack.length) walk(stack, true);
+    // Forward from the list of folders means the cards. A closed dialog that is still in the history must not swallow that.
+    else if (dead && !top && phone() && stack.at(-1)?.kind === 'places') walk(enter(stack, { kind: 'all' }, true), true);
   });
   if (stack) useUi.setState({ stack, view: stack.at(-1)! });
   tell();
