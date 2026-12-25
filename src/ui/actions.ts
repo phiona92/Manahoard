@@ -128,5 +128,8 @@ export async function saveFile(name: string, content: string | Blob, type: strin
 }
 /** Installed on the home screen or as an app of its own. */
 export const standalone = () => matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
-export const isUninstalledIos = () =>
-  (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !matchMedia('(display-mode: standalone)').matches;
+const isIos = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches;
+export const isUninstalledIos = () => isIos() && !isInstalled();
+/** What becomes of a newly chosen icon. Only Chrome and its relatives ever change that of an installed app. */
+export const iconNote = () => (!isInstalled() ? (isIos() ? 'iconBefore' : 'iconTab') : /Chrome\//.test(navigator.userAgent) ? 'iconLater' : 'iconFixed');

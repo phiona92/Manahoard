@@ -7,7 +7,8 @@ import { toList, toCollectionCsv } from '../domain/export.ts';
 import { close, locale, open, show, toast, usePrefs } from '../store.ts';
 import type { Lang, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
-import { isUninstalledIos, saveFile, stamp } from './actions.ts';
+import { ICONS } from '../icons.ts';
+import { iconNote, isUninstalledIos, saveFile, stamp } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { MORE_LANGUAGES, langName, languages } from './Dialogs.tsx';
 
@@ -19,6 +20,7 @@ export function Settings() {
   return (
     <Modal title={t('settings')} onClose={close}>
       <Seg<Theme> label={t('look')} value={p.theme} options={[['system', t('system')], ['light', t('light')], ['dark', t('dark')], ['oled', t('oled')]]} onChange={(theme) => usePrefs.setState({ theme })} />
+      <IconChoice />
       <Seg<Lang> label={t('language')} value={p.lang} options={[['system', t('system')], ['de', 'Deutsch'], ['en', 'English']]} onChange={(lang) => usePrefs.setState({ lang })} />
       {p.langs.length ? <fieldset className="group"><legend>{t('cardLanguage')}</legend><select value={p.cards} aria-label={t('cardLanguage')} onChange={(e) => usePrefs.setState({ cards: e.target.value })}>{languages().map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></fieldset>
         : <Seg<string> label={t('cardLanguage')} value={p.cards} options={[['de', t('german')], ['en', t('english')]]} onChange={(cards) => usePrefs.setState({ cards })} />}
@@ -38,6 +40,18 @@ export function Settings() {
         <details><summary>{t('privacy')}</summary><p>{t('privacyText1')}</p><p>{t('privacyText2')}</p><p>{t('privacyText3')}</p></details>
         <p><a href="licenses.txt" target="_blank" rel="noreferrer">{t('licenses')}</a></p></section>
     </Modal>
+  );
+}
+
+function IconChoice() {
+  const icon = usePrefs((s) => s.icon);
+  return (
+    <fieldset className="seg icons"><legend>{t('appIcon')}</legend>
+      <div>{ICONS.map((x) => (
+        <label key={x}><input type="radio" name="icon" checked={x === icon} onChange={() => usePrefs.setState({ icon: x })} /><span><img src={`icons/${x}-192.png`} alt="" width="64" height="64" />{t(`icon_${x}`)}</span></label>
+      ))}</div>
+      <p className="soft note">{t(iconNote())}</p>
+    </fieldset>
   );
 }
 

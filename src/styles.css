@@ -39,7 +39,12 @@ svg { width: 18px; height: 18px; flex: none; }
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 .top { display: flex; align-items: center; gap: 10px; background: var(--surface); border-bottom: 1px solid var(--line);
   padding: calc(12px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) 12px calc(24px + env(safe-area-inset-left)); }
-.brand { font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-right: 14px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-right: 14px; }
+.brand img { flex: none; }
+/* In narrow windows the search field needs the room. */
+@media (max-width: 899px) { .brand img { display: none; } }
+/* The only one that fills its square. */
+.brand [data-icon='neutral'] { border-radius: 22%; }
 .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 0 0 14px; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; color: var(--faint); }
 .find:focus-within { outline: 3px solid var(--pick); outline-offset: -1px; }
 /* 16 px keeps iPhones from zooming into the field. */
@@ -122,6 +127,10 @@ h3 { font-size: 15px; font-weight: 600; }
 .seg input { position: absolute; opacity: 0; }
 .seg span { min-height: 44px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-weight: 500; cursor: pointer; }
 .seg input:checked + span { border-color: var(--pick); background: var(--pick-bg); font-weight: 600; }
+.seg.icons span { padding: 10px 2px 8px; gap: 6px; font-size: 13px; }
+.seg.icons div { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
+.seg.icons img { border-radius: 22%; display: block; }
+.seg.icons .note { margin: 8px 0 0; }
 .seg input:focus-visible + span { outline: 3px solid var(--pick); outline-offset: 2px; }
 .panel { padding: 16px 18px; margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .panel dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); }
