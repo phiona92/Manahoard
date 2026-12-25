@@ -111,6 +111,8 @@ export async function redo() {
   toast(t('redone', { l: b.label }));
 }
 
+/** Today, for file names. */
+export const stamp = () => new Date().toISOString().slice(0, 10);
 /** iPhones offer "Save to Files" in the share sheet; everything else downloads. */
 export async function saveFile(name: string, content: string | Blob, type: string): Promise<boolean> {
   const file = new File([content], name, { type });

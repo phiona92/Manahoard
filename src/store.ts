@@ -1,12 +1,16 @@
 import { create } from 'zustand';
 import { NO_FILTERS } from './domain/filters.ts';
 import type { Filters } from './domain/filters.ts';
+import { ranged, toggled } from './domain/marks.ts';
+import type { Pivot } from './domain/marks.ts';
+import type { Notice } from './domain/notice.ts';
 
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
+  /** When each notice about the safety of the data was closed. */ closed: Partial<Record<Notice, number>>;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
 export interface ScanPrefs { /** Suggest a place for each card instead of putting all in one. */ auto: boolean; /** Suggestions fill decks first. */ fill: boolean; lang: string; foil: boolean; /** Only printings of this set. */ set: string | null; sound: boolean; /** Keep photos for tuning the recognition. */ photos: boolean; camera: string | null }
@@ -16,7 +20,7 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
   try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
@@ -42,7 +46,7 @@ interface Ui {
   view: View; dialog: Dialog; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
-  /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
+  /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
   /** Which side of a deck is shown. */ deckTab: 'list' | 'cards';
   /** What was typed in "Add card", so going back finds it again. */
@@ -50,11 +54,17 @@ interface Ui {
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog });
 export const close = () => useUi.setState({ dialog: null });
 export const show = (view: View) => useUi.setState({ view, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null });
-export const toggleMark = (id: string) => useUi.setState((s) => ({ tile: null, pile: null, marks: s.marks?.includes(id) ? s.marks.filter((x) => x !== id) : [...(s.marks ?? []), id] }));
+/** Marks or unmarks one card. With `order`, the tiles as shown, it reaches from the card clicked last to this one. */
+export const mark = (id: string, order?: string[]) => useUi.setState((s) => {
+  // A card chosen before marking began is a start as well.
+  const from = s.marks ? (s.pivot?.marks === s.marks ? s.pivot : null) : s.tile ? toggled(null, s.tile) : null;
+  const pivot = (order && ranged(from, id, order)) || toggled(s.marks, id);
+  return { tile: null, pile: null, marks: pivot.marks, pivot };
+});
 let timer: ReturnType<typeof setTimeout>;
 export function toast(text: string, undo?: 'undo' | 'redo' | boolean) {
   clearTimeout(timer);

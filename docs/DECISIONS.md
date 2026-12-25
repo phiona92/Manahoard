@@ -95,10 +95,10 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Ausführungen** kommen als Merkmale aus Scryfall in den Katalog (Schema 4): randlos, Showcase, Extended Art, Retro-Rahmen, Spezialfoil, Chase, serialisiert. Im Set steht jede Ausführung einzeln, im ganzen Katalog jede Karte einmal. Ein Knopf schaltet beides um.
 - **Token gehören zu ihrem Set.** Scryfall führt sie als eigenes Set („TFRA“). Die App zeigt sie hinter einem Knopf im Hauptset.
 - **Kein eigener Preis?** Dann steht „ab“ mit dem Preis der günstigsten anderen Auflage da, sonst ein Strich.
-- **Wunschliste** ist eine Deckliste ohne Deck. Abgleich, Sicherung und Rückgängig gelten dadurch von selbst. Wer eine besondere Ausführung vormerkt, meint genau diese, sonst zählt die günstigste Auflage.
+- **Wunschliste** ist eine Deckliste ohne Deck. Synchronisation, Sicherung und Rückgängig gelten dadurch von selbst. Wer eine besondere Ausführung vormerkt, meint genau diese, sonst zählt die günstigste Auflage.
 - **Preisgrenzen melden sich in der App,** nicht als Mitteilung. Dafür bräuchte es einen Server.
 - **Tauschen per QR-Code:** Der Code enthält nur, was jemand sucht. Was der andere hat, bleibt auf dessen Gerät. Gelesen wird in der App selbst, denn die Kamera-App des iPhones öffnet Links im Browser, wo die Sammlung der installierten App fehlt.
-- **Wertverlauf** ersetzt die frühere Entscheidung gegen einen Preisverlauf (Freigabe vom 24.12.2026). Aufgezeichnet wird ein Wert je Preistag, nur auf dem Gerät und nicht im Abgleich. Einzelpreise bleiben 35 Tage, die Tageswerte drei Jahre.
+- **Wertverlauf** ersetzt die frühere Entscheidung gegen einen Preisverlauf (Freigabe vom 24.12.2026). Aufgezeichnet wird ein Wert je Preistag, nur auf dem Gerät und nicht in der Synchronisation. Einzelpreise bleiben 35 Tage, die Tageswerte drei Jahre.
 - **Overboard läuft auch in Manahoard,** in einem Rahmen auf derselben Adresse. Auf iPhone und iPad hat jede installierte Web-App einen eigenen Speicher, und keine kann eine andere öffnen. Eine Übergabe an die installierte Overboard-App geht deshalb nur über die Zwischenablage. Beide Wege teilen sich `handoff.ts`.
 - **Deck-Doktor:** Faustregeln aus Kartentexten statt fremder Empfehlungsdaten. Rollen (Länder 37, Mana 10, Kartenziehen 10, Entfernen 9, Massenentferner 3), Themen des Commanders und die Beliebtheit aus dem Katalog ergeben die Reihenfolge. Vorgeschlagen wird nur, was frei in Ordnern liegt.
 - **Auffüllen** nimmt erst Länder und Rollen, dann mindestens 25 Kreaturen, dann den Rest. Erfindet nie Karten: Reicht die Sammlung nicht, bleiben Plätze offen.
@@ -132,7 +132,7 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Übergabe an Overboard nur mit Namen,** ohne Scryfall- und Oracle-IDs, Farbe und Kürzel. Overboard nutzt sie nicht, und hundert zufällige IDs hätten den QR-Code gesprengt.
 - **Layout zusätzlich in WebKit prüfen.** Auf dem iPhone ist jeder Browser WebKit. Es misst Auswahlfelder an ihrem längsten Eintrag, dadurch waren Dialoge dort breiter als der Bildschirm. In Chromium fiel das nie auf. Unter Ubuntu reicht `webkit2gtk-driver`.
 - **Hauptknopf einer Karte steht im Fuß des Dialogs,** nicht im scrollenden Inhalt.
-- **Abgleich über eine Datei im Cloud-Ordner statt über Anmeldungen.** Ein Weg deckt alle Dienste ab, die App braucht keine Zugangsdaten. Chromium nimmt die Ordner von iCloud und anderen Diensten auf dem Mac ausdrücklich von seiner Sperrliste aus.
+- **Synchronisation über eine Datei im Cloud-Ordner statt über Anmeldungen.** Ein Weg deckt alle Dienste ab, die App braucht keine Zugangsdaten. Chromium nimmt die Ordner von iCloud und anderen Diensten auf dem Mac ausdrücklich von seiner Sperrliste aus.
 - **Eine gemeinsame Datei statt einer je Gerät,** abweichend vom ersten Plan. Am Handy muss man die Datei von Hand auswählen, und eine ist leichter zu finden als die richtige von dreien. Kopien, die ein Dienst bei Konflikten anlegt („Manahoard (1).json“), liest die App mit und lässt sie liegen.
 - **Unlesbare Datei:** Die App ändert dann nichts, auch nicht die Datei.
 - **Rückgängig gilt nur für das eigene Gerät.** Sonst nähme es zurück, was gerade jemand anders getan hat.
@@ -148,12 +148,17 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.
 - **Sprache:** Die App folgt der Systemsprache, sonst Englisch.
 - **Katalogdateien enden auf `.bin`** statt `.gz`, weil manche Server `.gz` unterwegs entpacken und die Prüfsumme dann nicht passt.
+- **Hinweis zur Datensicherheit** über der Sammlung, je nach Browser: rot auf iPhone, iPad und in Safari auf dem Mac, wo ungenutzte Seiten nach etwa sieben Nutzungstagen gelöscht werden. Gelb auf Android, solange der Browser den Speicher nicht schützt. Blau in Chrome und Edge am Computer ab 50 Karten ohne Synchronisation. Weggeklickt bleibt er weg, nur die rote Fassung mit vorhandenen Karten kommt nach sieben Tagen wieder.
+- **Vor der Installation sichern:** Auf Apple-Geräten hat die installierte App einen eigenen, leeren Speicher. Der Hinweis führt deshalb erst zur Sicherung und dann zur Installation.
+- **Das Wort „Abgleich“** heißt in der App jetzt „Synchronisation“. „Bestand abgleichen“ beim Import bleibt, das ist etwas anderes.
+- **Mehrere Karten mit Shift auswählen:** Shift und Klick reicht von der zuletzt angeklickten Karte bis zu dieser, in der angezeigten Reihenfolge und auch ohne „Auswählen“. Der Anfang bleibt stehen, ein weiterer Shift-Klick macht den Bereich größer oder kleiner. Hat der erste Klick eine Karte abgewählt, wählt Shift den Bereich ab. Strg und Klick wählt einzelne Karten.
 
 ## Noch zu prüfen
 
+- Hinweis zur Datensicherheit auf echten Geräten: Sichern über das Teilen-Menü auf dem iPhone, Installationsdialog auf Android, Dock-App auf dem Mac (startet sie leer?)
 - GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab. Dann bleiben die Preise stehen, bis jemand den Ablauf wieder einschaltet. Die App zeigt deshalb das Datum der Preise.
 - Safari und Chrome auf dem iPhone: Start, Speicher, Installation (sobald die App online ist)
 - Zuverlässigkeit des Foil-Sterns in der Sammlerzeile (Phase 0b)
 - Ordnerauswahl auf Android mit Cloud-Ordnern
-- Abgleich mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist er bisher mit einem simulierten Ordner
+- Synchronisation mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist sie bisher mit einem simulierten Ordner
 - Bilderkennung mit echten Fotos (Phase 0b)

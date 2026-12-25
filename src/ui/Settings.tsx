@@ -7,11 +7,9 @@ import { toList, toCollectionCsv } from '../domain/export.ts';
 import { close, locale, open, show, toast, usePrefs } from '../store.ts';
 import type { Lang, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
-import { isUninstalledIos, saveFile } from './actions.ts';
+import { isUninstalledIos, saveFile, stamp } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { MORE_LANGUAGES, langName, languages } from './Dialogs.tsx';
-
-const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function Settings() {
   const p = usePrefs();

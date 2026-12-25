@@ -12,7 +12,7 @@ import { wantsIn } from '../domain/trade.ts';
 import { TradeDialog } from './Trade.tsx';
 import { useWishes } from './useWishes.ts';
 import { WishesPage } from './Wishes.tsx';
-import { isUninstalledIos, placeName, redo, undo } from './actions.ts';
+import { placeName, redo, undo } from './actions.ts';
 import { UNSORTED, mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
 import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
@@ -34,6 +34,7 @@ import { IdeasPage } from './Ideas.tsx';
 import { StatsPage } from './Stats.tsx';
 import { TableView } from './Table.tsx';
 import { Nav } from './Nav.tsx';
+import { SafetyNotice } from './Notice.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
 import { SetsPage } from './Sets.tsx';
@@ -231,6 +232,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             {(inSet ? (size?.tokens ?? 0) > 0 : ownTokens) && <button className="btn" aria-pressed={tokens} onClick={() => setTokens(!tokens)}><Coins aria-hidden />{t('tokensTab')}</button>}
           </div>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
+          {view.kind === 'all' && !marking && !!version && <SafetyNotice />}
           {!listing && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {place === UNSORTED.id && !marking && !!version && !!own?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
@@ -281,7 +283,6 @@ const Nothing = ({ find }: { find?: string }) => <div className="empty"><p><b>{t
 const Empty = () => (
   <div className="empty">
     <p><b>{t('emptyTitle')}</b></p><p>{t('emptyText')}</p>
-    {isUninstalledIos() && <p className="hint warn flat">{t('iosHint')}</p>}
     <div className="wrap"><button className="btn primary" onClick={() => open({ type: 'import' })}>{t('importIt')}</button><button className="btn" onClick={() => open({ type: 'add' })}>{t('addCard')}</button></div>
   </div>
 );

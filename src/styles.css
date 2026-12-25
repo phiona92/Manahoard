@@ -230,6 +230,14 @@ main > .count { margin: -4px 24px 12px; }
 .hint.bad { background: var(--bad-bg); color: var(--bad); }
 .hint.bad .btn:not(.solid-danger) { color: var(--ink); }
 .hint.flat { margin: 0; display: grid; gap: 10px; }
+/* On small phones the opened steps scroll, so the cards below never vanish. */
+.safety { flex: none; max-height: 60dvh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px 8px; padding: 6px 6px 14px 14px; border-radius: 12px; }
+@media (max-width: 700px) { .safety { margin-top: 14px; } }
+.safety h3 { align-self: center; font-size: 16px; font-weight: 600; }
+.safety > :not(h3, .clear) { grid-column: 1 / -1; max-width: 46rem; padding-right: 8px; }
+.safety .wrap { margin-top: 4px; }
+.hint.safety .btn.primary { color: var(--on-main); }
+.safety ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .foot p { flex: 1 1 260px; }
 /* WebKit gives a select the width of its longest option, and a plain 1fr would grow with it. */

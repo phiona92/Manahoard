@@ -76,7 +76,7 @@ export function BulkBar({ shown }: { shown: string[] }) {
   const m = marked(), all = shown.length > 0 && shown.every((id) => marks?.includes(id));
   return (
     <footer className="actions bulk" role="toolbar" aria-label={t('markIt')}>
-      <strong role="status">{marks?.length ? cardsText(m.cards) : t('markHint')}</strong>
+      <strong role="status">{marks?.length ? cardsText(m.cards) : t(matchMedia('(any-pointer: fine)').matches ? 'markHintMouse' : 'markHint')}</strong>
       {m.bound > 0 && view.kind !== 'place' && <label className="check"><input type="checkbox" checked={markAll} onChange={(e) => useUi.setState({ markAll: e.target.checked })} />{t('withBound', { n: num(m.bound) })}</label>}
       <span className="gap" />
       <button className="btn" onClick={() => useUi.setState({ marks: all ? [] : shown })}>{t(all ? 'markNone' : 'all')}</button>
