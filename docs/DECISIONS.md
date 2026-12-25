@@ -151,7 +151,7 @@ Das fertige Modell erkennt offenbar eher den Text als das Bild: Dieselbe Karte i
 - **Hinweis zur Datensicherheit** über der Sammlung, je nach Browser: rot auf iPhone, iPad und in Safari auf dem Mac, wo ungenutzte Seiten nach etwa sieben Nutzungstagen gelöscht werden. Gelb auf Android, solange der Browser den Speicher nicht schützt. Blau in Chrome und Edge am Computer ab 50 Karten ohne Synchronisation. Weggeklickt bleibt er weg, nur die rote Fassung mit vorhandenen Karten kommt nach sieben Tagen wieder.
 - **Vor der Installation sichern:** Auf Apple-Geräten hat die installierte App einen eigenen, leeren Speicher. Der Hinweis führt deshalb erst zur Sicherung und dann zur Installation.
 - **Das Wort „Abgleich“** heißt in der App jetzt „Synchronisation“. „Bestand abgleichen“ beim Import bleibt, das ist etwas anderes.
-- **Mehrere Karten mit Shift auswählen:** Shift und Klick reicht von der zuletzt angeklickten Karte bis zu dieser, in der angezeigten Reihenfolge und auch ohne „Auswählen“. Der Anfang bleibt stehen, ein weiterer Shift-Klick macht den Bereich größer oder kleiner. Hat der erste Klick eine Karte abgewählt, wählt Shift den Bereich ab. Strg und Klick wählt einzelne Karten.
+- **Mehrere Karten mit Shift auswählen:** Shift und Klick reicht von der zuletzt angeklickten Karte bis zu dieser, in der angezeigten Reihenfolge und auch ohne „Auswählen“. Der Anfang bleibt stehen, ein weiterer Shift-Klick macht den Bereich größer oder kleiner. Hat der erste Klick eine Karte abgewählt, wählt Shift den Bereich ab. Strg und Klick wählt einzelne Karten. Am Handy übernimmt langes Drücken die Rolle von Shift. Außerhalb der Auswahl beginnt es sie nur mit dieser einen Karte.
 
 ## Noch zu prüfen
 

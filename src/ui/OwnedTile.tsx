@@ -8,6 +8,7 @@ import { mark as markTile, open, usePrefs, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
 import { chosen, minusOne, nextScope, openCard, placeName, plusOne } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
+import { useHold } from './controls.tsx';
 import type { Cell } from './Grid.tsx';
 
 export function where(stacks: Stack[], places: Map<string, Location>): string {
@@ -54,6 +55,8 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
   const prices = usePrefs((s) => s.prices);
   const on = useUi((s) => s.tile === tile.id);
   const marking = useUi((s) => s.marks !== null), mark = useUi((s) => !!s.marks?.includes(tile.id));
+  // Like Shift with a mouse. Outside of marking it only begins, so a card looked at earlier starts no range.
+  const hold = useHold(() => markTile(tile.id, marking ? order : undefined));
   const scope = useUi((s) => (s.tile === tile.id ? s.scope : 'all'));
   useUi((s) => (s.tile === tile.id ? s.pile : null));
   const name = row ? row.local ?? row.name : tile.name ?? '';
@@ -76,7 +79,7 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}
       <div className="body" style={{ width: w }}>
-        <button className="card" aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* or the browser selects text */ }} onClick={(e) => (marking || e.shiftKey || e.ctrlKey || e.metaKey ? markTile(tile.id, e.shiftKey ? order : undefined) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
+        <button className="card" {...hold.on} aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* or the browser selects text */ }} onClick={(e) => (hold.swallow() ? undefined : marking || e.shiftKey || e.ctrlKey || e.metaKey ? markTile(tile.id, e.shiftKey ? order : undefined) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
           {row ? <CardArt sid={row.sid} name={name} type={row.type} img={row.img} /> : <span className="art wait" />}
           <span className="badge">×{num(qty)}</span>
           {marking && <span className="tick" aria-hidden>{mark && <Check />}</span>}
