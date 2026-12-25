@@ -84,7 +84,7 @@ const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['adde
 export function App() {
   useTheme();
   useIcon();
-  const { cards, prices, byName: grouped } = usePrefs();
+  const { cards, prices, byName: grouped, icon } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
   const { view, dialog: d, text, toast, filters, pane, marks } = useUi();
@@ -207,7 +207,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   return (
     <div className="app">
       <header className="top">
-        <h1 className="brand">Manahoard</h1>
+        <h1 className="brand"><img src={`icons/${icon}.svg`} alt="" width="32" height="32" data-icon={icon} />Manahoard</h1>
         <label className="find">
           <Search aria-hidden />
           <input ref={input} type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label={t('search')} placeholder={t(shelf ? 'searchSets' : 'placeholder')} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') input.current?.blur(); }} />
