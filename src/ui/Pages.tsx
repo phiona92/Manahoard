@@ -5,13 +5,14 @@ import { flushSync } from 'react-dom';
 import { leave, viewKey } from '../domain/path.ts';
 import { t } from '../i18n.ts';
 import { keepScroll, scrolled } from '../scroll.ts';
-import { up, useUi } from '../store.ts';
+import { canGoForward } from '../history.ts';
+import { show, up, useUi } from '../store.ts';
 import type { View } from '../store.ts';
 import { EASE, calm, useDrag } from './gestures.ts';
 
 /** How far the page below lags behind the one on top. */
 const LAG = 0.28;
-/** The edge belongs to the system, which goes back there by itself. */
+/** The edges belong to the system, which goes back and forward there by itself. */
 const EDGE = 24;
 let slide: (() => void) | null = null;
 /** One level up, with the page sliding away on phones. */
@@ -57,14 +58,15 @@ export function Page({ className = '', children }: { className?: string; childre
 
 /**
  * The cards or whatever else is open. On phones the page above lies underneath: a new page slides in over it,
- * and swiping to the right, anywhere on the page, uncovers it again.
+ * and swiping to the right, anywhere on the page, uncovers it again. From the list of folders, swiping to the
+ * left brings in all cards, just as the two stand side by side in the tab bar.
  */
 export function Pages({ phone, below, children }: { phone: boolean; below: (v: View) => ReactNode; children: ReactNode }) {
   const { stack, quiet } = useUi(), marking = useUi((s) => s.marks !== null);
   const key = viewKey(stack.at(-1)!), parent = phone ? leave(stack, true)?.at(-1) : undefined;
   const page = useRef<HTMLElement>(null), under = useRef<HTMLDivElement>(null), shade = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<'still' | 'in' | 'drag'>('still');
-  const last = useRef({ key, depth: stack.length });
+  const last = useRef({ key, depth: stack.length }), byHand = useRef(false);
 
   const place = (x: number, w: number) => {
     page.current!.style.translate = `${x}px 0`;
@@ -91,9 +93,12 @@ export function Pages({ phone, below, children }: { phone: boolean; below: (v: V
     const before = last.current;
     last.current = { key, depth: stack.length };
     if (before.key === key) return;
+    // The finger is already bringing this page in.
+    const held = byHand.current;
+    byHand.current = false;
     if (!phone || document.activeElement?.tagName === 'INPUT') return;
     page.current?.focus({ preventScroll: true });
-    if (parent && !quiet && !calm() && stack.length > before.depth && viewKey(parent) === before.key) setPhase('in');
+    if (parent && !held && !quiet && !calm() && stack.length > before.depth && viewKey(parent) === before.key) setPhase('in');
   }, [key]);
   useLayoutEffect(() => { if (phase === 'in') run(page.current!.offsetWidth, 0, 300, rest); }, [phase === 'in']);
 
@@ -110,6 +115,14 @@ export function Pages({ phone, below, children }: { phone: boolean; below: (v: V
     begin: () => { if (useUi.getState().marks) return false; flushSync(() => setPhase('drag')); return true; },
     move: (by) => place(by, page.current!.offsetWidth),
     end: (done, by) => (done ? away(by) : run(by, 0, 240, rest)),
+  });
+  const width = () => page.current!.offsetWidth;
+  useDrag(page, {
+    axis: 'x', against: true, enabled: phone && key === 'places' && phase === 'still',
+    may: (on, at) => (at.clientX <= width() - EDGE || !canGoForward()) && !on.closest('input, textarea, select, [data-still]'),
+    begin: () => { byHand.current = true; flushSync(() => { show({ kind: 'all' }); setPhase('drag'); }); return true; },
+    move: (by) => place(Math.max(0, width() - by), width()),
+    end: (done, by) => { const x = Math.max(0, width() - by); if (done) run(x, 0, 120 + 180 * (x / width()), rest); else away(x); },
   });
 
   return (
