@@ -357,8 +357,10 @@ details.add[open] { padding-bottom: 16px; }
 .flash { position: absolute; inset: 0; border: 6px solid #5fd394; animation: flash .5s ease-out forwards; pointer-events: none; }
 @keyframes flash { to { opacity: 0; } }
 .scan-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 0; }
-.goal { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding-left: 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.goal { container-type: inline-size; flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding-left: 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
 .goal span { color: var(--soft); }
+/* With light, sound and options next to it, the name of the place needs all the room there is. */
+@container (max-width: 200px) { .goal span { display: none; } }
 .goal select { flex: 1; min-width: 0; min-height: 42px; border: 0; padding-left: 0; background-color: transparent; font-size: 16px; font-weight: 600; }
 .locks { position: relative; z-index: 1; display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
 .locks button { min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; background: rgb(16 18 21 / .78); color: #fff; font-weight: 600; }

@@ -1,5 +1,5 @@
 import { useLiveQuery } from './live.ts';
-import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, X } from 'lucide-react';
+import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, Volume2, VolumeX, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Quad } from '../../scanner/image.ts';
 import { look as lookUp, versions } from '../data/client.ts';
@@ -133,6 +133,7 @@ export default function Scan({ check }: { check?: string }) {
         <button className="btn icon" onClick={up} aria-label={t('close')}><X /></button>
         {check ? <p className="goal"><span>{t('checkingDeck')}</span><b>{placeName(places.get(check))}</b></p> : <label className="goal"><span>{t('goalTo')}</span><select value={auto ? '*' : goal} aria-label={t('goalTo')} onChange={(e) => { if (e.target.value === '*') return setScan({ auto: true }); setScan({ auto: false }); usePrefs.setState({ target: e.target.value }); }}><option value="*">{t('sortAuto')}</option>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>}
         {c.cam?.torch && c.state === 'on' && <button className="btn icon" aria-pressed={c.light} onClick={() => void c.torch()} aria-label={t('torch')}><Flashlight /></button>}
+        <button className="btn icon" onClick={() => setScan({ sound: !scan.sound })} aria-label={t(scan.sound ? 'soundOff' : 'soundOn')}>{scan.sound ? <Volume2 /> : <VolumeX />}</button>
         <button className="btn icon" onClick={() => setMenu(true)} aria-label={t('scanOptions')}><Settings2 /></button>
       </header>
       {(scan.set || scan.foil) && <p className="locks">{scan.set && <button onClick={() => setScan({ set: null })}>{t('onlySet', { s: scan.set.toUpperCase() })}<X /></button>}{scan.foil && <button onClick={() => setScan({ foil: false })}>{t('allFoil')}<X /></button>}</p>}
