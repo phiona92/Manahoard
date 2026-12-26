@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useState } from 'react';
 import { resolve, useCatalog } from '../data/client.ts';
 import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
-import { byRank } from '../domain/decks.ts';
+import { byRank, printOf, slotId } from '../domain/decks.ts';
 import type { Board } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
 import { cameIn, isFirstHand } from '../domain/precons.ts';
@@ -15,21 +15,30 @@ import { placeName } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
+import { Detail } from './Detail.tsx';
 import { DeckMark } from './Nav.tsx';
 import { langName, languages } from './Dialogs.tsx';
 import { PreconList } from './Precons.tsx';
-import { useFacts } from './useFacts.ts';
+import { useFactsOf } from './useFacts.ts';
 
-/** One line of a decklist: how many, where they are, and what to do about it. */
+/** A card of a decklist: everything about the card, and on top what this deck has of it and what to do about that. */
 export function SlotDialog({ id }: { id: string }) {
-  const { slots, decks, places } = useCollection();
-  const s = slots.find((x) => x.id === id);
-  const x = useFacts(s ? [s.name] : []).get(s?.name ?? '');
+  const { slots, decks, places, stock } = useCollection();
+  const prefer = usePrefs((s) => s.cards);
+  const [first] = useState(() => slots.find((x) => x.id === id));
+  const [board, setTo] = useState(first?.board);
+  // Moved to another board it is another entry. Until that has arrived, or once it is undone, the old one is shown.
+  const s = first && (slots.find((x) => x.id === slotId(first.deck, board!, first.name)) ?? slots.find((x) => x.deck === first.deck && x.name === first.name));
+  const [seen] = useState(() => first && printOf(first, stock.values()));
+  const [print, setPrint] = useState<number | null>(null);
+  const [token, setToken] = useState<{ o: number; p: number } | null>(null);
+  const { map, ready } = useFactsOf(first ? [first.name] : []);
   if (!s) return null;
-  const r = decks.decks.get(s.deck)?.rows.find((y) => y.slot.id === id);
-  const name = x?.local ?? s.name;
-  return (
-    <Modal title={<>{name}{x?.local && x.local !== s.name && <small>{s.name}</small>}</>} onClose={close}>
+  const x = map.get(s.name), name = x?.local ?? s.name, l = places.get(s.deck);
+  const r = decks.decks.get(s.deck)?.rows.find((y) => y.slot.id === s.id);
+  const box = (
+    <section className="panel in-deck" aria-label={l?.name}>
+      <div className="in-deck-head">{l && <DeckMark l={l} />}<h3>{l?.name}</h3><button className="btn danger" onClick={() => { close(); void setQty(s, 0, name); }}>{t('offList')}</button></div>
       {r && s.board !== 'maybe' && <ul className="where-list">
         {r.here > 0 && <li><span>{t('s_here')}</span><b>×{r.here}</b></li>}
         {r.basic > 0 && <li><span>{t('basicTaken')}</span><b>×{r.basic}</b></li>}
@@ -37,13 +46,16 @@ export function SlotDialog({ id }: { id: string }) {
         {r.busy.map((b) => <li key={b.loc}><span>{t('inPlace', { p: placeName(places.get(b.loc)) })}<em>{t('neededThere')}</em></span><b>×{b.qty}</b></li>)}
         {r.missing > 0 && <li><span className="miss">{t('s_missing')}</span><b>×{r.missing}</b></li>}
       </ul>}
-      <div className="fields spaced">
-        <label>{t('copies')}<span className="stepper"><button className="btn icon" onClick={() => { if (s.qty === 1) close(); void setQty(s, s.qty - 1, name); }} aria-label={t('minus1')}>−</button><output>{s.qty}</output><button className="btn icon" onClick={() => void setQty(s, s.qty + 1, name)} aria-label={t('plus1')}>+</button></span></label>
-        <label>{t('boardOf')}<select value={s.board} onChange={(e) => { close(); void setBoard(s, e.target.value as Board, name); }}><option value="commander">{t('commanderCard')}</option><option value="main">{t('mainDeck')}</option><option value="side">{t('sideboard')}</option><option value="maybe">{t('maybeboard')}</option></select></label>
+      <div className="fields">
+        <label>{t('onList')}<span className="stepper"><button className="btn icon" disabled={s.qty < 2} onClick={() => void setQty(s, s.qty - 1, name)} aria-label={t('minus1')}>−</button><output>{s.qty}</output><button className="btn icon" onClick={() => void setQty(s, s.qty + 1, name)} aria-label={t('plus1')}>+</button></span></label>
+        <label>{t('boardOf')}<select value={s.board} onChange={(e) => { const to = e.target.value as Board; setTo(to); void setBoard(s, to, name); }}><option value="commander">{t('commanderCard')}</option><option value="main">{t('mainDeck')}</option><option value="side">{t('sideboard')}</option><option value="maybe">{t('maybeboard')}</option></select></label>
       </div>
-      <div className="foot"><button className="btn danger" onClick={() => { close(); void setQty(s, 0, name); }}>{t('offList')}</button>{x && <button className="btn" onClick={() => open({ type: 'card', o: x.o, p: x.p })}>{t('showCard')}</button>}<button className="btn primary" onClick={close}>{t('done')}</button></div>
-    </Modal>
-  );
+    </section>);
+  // A card the catalogue does not know can still be changed on the list.
+  if (!x) return ready ? <Modal title={name} onClose={close}>{box}</Modal> : null;
+  const onOpen = (o: number, p: number) => { if (o === x.o) { setToken(null); setPrint(p); } else setToken({ o, p }); };
+  if (token) return <Detail key={token.o} {...token} prefer={prefer} back={() => setToken(null)} onOpen={onOpen} onClose={close} />;
+  return <Detail key={x.o} o={x.o} p={print ?? x.p} seen={print === null ? seen : undefined} prefer={prefer} deck={box} place={r?.missing ? s.deck : undefined} onOpen={onOpen} onClose={close} />;
 }
 
 export function DeckMenu({ id }: { id: string }) {

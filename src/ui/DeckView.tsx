@@ -8,7 +8,7 @@ import { cardsText, many, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import type { Location } from '../domain/stock.ts';
 import { open, show, useUi } from '../store.ts';
-import { placeName } from './actions.ts';
+import { openCard, placeName } from './actions.ts';
 import { copyText, listContents, toBuy } from './deckActions.ts';
 import { useRules } from './DeckCheck.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -73,7 +73,7 @@ export function DeckView({ l }: { l: Location }) {
             {!open_ && <button className="link" onClick={() => setFull([...full, g.id])}>{t('moreCards', { n: num(g.rows.length - SHOWN) })}</button>}
           </section>); })}
           {st.extra.length > 0 && <section className="panel group-box"><div className="group-head"><h3>{t('notOnList')}</h3><span>{num(st.extra.reduce((n, x) => n + x.qty, 0))}</span></div>
-            <ul>{st.extra.map((x) => <li key={x.stack.key} className="plain"><span>{x.qty > 1 && `${x.qty}× `}{facts.get(x.stack.name ?? '')?.local ?? x.stack.name}</span></li>)}</ul><button className="link" onClick={() => void listContents(l, st.extra)}>{t('putOnList')}</button></section>}
+            <ul>{st.extra.map((x) => <li key={x.stack.key}><button onClick={() => void openCard(x.stack)}><span>{x.qty > 1 && `${x.qty}× `}{facts.get(x.stack.name ?? '')?.local ?? x.stack.name}</span></button></li>)}</ul><button className="link" onClick={() => void listContents(l, st.extra)}>{t('putOnList')}</button></section>}
         </div>
         <button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}><Plus />{t('addToList')}</button>
       </div>
