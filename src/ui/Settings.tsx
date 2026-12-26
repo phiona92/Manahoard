@@ -36,7 +36,7 @@ export function Settings() {
         <dl><div><dt>{t('asOf')}</dt><dd>{day(c.source)}</dd></div>
           <div><dt>{t('languages')}</dt><dd>{['en', ...c.langs].map((l) => names.of(l)).join(', ')}</dd></div></dl>
         {c.waiting !== null && !c.checking && <p>{t('newerWaits')}</p>}
-        <button className="btn" disabled={c.checking} onClick={() => void loadCatalog(c.waiting !== null)}>{c.checking ? t('checking') : c.waiting !== null ? t('updateNow', { n: num(Math.round(c.waiting / 1e6)) }) : t('check')}</button>
+        <button className="btn" disabled={c.checking} onClick={() => void loadCatalog(c.waiting !== null)}>{c.checking ? t('checking') : c.waiting !== null ? t('updateNow', { n: (c.waiting / 1e6).toLocaleString(locale(), { maximumFractionDigits: c.waiting < 2e6 ? 1 : 0 }) }) : t('check')}</button>
       </section>}
       <details className="panel advanced"><summary>{t('advanced')}</summary>
         <Seg<Pace> label={t('paceLabel')} value={p.pace} options={PACES.map((x) => [x, t(`pace_${x}`)])} onChange={(pace) => { usePrefs.setState({ pace }); void loadCatalog(); }} />

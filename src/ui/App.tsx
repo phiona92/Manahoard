@@ -136,6 +136,8 @@ export function App() {
   useEffect(() => { if (priced && mine.ready) recordValue(); }, [priced, mine.ready, mine.tiles]);
   // Said once per day of prices; the number stays in the navigation.
   useEffect(() => { if (!priced || !cheap.length || localStorage.getItem('manahoard.told') === priced) return; localStorage.setItem('manahoard.told', priced); toastNow(t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })); }, [priced, cheap.length]);
+  // An installed app is rarely started anew, so it also looks when somebody comes back to it after some hours.
+  useEffect(() => { let last = Date.now(); const back = () => { if (document.visibilityState !== 'visible' || Date.now() - last < 6 * 36e5) return; last = Date.now(); void loadCatalog(); }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, []);
   useEffect(() => { void loadCatalog(); void openCollection().then(startSync).catch(() => undefined); }, []);
 
   useEffect(() => {

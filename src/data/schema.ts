@@ -59,8 +59,10 @@ export const stylesOf = (flags: number): Style[] => STYLES.filter((s) => flags &
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
+export interface Patch { /** When it was made. */ built: string; core: CatalogFile; langs: CatalogFile[] }
 export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile; /** Combos, loaded when a deck is looked at closely. */ combos?: CatalogFile;
   /** Which print stands where in the core file. Only for devices that keep an older catalogue: it tells them what the new prices belong to. */ ids?: CatalogFile;
+  /** What has changed since the core was built, for it and for each language, see patch.ts. */ patch?: Patch;
   /** Never published, only kept on a device: the prices are sorted like the prints of this file instead of the core. */ priceIds?: CatalogFile }
 
 /**
@@ -82,6 +84,10 @@ export function unpackScan(b: Uint8Array): { sids: () => string[]; hashes: Uint3
     sids: () => Array.from({ length: n }, (_, i) => { const x = Array.from(b.subarray(4 + i * 16, 20 + i * 16), (v) => v.toString(16).padStart(2, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`; }),
   };
 }
+
+/** Fingerprints as text, for the few that travel within a patch. */
+export function packHashes(h: Uint32Array): string { const b = new Uint8Array(h.length * 4), v = new DataView(b.buffer); h.forEach((x, i) => v.setUint32(i * 4, x, true)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); }
+export function unpackHashes(s: string): Uint32Array { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), v = new DataView(b.buffer); return Uint32Array.from({ length: b.length / 4 }, (_, i) => v.getUint32(i * 4, true)); }
 
 /** The last five bytes of each print's id, in the order of the core file; print 0 does not exist. More than enough to tell a hundred thousand apart. */
 const ID = 5;

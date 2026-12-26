@@ -105,7 +105,7 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Bilderkennung:** eigenes Verfahren ohne Training statt fertigem Modell, Begründung unten.
 - **Katalog im Arbeitsspeicher** statt OPFS. Jeder Tab öffnet seine eigene Kopie, dafür entfällt jede Abstimmung zwischen Tabs.
 - **Standardauflage** einer Karte ist eine schlichte Magic-Auflage, möglichst mit Bild in der gewählten Sprache. Gastwelten wie Marvel vertreten eine Karte nur, wenn es keine andere gibt.
-- **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Der Katalog selbst wird nur wöchentlich neu gebaut, sonst müsste jeder täglich 28 MB laden.
+- **Preise in eigener Datei,** nach Auflage sortiert wie der Katalog. Sonst müsste jeder täglich 30 MB laden.
 - **Ausführungen** kommen als Merkmale aus Scryfall in den Katalog (Schema 4): randlos, Showcase, Extended Art, Retro-Rahmen, Spezialfoil, Chase, serialisiert. Im Set steht jede Ausführung einzeln, im ganzen Katalog jede Karte einmal. Ein Knopf schaltet beides um.
 - **Token gehören zu ihrem Set.** Scryfall führt sie als eigenes Set („TFRA“). Die App zeigt sie hinter einem Knopf im Hauptset.
 - **Kein eigener Preis?** Dann steht „ab“ mit dem Preis der günstigsten anderen Auflage da, sonst ein Strich.
@@ -179,8 +179,13 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Tauschen** zeigt den Preis des eigenen Exemplars, die günstigste Fassung zuerst. Abgegebenes lässt sich in einem Schritt austragen.
 - **Probehand** nach London-Mulligan. In Commander ist der erste frei, weil mehrere mitspielen.
 - **Meldungen erscheinen auch in Dialogen,** denn ein offener Dialog sperrt alles dahinter, auch „Rückgängig“.
-- **Katalog seltener erneuern** (Wunsch vom 26.12.2026): in den erweiterten Einstellungen wöchentlich, alle vier Wochen oder nur von Hand. Gebaut wird er weiter wöchentlich, das Gerät entscheidet, ob es ihn nimmt. Eine neue Katalogversion der App, eine neue Kartensprache oder ein fehlender Scanner-Index erzwingen ihn, weil alte Dateien nicht mehr online liegen.
-- **Preise trotz altem Katalog:** Die Preisdatei ist nach den Auflagen ihres Katalogs sortiert. Wer einen älteren behält, lädt deshalb einmal je neuem Katalog 0,56 MB Kennungen dazu und ordnet die Preise darüber zu. Geprüft mit einem Katalog in umgekehrter Reihenfolge: 0,8 statt 30 MB, Preise richtig.
+- **Neue Karten als kleine Ergänzung** (Wunsch vom 26.12.2026): Der ganze Katalog entsteht nur noch alle vier Wochen. Dazwischen baut GitHub jede Nacht den heutigen Stand, vergleicht ihn mit dem veröffentlichten und gibt nur den Unterschied heraus: neue Karten, Auflagen und Bilder für den Scanner, Banns, Game Changer, korrigierte Texte. Eine Ergänzung enthält immer alles seit ihrem Katalog. Ab 3 MB entsteht stattdessen ein neuer Katalog.
+- **Geprüft** an echten Daten: Katalog vom 1.11. plus Ergänzung gegen den Katalog vom 26.12., 111.150 Auflagen und 72.887 Bilder ohne Abweichung. Sieben Wochen samt eines ganzen Sets wiegen rund 0,3 MB.
+- **Nummern bleiben:** Was eine Ergänzung hinzufügt, behält seine Nummer in jeder späteren. Nur deshalb passen Preise und Scanner-Index auch für Geräte, die eine Ergänzung auslassen.
+- **Beliebtheit** ändert sich täglich bei fast allen Karten und dient nur der Sortierung. Sie wird erst mit dem nächsten Katalog aufgefrischt.
+- **Auswahlknöpfe** liegen unsichtbar hinter ihrer Beschriftung. Vorher lagen sie außerhalb des scrollenden Bereichs, und Antippen weiter unten schob den ganzen Dialog aus dem Bild.
+- **Wie schnell Neues kommt,** wählt man in den erweiterten Einstellungen: sofort (Vorgabe), wöchentlich, alle vier Wochen oder nur von Hand. „Sofort“ heißt beim Öffnen der App oder bei der Rückkehr nach mehr als sechs Stunden, frühestens nach dem nächtlichen Bau. Eine neue Katalogversion der App, eine neue Kartensprache oder ein fehlender Scanner-Index holen immer den neuesten Stand, weil alte Dateien nicht mehr online liegen.
+- **Preise trotz altem Katalog:** Die Preisdatei ist nach den Auflagen ihres Katalogs sortiert. Wer nach einem neuen Katalog noch den alten behält, lädt deshalb 0,56 MB Kennungen dazu, neu nach jeder Ergänzung mit neuen Karten, und ordnet die Preise darüber zu. Geprüft mit einem Katalog in umgekehrter Reihenfolge: 0,8 statt 30 MB, Preise richtig.
 - **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
 - **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
 - **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.

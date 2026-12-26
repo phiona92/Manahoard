@@ -1,5 +1,5 @@
 /** Read access to the card catalogue. Runs inside the worker and, for tests, in Node. */
-import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
 import { deniesLands, givesTurns } from '../domain/bracket.ts';
@@ -7,6 +7,8 @@ import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
+import { applyCore, applyLang } from './patch.ts';
+import type { CorePatch, Db, LangPatch } from './patch.ts';
 import { FLAG, RARITIES, idKey, unpackIds, unpackPrices } from './schema.ts';
 
 export interface Row {
@@ -55,10 +57,10 @@ export class Catalog {
   private s: Sqlite3Static;
   private prices: { regular: Uint32Array; foil: Uint32Array } | null = null;
 
-  constructor(s: Sqlite3Static, core: Uint8Array) {
+  constructor(s: Sqlite3Static, core: Uint8Array, patch?: CorePatch) {
     this.s = s;
     this.db = new s.oo1.DB();
-    this.load('main', core);
+    this.load('main', core, patch && ((db) => applyCore(db, patch)));
     // eur(print, finish); without a finish, whichever is cheaper.
     this.db.createFunction('eur', (_: number, p: unknown, finish: unknown) => (p === null ? null : this.price(Number(p), finish as string | null)), { arity: 2, deterministic: false });
     this.db.exec(`ATTACH ':memory:' AS own;
@@ -85,17 +87,28 @@ export class Catalog {
     return c ? c / 100 : null;
   }
 
-  private load(schema: string, bytes: Uint8Array) {
-    const { wasm, capi } = this.s;
-    const p = wasm.alloc(bytes.length);
+  /** With `change`, there is some room behind the data. SQLite would otherwise double its size to make some, which phones do not have to spare. */
+  private load(schema: string, bytes: Uint8Array, change?: (db: Db) => void) {
+    const { wasm, capi } = this.s, size = bytes.length + (change ? 6 * 1024 * 1024 : 0);
+    const p = wasm.alloc(size);
     wasm.heap8u().set(bytes, Number(p));
-    this.db.checkRc(capi.sqlite3_deserialize(this.db.pointer!, schema, p, bytes.length, bytes.length, capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY));
+    this.db.checkRc(capi.sqlite3_deserialize(this.db.pointer!, schema, p, bytes.length, size, capi.SQLITE_DESERIALIZE_FREEONCLOSE | (change ? capi.SQLITE_DESERIALIZE_RESIZEABLE : capi.SQLITE_DESERIALIZE_READONLY)));
+    if (!change) return;
+    const known = new Map<string, PreparedStatement>(), get = (sql: string) => { let st = known.get(sql); if (!st) known.set(sql, st = this.db.prepare(sql)); return st; };
+    this.db.exec('BEGIN');
+    try {
+      change({
+        run: (sql, args) => { get(sql).bind(args).stepReset(); },
+        all: (sql, args = []) => { const st = get(sql), out: (string | number | null)[][] = []; if (args.length) st.bind(args); while (st.step()) out.push(st.get([]) as (string | number | null)[]); st.reset(); return out; },
+      });
+      this.db.exec('COMMIT');
+    } finally { for (const st of known.values()) st.finalize(); }
   }
 
-  addLanguage(code: string, bytes: Uint8Array) {
+  addLanguage(code: string, bytes: Uint8Array, patch?: LangPatch) {
     if (!/^[a-z]{2,3}$/.test(code)) throw new Error('language');
     this.db.exec(`ATTACH ':memory:' AS ${code}`);
-    this.load(code, bytes);
+    this.load(code, bytes, patch && ((db) => applyLang(db, code, patch)));
     this.langs.push(code);
   }
 
