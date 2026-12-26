@@ -225,6 +225,9 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Precons werden beim Bauen geprüft:** Kennt Scryfall eine Karte nicht oder hat ein Commander-Deck nicht genau 100 Karten samt Commander, fällt das Deck weg. Am 25.12.2026 fiel keines weg. Fällt die Quelle aus, bleiben die Decks vom Vortag, und die Preise erscheinen trotzdem.
 - **Ein Precon ist eine Textliste** mit Auflage und Foil und nimmt denselben Weg wie eine eingefügte. Nicht dabei sind Jumpstart, Secret Lair Drops ohne Deck, Landpakete, Willkommensdecks und rein digitale Decks.
 - **Kartennamen sucht der Katalog gesammelt.** Einen Index für Namen gibt es nicht, jede Suche liest alle 38.500 Karten. Ein Commander-Deck fragte bisher jeden Namen einzeln ab. Das kostete hier rund 1,2 s, am Handy ein Mehrfaches, und so lange wartete auch die nächste Seite. Mit einer Abfrage für alle Namen sind es unter 0,1 s.
+- **Das Panel im Scanner hat drei Größen** (Wunsch vom 26.12.2026): eine Zeile, normal und die Liste des Stapels. Wischen, Tippen auf den Griff und Tippen auf die Zeile wechseln dazwischen. Die eine Zeile bleibt gemerkt und klappt bei neuen Karten nicht von selbst auf. Sie zeigt trotzdem, was beim Scannen zählt: letzte Karte, Zielordner bei „Automatisch“, offene Auflage und die Frage nach einem zweiten Exemplar.
+- **Fragen ersetzen Knöpfe, statt darüber zu stehen.** Die Auswahl der Auflage nimmt den Platz von „Auflage und Details“ ein, das öffnet weiterhin ein Tipp auf die Karte. So springt das Bild nicht von Karte zu Karte. Auf 402×874 Punkten mit Rändern wie beim iPhone 17 Pro belegt das Panel normal 23 statt 27 bis 35 %, bei „Automatisch“ 31 statt bis zu 43 %, als eine Zeile 11 %.
+- **Das Kamerabild endet am Handy über dem Panel.** Vorher lag der untere Teil dahinter, und seitlich fehlte mehr.
 - **Ergebnisse der letzten zwölf Ansichten** behält die App, bis sich Karten, Decks oder Preise ändern. Zurück und Wischen zeigen sie sofort, auch wenn der Worker noch rechnet.
 
 ## Noch zu prüfen
@@ -241,6 +244,7 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - Kopplung auf echten Geräten: Code mit der installierten iPhone-App scannen, sofortiges Übertragen beim Wechsel in eine andere App
 - Kopplungsserver online: Nimmt der kostenlose Tarif die Festlegung auf die EU an (`PLACE`)? Lokal lässt sich das nicht prüfen, der Workflow meldet es
 - Bilderkennung mit echten Fotos (Phase 0b)
+- Panel im Scanner auf dem echten iPhone: Kommt das Wischen nach oben der Systemgeste am unteren Rand in die Quere?
 - Standby auf dem iPhone: Fragt Safari beim Weiterscannen erneut nach der Kamera?
 - Akkuverbrauch auf dem iPhone: vorher und nachher je 20 Minuten scannen. Gemessen ist bisher nur die Rechenzeit
 - Verkleinern des Kamerabilds direkt durch den Grafikchip in Safari: Erkennt der Scanner dort genauso gut?

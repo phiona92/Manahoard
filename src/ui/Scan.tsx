@@ -1,6 +1,7 @@
 import { useLiveQuery } from './live.ts';
 import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, Volume2, VolumeX, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Quad } from '../../scanner/image.ts';
 import { look as lookUp, versions } from '../data/client.ts';
 import type { Versions } from '../data/client.ts';
@@ -17,6 +18,7 @@ import { placeName } from './actions.ts';
 import { useScanner } from './camera.ts';
 import { CheckResult, useVerdict } from './Check.tsx';
 import { labelShots } from './scanShots.ts';
+import { useSizes } from './gestures.ts';
 import { DeckMark } from './Nav.tsx';
 import { SortDialog, useShares } from './Sorting.tsx';
 import type { Share } from '../domain/sorting.ts';
@@ -121,11 +123,32 @@ export default function Scan({ check }: { check?: string }) {
     if (p?.card && p.frame) { await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'missed', score: p.seen.score, lead: p.seen.lead, hits: p.seen.hits, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent } }).catch(() => undefined); say(t('missedSaved')); }
   };
 
+  const size = list ? 'list' : last && scan.slim ? 'slim' : 'full';
+  const app = useRef<HTMLDivElement>(null), dock = useRef<HTMLElement>(null);
+  const fold = () => { setAsk(false); setScan({ slim: true }); }, unfold = () => setScan({ slim: false }), toList = () => { setAsk(false); setList(true); };
+  const down = size === 'list' ? () => setList(false) : size === 'full' && last ? fold : undefined, larger = size === 'slim' ? unfold : size === 'full' && last ? toList : undefined;
+  const go = useSizes(dock, size, list, down, larger);
+  // Without a single card there is no list to close either.
+  useEffect(() => { if (pile && !pile.length) setList(false); }, [pile]);
+  // The picture ends where the panel begins, so nothing the camera sees is hidden. The list covers it for a moment only.
+  useLayoutEffect(() => {
+    if (list) return;
+    const fit = () => app.current!.style.setProperty('--dock', `${dock.current!.offsetHeight}px`), o = new ResizeObserver(fit);
+    fit();
+    o.observe(dock.current!);
+    return () => o.disconnect();
+  }, [list]);
+  const count = verdict ? t('checkCount', { a: num(verdict.found), b: num(verdict.want) }) : total.cards === 1 ? t('oneCard') : t('nCards', { n: num(total.cards) });
+  const about = verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), total.open > 0 && t('nOpen', { n: num(total.open) })].filter(Boolean).join(', ');
+  const goesTo = (x: ScanItem) => shareOf(x).map((s) => `${shareOf(x).length > 1 ? `${s.qty}× ` : ''}${placeName(places.get(s.to))}`).join(', ');
+  const question = last && again === last.id && <Again onAnswer={(yes) => { if (yes) void patch(last, { qty: last.qty + 1 }); setAgain(null); }} />;
+  const wrong = odd && <span className="meta wrong">{t('notInDeck')}</span>;
+
   const q = c.seen?.quad;
   const height = q ? Math.hypot(q[0].y - q[3].y, q[0].x - q[3].x) / Math.max(1, c.tall) : 0;
   const hint = c.state !== 'on' || list ? '' : c.seen?.sure ? '' : c.idle >= 7 && q ? 'hFlat' : c.idle >= 3 && q && height < 0.36 ? 'hCloser' : !q && c.idle >= 2 ? 'hLook' : '';
   return (
-    <div className="app scan">
+    <div className="app scan" ref={app}>
       <div className="stage">
         <video ref={c.video} playsInline muted />
         {c.state === 'on' && !list && <svg viewBox={`0 0 ${c.size[0]} ${c.size[1]}`} preserveAspectRatio="xMidYMid slice" aria-hidden>{q && <path d={brackets(q, 1 / c.scale)} data-sure={c.seen?.sure || undefined} />}</svg>}
@@ -145,18 +168,23 @@ export default function Scan({ check }: { check?: string }) {
         {(c.state === 'starting' || c.state === 'loading') && <p className="scan-hint">{t(c.state === 'loading' ? 'scanLoad' : 'camStart')}</p>}
         {c.trouble && <div className="scan-hint big" role="alert"><p>{t(c.trouble)}</p><button className="btn primary" onClick={() => void c.start(null)}>{t('retry')}</button></div>}
       </div>
-      <section className="dockbar" data-open={list || undefined}>
-        {list ? <ul className="scan-list">{items.map((x) => <li key={x.id}><button onClick={() => setEdit(x.id!)}>
-          <CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" />
-          <span><b>{x.local ?? x.name}</b><Meta x={x} prices={prices} />{auto && <span className="meta to">→ {shareOf(x).map((s) => `${shareOf(x).length > 1 ? `${s.qty}× ` : ''}${placeName(places.get(s.to))}`).join(', ')}</span>}</span>
-          {x.open && <span className="tag warn">{t('whichOne')}</span>}<b className="times">×{x.qty}</b></button></li>)}</ul>
-          : last ? <>{auto && <Destination x={last} shares={shareOf(last)} />}<Last key={last.id} x={last} prefer={prefer} prices={prices} again={again === last.id} onAgain={(yes) => { if (yes) void patch(last, { qty: last.qty + 1 }); setAgain(null); }} onEdit={() => setEdit(last.id!)} /></>
-            : c.state === 'on' && <p className="start-hint">{t(check ? 'checkStart' : 'scanStart')}</p>}
-        {odd && !list && <p className="hint warn flat">{t('notInDeck')}</p>}
-        {ask && <div className="hint warn flat"><p>{t('openLeft', { n: num(total.open) })}</p><div className="wrap"><button className="btn" onClick={() => { setAsk(false); setList(true); }}>{t('checkThem')}</button><button className="btn" onClick={take}>{t('takeAnyway')}</button></div></div>}
-        {items.length > 0 && <div className="dock-foot">
-          <button className="btn sum" aria-expanded={list} onClick={() => { setAsk(false); setList(!list); }}><ChevronUp /><span><b>{verdict ? t('checkCount', { a: num(verdict.found), b: num(verdict.want) }) : total.cards === 1 ? t('oneCard') : t('nCards', { n: num(total.cards) })}</b><span>{verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), total.open > 0 && t('nOpen', { n: num(total.open) })].filter(Boolean).join(', ')}</span></span></button>
-          {check ? <button className="btn primary" onClick={() => setResult(true)}>{t('checkResult')}</button> : <button className="btn primary" onClick={() => (total.open && !ask ? setAsk(true) : take())}>{t(auto ? 'sortIt' : 'takePile')}</button>}</div>}
+      <section className="dockbar" data-size={size} ref={dock}>
+        {last && <button className="grip" aria-expanded={size !== 'slim'} aria-label={t(size === 'slim' ? 'morePanel' : 'lessPanel')} onClick={() => go(size === 'slim' ? unfold : down!)} />}
+        {size === 'slim' && last ? question || <button className="slim" onClick={() => go(unfold)}><CardArt sid={last.sid} name={last.local ?? last.name} type="" size="thumb" />
+          <span>{auto ? <><b>→ {goesTo(last)}</b><span className="meta">{last.local ?? last.name}</span></> : <><b>{last.local ?? last.name}</b>{wrong || (last.open ? <span className="meta wrong">{t('whichOne')}</span> : <Meta x={last} prices={prices} />)}</>}</span>
+          <span><b>{count}</b><span className="meta">{about}</span></span><ChevronUp aria-hidden /></button>
+          : <>
+            {list ? <ul className="scan-list">{items.map((x) => <li key={x.id}><button onClick={() => setEdit(x.id!)}>
+              <CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" />
+              <span><b>{x.local ?? x.name}</b><Meta x={x} prices={prices} />{auto && <span className="meta to">→ {goesTo(x)}</span>}</span>
+              {x.open && <span className="tag warn">{t('whichOne')}</span>}<b className="times">×{x.qty}</b></button></li>)}</ul>
+              : last ? <>{auto && <Destination x={last} shares={shareOf(last)} />}<Last key={last.id} x={last} prefer={prefer} info={wrong || <Meta x={last} prices={prices} />} question={question} onEdit={() => setEdit(last.id!)} /></>
+                : c.state === 'on' && <p className="start-hint">{t(check ? 'checkStart' : 'scanStart')}</p>}
+            {ask && <div className="hint warn flat"><p>{t('openLeft', { n: num(total.open) })}</p><div className="wrap"><button className="btn" onClick={() => go(toList)}>{t('checkThem')}</button><button className="btn" onClick={take}>{t('takeAnyway')}</button></div></div>}
+            {items.length > 0 && <div className="dock-foot">
+              <button className="btn sum" aria-expanded={list} onClick={() => go(list ? () => setList(false) : toList)}><ChevronUp /><span><b>{count}</b><span>{about}</span></span></button>
+              {check ? <button className="btn primary" onClick={() => setResult(true)}>{t('checkResult')}</button> : <button className="btn primary" onClick={() => (total.open && !ask ? setAsk(true) : take())}>{t(auto ? 'sortIt' : 'takePile')}</button>}</div>}
+          </>}
       </section>
       {sorting && <SortDialog items={queue} scanned={queue.map((x) => x.id!)} onClose={() => setSorting(false)} onDone={async () => { await labelShots(items); show({ kind: 'all' }); }} />}
       {result && check && <CheckResult deck={check} items={items} onClose={() => setResult(false)} />}
@@ -195,23 +223,28 @@ function Destination({ x, shares }: { x: ScanItem; shares: Share[] }) {
   );
 }
 
-/** The card just scanned, with everything that is often wrong one tap away. */
-function Last({ x, prefer, prices, again, onAgain, onEdit }: { x: ScanItem; prefer: string; prices: boolean; again: boolean; onAgain: (yes: boolean) => void; onEdit: () => void }) {
+/** The same card again is either a second copy or a hand that passed by. */
+function Again({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+  return <div className="quick ask"><span>{t('sameAgain')}</span><button className="btn" onClick={() => onAnswer(false)}>{t('no')}</button><button className="btn primary" onClick={() => onAnswer(true)}>{t('oneMore')}</button></div>;
+}
+
+/** The card just scanned, with everything that is often wrong one tap away. Questions take the place of buttons, so the picture above never jumps. */
+function Last({ x, prefer, info, question, onEdit }: { x: ScanItem; prefer: string; info: ReactNode; question: ReactNode; onEdit: () => void }) {
   const [v, setV] = useState<Versions | null>(null);
   useEffect(() => { let live = true; if (x.open) void versions(x.set, x.cn, prefer).then((r) => { if (live) setV(r); }); return () => { live = false; }; }, [x.open, x.set, x.cn, prefer]);
-  const same = v?.prints.filter((p) => p.same) ?? [];
+  const guess = (p: { set: string; cn: string }) => p.set === x.set && p.cn === x.cn;
+  // The guess comes first, as only a few fit without scrolling.
+  const same = (v?.prints.filter((p) => p.same) ?? []).sort((a, b) => Number(guess(b)) - Number(guess(a)));
   return (
     <div className="last">
-      <button className="last-card" onClick={onEdit}><CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" /><span><b>{x.local ?? x.name}</b><Meta x={x} prices={prices} /></span></button>
+      <button className="last-card" onClick={onEdit}><CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" /><span><b>{x.local ?? x.name}</b>{info}</span></button>
       <span className="stepper"><button className="btn icon" aria-label={t('minus1')} onClick={() => void (x.qty > 1 ? patch(x, { qty: x.qty - 1 }) : db.scans.delete(x.id!))}><Minus /></button><output>{x.qty}</output><button className="btn icon" aria-label={t('plus1')} onClick={() => void patch(x, { qty: x.qty + 1 })}><Plus /></button></span>
-      {again ? <div className="quick ask"><span>{t('sameAgain')}</span><button className="btn" onClick={() => onAgain(false)}>{t('no')}</button><button className="btn primary" onClick={() => onAgain(true)}>{t('oneMore')}</button></div>
-        : x.open && same.length > 1 ? <div className="quick versions" role="radiogroup" aria-label={t('whichPrint')}>{same.map((p) => <button key={p.p} className="btn" role="radio" aria-checked={p.set === x.set && p.cn === x.cn} title={p.setName} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false })}><b>{p.set.toUpperCase()}</b><span>{same.filter((y) => y.set === p.set).length > 1 ? p.cn : p.released.slice(0, 4)}</span></button>)}</div>
-          : null}
-      <div className="quick">
+      {question || <div className="quick">
         <button className="btn" onClick={() => { const all = languages(), lang = all[(all.indexOf(x.lang) + 1) % all.length]!; void patch(x, { lang }); setScan({ lang }); }} aria-label={`${t('langs')}: ${x.lang.toUpperCase()}`}>{x.lang.toUpperCase()}</button>
         <button className="btn" aria-pressed={x.finish === 'foil'} onClick={() => void patch(x, { finish: x.finish === 'foil' ? 'nonfoil' : 'foil' })}>{t('foil')}</button>
-        <button className="btn wide" onClick={onEdit}>{t('changeIt')}</button>
-      </div>
+        {x.open && same.length > 1 ? <div className="versions" role="radiogroup" aria-label={t('whichPrint')}>{same.map((p) => <button key={p.p} className="btn" role="radio" aria-checked={guess(p)} title={p.setName} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false })}><b>{p.set.toUpperCase()}</b><span>{same.filter((y) => y.set === p.set).length > 1 ? p.cn : p.released.slice(0, 4)}</span></button>)}</div>
+          : <button className="btn wide" onClick={onEdit}>{t('changeIt')}</button>}
+      </div>}
     </div>
   );
 }
