@@ -257,7 +257,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   // All of them stay, so that each is as it was when one comes back to it. The last one lies in front, see styles.css.
   const cardDialogs = <>
     {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} place={d.place} onOpen={(o, p) => (o === d.o ? open({ ...d, p }) : peek(o, p))} onClose={close} />}
-    {d?.type === 'combo' && <ComboDialog {...d} />}
+    {d?.type === 'combo' && <ComboDialog {...d} back={close} />}
     {d && over.map((x, i) => ('o' in x ? <Detail key={`${i} ${x.o}`} o={x.o} p={x.p} prefer={cards} back={unpeek} onOpen={peek} onClose={close} /> : <ComboDialog key={`${i} combo`} {...x} back={unpeek} />))}
   </>;
 
