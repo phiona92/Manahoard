@@ -304,7 +304,7 @@ export class Catalog {
         const eur = (this.db.selectValues('SELECT id FROM main.print WHERE o = ?', [r.o]) as number[]).map((p) => this.price(p, null)).filter((x) => x !== null);
         const some = /A deck can have up to (\w+) cards named/.exec(r.text)?.[1];
         return [{
-          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal[0]!, gc: !!r.gc, leads: !!r.commander,
+          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal, gc: !!r.gc, leads: !!r.commander,
           partner: sharing(r.type, r.text), changeling: /\bchangeling\b/i.test(r.kw),
           limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
           o: r.o, p: r.p, sid: '', eur: eur.length ? Math.min(...eur) : null,

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allocate, canShare, checkCommander, curve, deckText, groupOf, isBasic, sharing, slot } from '../src/domain/decks.ts';
-import type { Board, Facts, Slot } from '../src/domain/decks.ts';
+import { allocate, canShare, checkCommander, checkFormat, curve, deckText, formatOf, groupOf, isBasic, sharing, slot } from '../src/domain/decks.ts';
+import type { Board, Facts, Format, Slot } from '../src/domain/decks.ts';
 import { deckSlots, readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
 import type { Location } from '../src/domain/stock.ts';
@@ -111,6 +111,23 @@ describe('commander rules', () => {
   it('sorts cards into groups and a curve', () => {
     expect(['Artifact Creature — Golem', 'Land Creature — Forest Dryad', 'Artifact Land', 'Instant // Land', 'Legendary Enchantment'].map(groupOf)).toEqual(['creatures', 'creatures', 'lands', 'spells', 'enchantments']);
     expect(curve(list('A', ['Boss', 1, 'commander'], ['Forest', 9], ['Red', 3], ['Plain', 1, 'maybe']), facts)).toEqual([0, 4, 0, 0, 0, 0]);
+  });
+});
+
+describe('other formats', () => {
+  // In the order of FORMATS: commander, standard, pioneer, modern, legacy, vintage, pauper.
+  const fact = (name: string, legal: string, limit = 1) => [name, { name, legal, limit } as Facts] as const;
+  const facts = new Map([fact('Bolt', 'lnnlllln'), fact('Lotus', 'bnnnbrnn'), fact('Rat', 'llllllll', Infinity), fact('Forest', 'llllllll')]);
+  const say = (f: Exclude<Format, 'commander'>, ...c: [string, number?, Board?][]) => checkFormat(list('A', ...c), facts, f).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : 'n' in i ? `${i.kind} ${i.n}` : i.kind));
+  it('checks size, copies across the sideboard, bans and restrictions', () => {
+    expect(say('modern', ['Bolt', 4], ['Rat', 30], ['Forest', 26])).toEqual([]);
+    expect(say('modern', ['Bolt', 4], ['Forest', 50], ['Bolt', 1, 'side'])).toEqual(['few 54', 'copies: Bolt']);
+    expect(say('standard', ['Bolt', 4], ['Forest', 56], ['Rat', 16, 'side'])).toEqual(['side 16', 'illegal: Bolt']);
+    expect([say('legacy', ['Lotus'], ['Forest', 59]), say('vintage', ['Lotus'], ['Forest', 59]), say('vintage', ['Lotus', 2], ['Forest', 58])]).toEqual([['banned: Lotus'], [], ['restricted: Lotus']]);
+  });
+  it('follows the choice, and the look of the list without one', () => {
+    const edh = list('A', ['Bolt', 1, 'commander']), sixty = list('A', ['Bolt', 60]);
+    expect([formatOf({}, edh), formatOf({}, sixty), formatOf({ format: 'modern' }, edh), formatOf({ format: 'none' }, edh), formatOf({ loose: true }, edh), formatOf({ loose: true, format: 'pauper' }, sixty)]).toEqual(['commander', null, 'modern', null, null, 'pauper']);
   });
 });
 

@@ -48,14 +48,22 @@ export function rolesOf(c: Pick<Info, 'type' | 'text'>): Role[] {
   return out;
 }
 
-const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'];
-/** How many of these colours a land gives, itself or by what it fetches. */
-export function gives(c: Pick<Info, 'type' | 'text'>, ci: number): number {
-  const x = plain(c.text), all = [1, 2, 4, 8, 16].filter((b) => ci & b);
-  if (/add one mana of any (one )?(color|type)|mana of the chosen color|search your library for [^.]*basic land/.test(x) && !/spend this mana only/.test(x)) return all.length;
-  const made = (x.match(/\badds?\b[^.]*/g) ?? []).join(' '), got = `${/search your library for ([^.]*)/.exec(x)?.[1] ?? ''} ${c.type.toLowerCase()}`;
-  return all.filter((b) => { const i = Math.log2(b); return new RegExp(`\\{[^}]*${'wubrg'[i]}[^}]*\\}`).test(made) || got.includes(BASIC_TYPES[i]!); }).length;
+/** Mana value of the front. The catalogue adds up both halves of split cards, but nobody has to pay both. */
+export function costOf(c: Pick<Info, 'mana' | 'mv'>): number {
+  if (!c.mana.includes(' // ')) return c.mv;
+  return (c.mana.split(' // ')[0]!.match(/\{[^}]+\}/g) ?? []).reduce((n, x) => { const v = x.slice(1, -1); return n + (/^\d+$/.test(v) ? Number(v) : v === 'X' ? 0 : v.startsWith('2/') ? 2 : 1); }, 0);
 }
+
+const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'];
+/** Which of these colours a card gives mana of, itself or by what it fetches. One bit per colour. */
+export function colorsFrom(c: Pick<Info, 'type' | 'text'>, ci: number): number {
+  const x = plain(c.text);
+  if (/adds? (one|two|three|x) mana (of|in) any (one |combination of )?(color|type)|mana of the chosen color|search your library for [^.]*basic land/.test(x) && !/spend this mana only/.test(x)) return ci;
+  const made = (x.match(/\badds?\b[^.]*/g) ?? []).join(' '), got = `${/search your library for ([^.]*)/.exec(x)?.[1] ?? ''} ${c.type.toLowerCase()}`;
+  return [0, 1, 2, 3, 4].reduce((m, i) => (ci & (1 << i) && (new RegExp(`\\{[^}]*${'wubrg'[i]}[^}]*\\}`).test(made) || got.includes(BASIC_TYPES[i]!)) ? m | (1 << i) : m), 0);
+}
+const bits = (m: number) => [1, 2, 4, 8, 16].filter((b) => m & b).length;
+export const gives = (c: Pick<Info, 'type' | 'text'>, ci: number) => bits(colorsFrom(c, ci));
 /** Lands and rocks that are allowed in these colours but do little there: fetching what the deck does not play, or "any colour" where there is just one. */
 export function idle(c: Pick<Info, 'type' | 'text'>, ci: number): boolean {
   const colors = [1, 2, 4, 8, 16].filter((b) => ci & b).length, x = plain(c.text), land = /\bLand\b/.test(c.type.split('//')[0]!);
@@ -79,6 +87,7 @@ const THEMES: [id: string, asks: RegExp, answers: (c: Info, text: string) => boo
   ['artifacts', /artifact/, (c, x) => /Artifact/.test(c.type) || /artifacts? (you control|enters|spell)/.test(x)],
   ['enchantments', /enchantment|\baura/, (c, x) => /Enchantment/.test(c.type) || /enchantments? (you control|enters|spell)|constellation/.test(x)],
   ['equipment', /equip|attached/, (c, x) => /Equipment/.test(c.type) || /equipment/.test(x)],
+  ['food', /\bfoods?\b/, (_, x) => /\bfoods?\b/.test(x)],
   ['landfall', /landfall|land(s)? (you control )?enters|additional land/, (_, x) => /landfall|whenever a land|additional land|search your library for [^.]*land/.test(x)],
   ['lifegain', /gains? life|lifelink/, (_, x) => /(you )?gains? \d+ life|gain life|lifelink/.test(x)],
   ['discard', /discard/, (_, x) => /discards? (a|two|that|your)|madness/.test(x)],
@@ -127,7 +136,7 @@ export function suggest(list: { c: Info; qty: number }[], leaders: Info[], pool:
     // From 3 for the most played cards down to 0 for the least.
     const popular = Math.max(0, 3 * (1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000)));
     const lacking = Math.max(0, ...roles.map((r) => Math.max(0, TARGET[r] - have[r]) / TARGET[r])) * 2.5;
-    return { c, roles, themes: mine, score: (roles[0] === 'land' && colors > 1 ? 1.5 * Math.min(3, gives(c, ci)) - 1.5 : 0) + 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + lacking - Math.max(0, c.mv - 5) * 0.5 };
+    return { c, roles, themes: mine, score: (roles[0] === 'land' && colors > 1 ? 1.5 * Math.min(3, gives(c, ci)) - 1.5 : 0) + 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + lacking - Math.max(0, costOf(c) - 5) * 0.5 };
   }).sort((a, b) => b.score - a.score || a.c.rank - b.c.rank);
 }
 
@@ -163,6 +172,32 @@ export function complete(list: { c: Info; qty: number }[], leaders: Info[], pool
     share.forEach((n, i) => { if (n) out.set(BASICS[i]!, n); });
   }
   return [...out].map(([name, qty]) => ({ name, qty }));
+}
+
+/** Why a card may go: too much of its role (or too many lands), no part of the plan, costs a lot, hardly played, or does nothing in these colours. */
+export type Reason = { why: 'much'; role: Role } | { why: 'plan' | 'costly' | 'rare' | 'idle' };
+export interface Cut { c: Info; qty: number; reasons: Reason[]; score: number }
+/** Cards of the deck that would be missed least, those first. Lands only count if there are too many or they do nothing. */
+export function cuts(list: { c: Info; qty: number }[], leaders: Info[], pool: Info[], keep: ReadonlySet<string> = new Set()): Cut[] {
+  const ci = identity(leaders), themes = themesOf(leaders, pool), have = count(list);
+  return list.flatMap(({ c, qty }): Cut[] => {
+    const roles = rolesOf(c), land = roles[0] === 'land', reasons: Reason[] = [];
+    if (idle(c, ci)) reasons.push({ why: 'idle' });
+    if (land) {
+      if (have.land > TARGET.land + 3 && (isBasic(c.name) || bits(ci) > 1 && !gives(c, ci))) reasons.push({ why: 'much', role: 'land' });
+      return reasons.length ? [{ c, qty, reasons, score: reasons[0]!.why === 'idle' ? -2 : 2 }] : [];
+    }
+    if (isBasic(c.name) || keep.has(c.name)) return [];
+    const mine = themes.filter((t) => answers(c, t)), popular = Math.max(0, 3 * (1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000)));
+    const much = roles.find((r) => have[r] > TARGET[r] * 1.3), needed = roles.some((r) => have[r] <= TARGET[r]), useful = roles.some((r) => have[r] <= TARGET[r] * 1.3);
+    // What fills a role belongs to the plan of every deck, as long as there is not far too much of it.
+    if (themes.length && !mine.length && !useful) reasons.push({ why: 'plan' });
+    if (much && !useful) reasons.push({ why: 'much', role: much });
+    if (costOf(c) >= 6) reasons.push({ why: 'costly' });
+    if (c.rank > 8000) reasons.push({ why: 'rare' });
+    if (!reasons.length) return [];
+    return [{ c, qty, reasons, score: 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + (needed ? 2.5 : 0) - (much ? 0.7 : 0) - Math.max(0, costOf(c) - 5) * 0.5 + (c.gc ? 2 : 0) }];
+  }).sort((a, b) => a.score - b.score || b.c.rank - a.c.rank);
 }
 
 export interface Idea { c: Info; /** Free cards within its colours, and those that also suit its themes. */ cards: number; themed: number; themes: Theme[]; score: number }

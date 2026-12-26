@@ -170,7 +170,7 @@ export async function saveLocation(l: Partial<Location> & { kind: LocationKind; 
   const key = l.id ?? `loc-${id()}`;
   const deck = l.kind === 'deck' ? { code: (l.code?.trim() || deckCode(l.name, decks.map((d) => d.code ?? ''))).toUpperCase().slice(0, 2), color: l.color ?? deckColor(decks) } : {};
   const old = places.get(key);
-  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose } : {};
+  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose, format: l.format ?? old?.format } : {};
   await db.locations.put(clean({ id: key, kind: l.kind, name: l.name.trim(), ...deck, ...more, at: clock.next() }));
   keep();
   return key;

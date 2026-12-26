@@ -1,0 +1,93 @@
+import { AlertTriangle, Check, Hand } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { commit, saveLocation, useCollection } from '../data/db.ts';
+import { PLAYED, checkCommander, checkFormat, curve, formatOf, groupOf, slot } from '../domain/decks.ts';
+import type { Facts, Format, Issue } from '../domain/decks.ts';
+import { BASIC_OF, COLORS, manaOf } from '../domain/mana.ts';
+import type { Location } from '../domain/stock.ts';
+import { euro, many, num, t } from '../i18n.ts';
+import { locale, open, toast, usePrefs } from '../store.ts';
+import { DoctorPanel, useDeck } from './Doctor.tsx';
+import { Page } from './Pages.tsx';
+import { Mana } from './controls.tsx';
+import { useFacts, useFactsOf } from './useFacts.ts';
+
+/** What the deck is checked for, and what is wrong with it; null while the answer is on its way. */
+export function useRules(l: Location): { format: Format | null; issues: Issue[] | null; facts: Map<string, Facts> } {
+  const list = useCollection((s) => s.slots).filter((s) => s.deck === l.id), format = formatOf(l, list);
+  const { map: facts, ready } = useFactsOf(list.map((s) => s.name));
+  return { format, facts, issues: !format ? [] : !ready ? null : format === 'commander' ? checkCommander(list, facts) : checkFormat(list, facts, format) };
+}
+
+/** Everything the app can say about how a deck is built. */
+export function DeckCheck({ l }: { l: Location }) {
+  const list = useCollection((s) => s.slots).filter((s) => s.deck === l.id), { prices } = usePrefs();
+  const { format, issues, facts } = useRules(l);
+  const bars = curve(list, facts), top = Math.max(1, ...bars), counted = list.filter((s) => s.board !== 'maybe');
+  const value = counted.reduce((n, s) => n + s.qty * (facts.get(s.name)?.eur ?? 0), 0);
+  const tokens = [...new Map(counted.flatMap((s) => facts.get(s.name)?.tokens ?? []).map((x) => [`${x.name} ${x.pt}`, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const main = counted.filter((s) => s.board === 'main').reduce((n, s) => n + s.qty, 0);
+  return (
+    <Page name="check"><div className="stats">
+      <section className="panel"><div className="pull-head"><h3>{t('deckRules')}</h3><FormatSelect l={l} auto={format} /></div>
+        {!format ? <p className="soft">{t('noRules')}</p> : !issues ? <p className="soft">{t('opening')}</p>
+          : issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts, format)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}
+        {format === 'commander' && issues && <p className="soft">{t('changers', { n: num(counted.filter((s) => s.board !== 'side' && facts.get(s.name)?.gc).length) })}</p>}</section>
+      {format === 'commander' && <DoctorPanel id={l.id} />}
+      <ManaPanel l={l} />
+      <section className="panel"><h3>{t('manaCurve')}</h3><div className="curve" role="img" aria-label={`${t('manaCurve')}: ${bars.map((n, i) => `${LABELS[i]}: ${n}`).join(', ')}`}>{bars.map((n, i) => <div key={i}><span>{n}</span><i style={{ height: `${Math.round((n / top) * 72)}px`, background: l.color }} /><em>{LABELS[i]}</em></div>)}</div>{prices && value > 0 && <p className="soft">{t('cheapest', { p: euro(value) })}</p>}
+        <button className="btn" disabled={main < 7} onClick={() => open({ type: 'hand', id: l.id })}><Hand />{t('testHand')}</button></section>
+      {tokens.length > 0 && <section className="panel"><h3>{t('tokensOf')}</h3><div className="wrap">{tokens.map((x) => <span key={x.name + x.pt} className="tag">{x.name}{x.pt && ` ${x.pt}`}</span>)}</div></section>}
+    </div></Page>
+  );
+}
+const LABELS = ['0–1', '2', '3', '4', '5', '6+'];
+
+/** The format, changed where its result is seen. */
+function FormatSelect({ l, auto }: { l: Location; auto: Format | null }) {
+  return (
+    <select className="pill" aria-label={t('fmt')} value={l.format || (l.loose ? 'none' : '')} onChange={(e) => void saveLocation({ ...l, loose: false, format: e.target.value })}>
+      <option value="">{`${t('fmt_auto')}${!l.format && auto ? ` (${t(`fmt_${auto}`)})` : ''}`}</option>
+      {PLAYED.map((f) => <option key={f} value={f}>{t(`fmt_${f}`)}</option>)}
+      <option value="none">{t('fmt_none')}</option>
+    </select>
+  );
+}
+
+function say(i: Issue, facts: Map<string, Facts>, format: Format): ReactNode {
+  if (i.kind === 'noCommander') return t('i_noCommander');
+  if ('n' in i) return t(`i_${i.kind}`, { n: num(i.n) });
+  const names = i.names.map((n) => facts.get(n)?.local ?? n);
+  return <>{t(`i_${i.kind}`, { f: t(`fmt_${format}`) })}: <b>{names.slice(0, 6).join(', ')}{names.length > 6 && ` +${names.length - 6}`}</b></>;
+}
+
+/** Whether the lands give the colours the cards ask for, and what to do if they do not. */
+function ManaPanel({ l }: { l: Location }) {
+  const { leaders, main } = useDeck(l.id), basics = useFacts([...BASIC_OF]);
+  if (!main.length) return null;
+  // Without a commander, the cards themselves say which colours the deck plays.
+  const ci = (leaders.length ? leaders : main.map((x) => x.c).filter((c) => groupOf(c.type) !== 'lands')).reduce((m, c) => m | c.ci, 0);
+  const m = manaOf(main, leaders, ci);
+  if (!m.needs.length || !m.lands) return null;
+  const poor = m.needs.filter((n) => n.stuck), others = Math.max(0, ...m.needs.map((n) => n.others)), name = (b: string) => basics.get(b)?.local ?? b;
+  const have = (b: string) => main.filter((x) => x.c.name === b).reduce((n, x) => n + x.qty, 0), swaps = m.basics ? [...m.basics].filter(([b, n]) => n !== have(b)) : [];
+  const fix = async () => {
+    const pins = new Map(useCollection.getState().slots.filter((s) => s.deck === l.id && s.board === 'main').map((s) => [s.name, s.pin]));
+    await commit('edit', l.name, [], { slots: swaps.map(([b, n]) => slot(l.id, 'main', b, n, pins.get(b))) });
+    toast(t('manaFixed'), true);
+  };
+  return (
+    <section className="panel"><h3>{t('manaBase')}</h3>
+      <ul className="roles colours" aria-label={t('manaPer')}>{m.needs.map((n) => (
+        <li key={n.color}><span><Mana text={`{${COLORS[n.color]}}`} /> {t(COLORS[n.color]!)}</span><span className="track" aria-hidden><i style={{ width: `${Math.min(100, (n.lands / Math.max(1, n.enough)) * 100)}%` }} data-low={n.stuck > 0 || undefined} /></span><em>{t('manaOf', { a: num(n.lands), b: num(n.enough) })}</em></li>))}</ul>
+      {!poor.length ? <p className="fine"><Check aria-hidden />{t('manaFine')}</p> : <ul className="issues">{poor.map((n) => { const w = n.worst!; return (
+        <li key={n.color}><AlertTriangle aria-hidden /><span>{parts('manaStuck', { c: <b>{w.c.local ?? w.c.name}</b>, m: <Mana text={`{${COLORS[n.color]}}`.repeat(w.pips)} />, p: w.chance.toLocaleString(locale(), { style: 'percent' }) })}{n.stuck > 1 && ` ${many('manaMore', n.stuck - 1)}`}</span></li>); })}</ul>}
+      {swaps.length > 0 && <div className="hint flat fill"><p>{t('manaShare', { l: swaps.map(([b, n]) => t('manaStep', { n: num(n), c: name(b), o: num(have(b)) })).join(', ') })}</p><button className="btn primary" onClick={() => void fix()}>{t('manaFix')}</button></div>}
+      {others > 0 && <p className="soft">{t('manaNote', { n: num(others) })}</p>}
+    </section>
+  );
+}
+/** A sentence with something other than text in its gaps. */
+function parts(k: 'manaStuck', v: Record<string, ReactNode>): ReactNode {
+  return t(k, Object.fromEntries(Object.keys(v).map((x) => [x, `\u0000${x}\u0000`]))).split('\u0000').map((x, i) => (i % 2 ? <span key={i}>{v[x]}</span> : x));
+}

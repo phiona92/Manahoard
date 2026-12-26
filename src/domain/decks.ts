@@ -2,6 +2,7 @@
  * A deck has two sides: the list says what should be in it, its place in the collection what really is.
  * Nothing about the difference is stored; it follows from both whenever one of them changes.
  */
+import { FORMATS } from '../data/schema.ts';
 import type { Location, Stack, StackKey } from './stock.ts';
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe';
@@ -126,7 +127,7 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
 /** What the catalogue knows about a card that matters for a deck. */
 export interface Facts {
   name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number;
-  /** l legal, b banned, n not legal, r restricted, in Commander. */ legal: string;
+  /** One letter per format, in the order of FORMATS: l legal, b banned, n not legal, r restricted. */ legal: string;
   gc: boolean; leads: boolean; /** With whom it may share the command zone, see `sharing`; empty if with nobody. */ partner: string; /** Has every creature type. */ changeling: boolean; /** Copies a deck may hold. */ limit: number;
   o: number; p: number; sid: string; eur: number | null; tokens: { name: string; pt: string }[];
 }
@@ -166,7 +167,7 @@ const NO_LIMIT = 'Whtz, the Bibliophile';
 export const breaksRule = (leaders: string[], c: Kind): boolean => leaders.some((l) => (!!RULEBREAKERS[l] || l === ONE_MORE) && (/^Basic\b.*\bLand\b/.test(c.type) || !!RULEBREAKERS[l]?.(c)));
 
 export type Issue =
-  | { kind: 'count'; n: number } | { kind: 'noCommander' } | { kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'identity' | 'copies' | 'unknown'; names: string[] };
+  | { kind: 'count' | 'few' | 'side'; n: number } | { kind: 'noCommander' } | { kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'restricted' | 'identity' | 'copies' | 'unknown'; names: string[] };
 
 export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], facts: Map<string, Facts>): Issue[] {
   const deck = slots.filter((s) => s.board === 'commander' || s.board === 'main');
@@ -181,8 +182,8 @@ export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], fa
   add('leader', names((s, x) => s.board === 'commander' && (!x.leads || (leaders.length === 1 && x.partner === 'background'))));
   const [a, b] = leaders.map((s) => facts.get(s.name));
   if (leaders.length > 2 || (a && b && !canShare(a, b))) add('pair', leaders.map((s) => s.name));
-  add('banned', names((_, x) => x.legal === 'b'));
-  add('illegal', names((_, x) => x.legal === 'n'));
+  add('banned', names((_, x) => x.legal[0] === 'b'));
+  add('illegal', names((_, x) => x.legal[0] === 'n'));
   if (leaders.length) {
     const ci = leaders.reduce((m, s) => m | (facts.get(s.name)?.ci ?? 0), 0), who = leaders.map((s) => s.name);
     let off = names((_, x) => (x.ci & ~ci) !== 0 && !breaksRule(who, x));
@@ -197,6 +198,32 @@ export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], fa
   for (const s of deck) copies.set(s.name, (copies.get(s.name) ?? 0) + s.qty);
   add('copies', names((s, x) => !isBasic(s.name) && copies.get(s.name)! > x.limit));
   add('unknown', [...new Set(deck.filter((s) => !facts.has(s.name)).map((s) => s.name))]);
+  return out;
+}
+
+/** Formats a deck can be checked for. Those left out have rules of their own that nobody here has asked for yet. */
+export const PLAYED = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper', 'premodern'] as const;
+export type Format = (typeof PLAYED)[number];
+/** What a deck is checked for: what was chosen, or else what it looks like. Null for no check at all. */
+export function formatOf(l: Pick<Location, 'format' | 'loose'>, list: Pick<Slot, 'qty' | 'board'>[]): Format | null {
+  if (l.format) return PLAYED.find((f) => f === l.format) ?? null;
+  // A deck of sixty is no unfinished Commander deck.
+  return !l.loose && (list.some((s) => s.board === 'commander') || list.reduce((n, s) => n + (s.board === 'main' ? s.qty : 0), 0) >= 80) ? 'commander' : null;
+}
+/** Decks of sixty and more: size, copies across deck and sideboard, and what the format allows. */
+export function checkFormat(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], facts: Map<string, Facts>, format: Exclude<Format, 'commander'>): Issue[] {
+  const all = slots.filter((s) => s.board !== 'maybe'), out: Issue[] = [], i = FORMATS.indexOf(format), copies = new Map<string, number>();
+  const sum = (side: boolean) => all.reduce((n, s) => n + ((s.board === 'side') === side ? s.qty : 0), 0);
+  for (const s of all) copies.set(s.name, (copies.get(s.name) ?? 0) + s.qty);
+  const add = (kind: 'banned' | 'illegal' | 'restricted' | 'copies' | 'unknown', ok: (x: Facts | undefined, n: number, name: string) => boolean) => { const names = [...copies].filter(([k, n]) => ok(facts.get(k), n, k)).map(([k]) => k); if (names.length) out.push({ kind, names }); };
+  if (sum(false) < 60) out.push({ kind: 'few', n: sum(false) });
+  if (sum(true) > 15) out.push({ kind: 'side', n: sum(true) });
+  add('banned', (x) => x?.legal[i] === 'b');
+  add('illegal', (x) => x?.legal[i] === 'n');
+  add('restricted', (x, n) => x?.legal[i] === 'r' && n > 1);
+  // Cards that name their own limit keep it; `limit` is meant for Commander, where all others may be there once.
+  add('copies', (x, n, k) => !!x && x.legal[i] !== 'r' && !isBasic(k) && n > (x.limit > 1 ? x.limit : 4));
+  add('unknown', (x) => !x);
   return out;
 }
 

@@ -764,3 +764,24 @@ svg.alarm-icon { color: #c98a10; }
 @keyframes rise { from { translate: 0 100%; } }
 @keyframes veil { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .modal, .modal::backdrop { animation: none !important; } }
+
+/* The sheet keeps its height while cards come and go. */
+.modal:has(.hand) .modal-body { min-height: min(68dvh, 620px); }
+.modal-foot .foot p { flex: 1 1 150px; }
+/* Within a dialog the message stays clear of its title and its buttons. */
+.modal .toast { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+.modal:has(.modal-foot) .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+/* ---- analysis of a deck, opening hands, trading ---- */
+.alerts { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-style: normal; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.colours li > span:first-child { display: flex; align-items: center; gap: 7px; }
+.issues li > span { min-width: 0; } .issues .mana { vertical-align: middle; margin: 0 1px; }
+.doctor-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+.doctor-top .switch button { display: flex; align-items: center; justify-content: center; gap: 7px; } .doctor-top .switch svg { width: 17px; height: 17px; }
+.hand button { width: 100%; padding: 0; border-radius: 8px; transition: translate .15s, opacity .15s; }
+.hand button[aria-pressed='true'] { opacity: .45; translate: 0 10px; outline: 3px solid var(--pick); outline-offset: 2px; }
+.trade li { display: grid; padding: 4px 0; } .trade small { display: block; font-size: 13px; color: var(--soft); }
+.trade select { justify-self: start; margin: 0 0 8px 32px; max-width: calc(100% - 32px); }
+@media (max-width: 700px) {
+  .doctor-top .switch { flex: 1 0 100%; } .doctor-top .switch button { flex: 1; }
+  .deck-sides .switch button { padding: 0 6px; }
+}
