@@ -3,7 +3,7 @@ import { precons } from '../pipeline/precons.ts';
 import type { Known, RawCard, RawDeck } from '../pipeline/precons.ts';
 import { FLAG } from '../src/data/schema.ts';
 import { read } from '../src/domain/import.ts';
-import { findPrecons, isFirstHand } from '../src/domain/precons.ts';
+import { cameIn, findPrecons, isFirstHand } from '../src/domain/precons.ts';
 
 const W = 1, G = 16;
 const known: Record<string, Known> = {
@@ -36,6 +36,11 @@ describe('precons', () => {
     const { decks } = precons([deck(), deck({ name: 'Other', release_date: '2020-01-01' })], find);
     const names = (q: string) => findPrecons(decks, q, () => 'Baumutter').map((d) => d.name);
     expect([names(''), names('fox 2024'), names('first 2020'), names('baumutter other'), names('mutter')]).toEqual([['Fox Den', 'Other'], ['Fox Den'], ['Other'], ['Other'], []]);
+  });
+  it('know the languages they came in, under the codes of the catalogue', () => {
+    const [p] = precons([deck({ languages: ['cs', 'de', 'en', 'jp', 'sp'] })], find).decks, [q] = precons([deck()], find).decks;
+    expect(p!.langs).toEqual(['zhs', 'de', 'en', 'ja', 'es']);
+    expect([cameIn(p!, 'de'), cameIn(p!, 'fr'), cameIn(q!, 'fr'), cameIn(null, 'fr')]).toEqual([true, false, true, true]);
   });
   it('say whether the list is from Wizards', () => {
     expect(['https://magic.wizards.com/a', 'http://www.wizards.com/a', 'https://mtg.wiki/a', 'https://notwizards.com', ''].map(isFirstHand)).toEqual([true, true, false, false, false]);

@@ -4,12 +4,13 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { COLORS, FLAG } from '../src/data/schema.ts';
+import { readLang } from '../src/domain/import.ts';
 import type { Precon } from '../src/domain/precons.ts';
 
 export const PRECONS_URL = 'https://raw.githubusercontent.com/taw/magic-preconstructed-decks-data/master/decks_v2.json';
 
 export interface RawCard { name: string; set_code: string; number: string; foil?: boolean; count: number }
-export interface RawDeck { name: string; type: string; set_name: string; release_date: string; source?: string; cards: RawCard[]; sideboard: RawCard[]; commander: RawCard[] }
+export interface RawDeck { name: string; type: string; set_name: string; release_date: string; languages?: string[]; source?: string; cards: RawCard[]; sideboard: RawCard[]; commander: RawCard[] }
 export interface Known { name: string; type: string; flags: number; colors: number; ci: number }
 
 /** Decks on paper that are played as they come. Boosters, land packs, digital decks and the like stay out. */
@@ -47,7 +48,7 @@ export function precons(raw: RawDeck[], find: (set: string, cn: string) => Known
     const mask = leads.length ? lead : main;
     decks.push({
       name: d.name, type: d.type, set: d.set_name, released: d.release_date, colors: [...COLORS].filter((_, i) => mask & (1 << i)).join(''),
-      leads: d.commander.map((c) => c.name), source: /^https?:\/\//.test(d.source ?? '') ? d.source! : '',
+      leads: d.commander.map((c) => c.name), langs: (d.languages ?? []).map(readLang), source: /^https?:\/\//.test(d.source ?? '') ? d.source! : '',
       list: [...(leads.length ? ['Commander', ...leads, ''] : []), 'Deck', ...deck, ...(side.length ? ['', 'Sideboard', ...side] : [])].join('\n'),
     });
   }

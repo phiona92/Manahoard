@@ -1,8 +1,10 @@
 import { fold } from './query.ts';
 
 /** A deck as Wizards sold it. The list is plain text, so it takes the same way as one that was pasted. */
-export interface Precon { name: string; /** Product line, such as "Commander Deck". */ type: string; set: string; released: string; /** Letters in the usual order, empty for colourless. */ colors: string; leads: string[]; /** Page the list was taken from. */ source: string; list: string }
+export interface Precon { name: string; /** Product line, such as "Commander Deck". */ type: string; set: string; released: string; /** Letters in the usual order, empty for colourless. */ colors: string; leads: string[]; /** Languages it was printed in, as far as is known. */ langs?: string[]; /** Page the list was taken from. */ source: string; list: string }
 
+/** Sold in this language, or nothing is known about it. */
+export const cameIn = (p: Precon | null, lang: string) => !p?.langs?.length || p.langs.includes(lang);
 export const isCommander = (p: Precon) => p.type === 'Commander Deck';
 /** Lists copied from Wizards' own pages; a few old ones only survive elsewhere. */
 export const isFirstHand = (source: string) => { try { return /(^|\.)wizards\.com$/.test(new URL(source).hostname); } catch { return false; } };
