@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 /** The drawer curve of iOS: leaves at once and settles softly. */
@@ -6,7 +6,7 @@ export const EASE = 'cubic-bezier(.32,.72,0,1)';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Drag {
-  /** To the right, or down. */ axis: 'x' | 'y'; /** To the left or up instead. */ against?: boolean; enabled: boolean;
+  /** To the right, or down. */ axis: 'x' | 'y'; /** To the left or up instead. */ against?: boolean; enabled: boolean; /** Pixels after which even a slow drag counts, if that is less than two fifths of the element. */ far?: number;
   /** Whether a drag may begin here. `now` takes it from the very first movement, before the browser begins to scroll. */
   may: (on: Element, at: Touch) => boolean | 'now';
   begin: () => boolean; move: (by: number) => void; /** `done` if it was far or fast enough. */ end: (done: boolean, by: number) => void;
@@ -52,7 +52,7 @@ export function useDrag(ref: RefObject<HTMLElement | null>, options: Drag) {
       // How fast the finger was at last, not on average: whoever slows down or turns back has changed their mind.
       const [to, at] = s.trail.at(-1)!, i = Math.min(s.trail.findIndex(([, t]) => at - t < 80), s.trail.length - 2), [b, t] = s.trail[i] ?? [to, at - 1];
       const speed = e.timeStamp - at > 100 ? 0 : (to - b) / Math.max(1, at - t);
-      stop(speed > 0.25 ? by > 24 : speed > -0.1 && by > size * 0.4);
+      stop(speed > 0.25 ? by > 24 : speed > -0.1 && by > Math.min(size * 0.4, now.current.far ?? Infinity));
     };
     const cancel = () => stop(false);
     const lone = { touchmove: lost(move), touchend: lost(end), touchcancel: lost(cancel) };
@@ -88,4 +88,34 @@ export function usePull(ref: RefObject<HTMLElement | null>, enabled: boolean, aw
       if (done) a.onfinish = () => { away(); /* Still there? Then it wants to stay. */ setTimeout(() => { gone.current = false; if (ref.current) ref.current.style.translate = ''; }, 60); };
     },
   });
+}
+
+/**
+ * A panel at the bottom edge that a finger pulls to its next smaller or larger size. `size` names the current one,
+ * `down` and `up` lead to its neighbours. Returns a wrapper for buttons that do the same, so those glide as well.
+ */
+export function useSizes(ref: RefObject<HTMLElement | null>, size: string, scrolls: boolean, down?: () => void, up?: () => void) {
+  /** Where the upper edge was just before the size changed. */
+  const edge = useRef<number | null>(null);
+  const halt = (el: HTMLElement) => { for (const a of el.getAnimations()) a.cancel(); };
+  const glide = (el: HTMLElement, from: number) => { el.style.translate = ''; el.animate([{ translate: `0 ${from}px` }, { translate: '0 0' }], { duration: calm() ? 0 : 260, easing: EASE }); };
+  const go = (f: () => void) => { edge.current = ref.current!.getBoundingClientRect().top; f(); };
+  useLayoutEffect(() => {
+    const el = ref.current!, was = edge.current;
+    edge.current = null;
+    if (was === null) return;
+    halt(el);
+    el.style.translate = '';
+    glide(el, was - el.getBoundingClientRect().top);
+  }, [size]);
+  const drag = (way: 1 | -1, to?: () => void): Drag => ({
+    axis: 'y', against: way < 0, enabled: !!to, far: scrolls ? 140 : 44,
+    may: (on) => { if (!scrolls) return true; for (let x: Element | null = on; x && x !== ref.current; x = x.parentElement) if (x.scrollTop > 0) return false; return 'now'; },
+    begin: () => { halt(ref.current!); return true; },
+    move: (by) => { ref.current!.style.translate = `0 ${way * by}px`; },
+    end: (done, by) => (done ? go(to!) : glide(ref.current!, way * by)),
+  });
+  useDrag(ref, drag(1, down));
+  useDrag(ref, drag(-1, up));
+  return go;
 }
