@@ -1,13 +1,13 @@
-import { ExternalLink, Plus, Puzzle } from 'lucide-react';
+import { ChevronRight, Eye, Plus, Puzzle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { combos as load, useCatalog } from '../data/client.ts';
 import { useCollection } from '../data/db.ts';
-import { findCombos, linkOf } from '../domain/combos.ts';
+import { findCombos } from '../domain/combos.ts';
 import type { Book, Combo, Near } from '../domain/combos.ts';
-import { euro, many, num, t } from '../i18n.ts';
-import { close, open, toast, usePrefs } from '../store.ts';
+import { euro, num, t } from '../i18n.ts';
+import { close, open, showCombos, usePrefs } from '../store.ts';
 import { Modal } from './controls.tsx';
-import { addToList } from './deckActions.ts';
+import { addCard, comboLabel } from './Combo.tsx';
 import { Entry, useDeck, useRows } from './Doctor.tsx';
 import { useFacts } from './useFacts.ts';
 import { useInfos } from './usePool.ts';
@@ -40,7 +40,7 @@ export function CombosPanel({ id, found }: { id: string; found: Found }) {
   return (
     <section className="panel"><div className="pull-head"><h3>{t('combos')}</h3>{state === 'ready' && whole.length > 0 && <span className="soft">{t('combosIn', { n: num(whole.length) })}</span>}</div>
       {state !== 'ready' ? <p className="soft">{t(state === 'loading' ? 'combosLoading' : state === 'soon' ? 'combosSoon' : 'combosOff')}</p> : <>
-        {!whole.length ? <p className="soft">{t('combosNone')}</p> : <ul className="combos">{shown.map((c) => <li key={c.id}><a href={linkOf(c)} target="_blank" rel="noreferrer" title={t('comboOpen')}><span><b>{c.cards.map((n) => names.get(n)?.local ?? n).join(' + ')}</b><span>{endOf(c)}{c.needs.length > 0 && ` · ${t('combosNeed', { x: c.needs.join(', ') })}`}</span></span><ExternalLink aria-label={t('comboOpen')} /></a></li>)}</ul>}
+        {!whole.length ? <p className="soft">{t('combosNone')}</p> : <ul className="combos">{shown.map((c, i) => <li key={c.id}><button onClick={() => showCombos({ deck: id, combos: whole, at: i })}><span><b>{c.cards.map((n) => names.get(n)?.local ?? n).join(' + ')}</b><span>{endOf(c)}{c.needs.length > 0 && ` · ${t('combosNeed', { x: c.needs.join(', ') })}`}</span></span><ChevronRight aria-hidden /></button></li>)}</ul>}
         {whole.length > shown.length && <button className="link" onClick={() => setAll(true)}>{t('combosMore', { n: num(whole.length) })}</button>}
         <button className="btn" disabled={!near.length} onClick={() => open({ type: 'combos', id })}><Puzzle />{t('combosNear')}{near.length > 0 && ` (${num(near.length)})`}</button>
         <Credit /></>}
@@ -58,13 +58,14 @@ export function CombosDialog({ id }: { id: string }) {
   const facts = useFacts(page.flatMap((n) => [n.name, ...n.combos[0]!.cards])), say = (n: string) => facts.get(n)?.local ?? n;
   const tags = (n: Near, free: number) => {
     const first = n.combos[0]!, eur = facts.get(n.name)?.eur;
-    return [free > 0 ? t('inFolders') : prices && eur != null ? t('fromPrice', { p: euro(eur) }) : '', t('combosWith', { c: first.cards.filter((x) => x !== n.name).map(say).join(' + ') }), endOf(first), n.combos.length > 1 ? many('combosAlso', n.combos.length - 1) : ''].filter(Boolean);
+    return [free > 0 ? t('inFolders') : prices && eur != null ? t('fromPrice', { p: euro(eur) }) : '', t('combosWith', { c: first.cards.filter((x) => x !== n.name).map(say).join(' + ') }), endOf(first)].filter(Boolean);
   };
   return (
     <Modal wide title={<>{t('combosNear')}<small>{place?.name}</small></>} onClose={close}>
       {state === 'loading' || (near.length > 0 && !infos.size) ? <p className="soft">{t('combosLoading')}</p> : !near.length ? <p className="soft">{t('combosNearNone')}</p> : <>
         <p className="soft near-text">{t('combosNearText')}</p>
-        <ul className="hits own near">{page.map((n) => { const c = infos.get(n.name); return c && <Entry key={c.o} c={c} art={art.get(c.o)} all tags={tags(n, c.free)} act={{ label: t('addToList'), icon: <Plus />, go: (name) => void addToList(id, c.name, name).then(() => toast(size >= 100 ? `${t('onListNow', { c: name })}. ${many('tooMany', size - 99)}` : t('onListNow', { c: name }), true)) }} />; })}</ul>
+        <ul className="hits own near">{page.map((n) => { const c = infos.get(n.name); return c && <Entry key={c.o} c={c} art={art.get(c.o)} all tags={tags(n, c.free)} more={<button className="btn small" onClick={() => showCombos({ deck: id, combos: n.combos })}><Eye aria-hidden />{comboLabel(n.combos)}</button>}
+          act={{ label: t('addToList'), icon: <Plus />, go: (name) => void addCard(id, size, c.name, name) }} />; })}</ul>
         {list.length > count && <button className="btn full spaced" onClick={() => setCount(count + 24)}>{t('moreCards', { n: num(list.length - count) })}</button>}
         <Credit /></>}
     </Modal>

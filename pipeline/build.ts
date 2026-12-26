@@ -113,7 +113,7 @@ async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
 }
 
 /** A file of the copy that is online, by its place in the manifest. */
-async function online(key: 'decks' | 'combos'): Promise<CatalogFile | undefined> {
+async function online(key: 'decks' | 'combos' | 'steps'): Promise<CatalogFile | undefined> {
   if (!reuse) return undefined;
   try {
     const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
@@ -127,21 +127,22 @@ async function online(key: 'decks' | 'combos'): Promise<CatalogFile | undefined>
 }
 
 /** Combos are fetched as rarely as the catalogue is built: the file is large, and its owners pay for it. */
-async function comboBook(core: DatabaseSync): Promise<CatalogFile | undefined> {
-  const kept = old && await online('combos');
-  if (kept) return kept;
+async function comboBook(core: DatabaseSync): Promise<{ combos?: CatalogFile; steps?: CatalogFile }> {
+  const kept = async () => ({ combos: await online('combos'), steps: await online('steps') }), here = old && await kept();
+  if (here?.combos && here.steps) return here;
   try {
-    const path = `${TMP}/combos.json`;
-    if (!existsSync(path) || Date.now() - statSync(path).mtimeMs > 72e6) {
-      const book = await fetchCombos(core, headers);
+    const path = `${TMP}/combos.json`, how = `${TMP}/steps.json`;
+    if (!existsSync(path) || !existsSync(how) || Date.now() - statSync(path).mtimeMs > 72e6) {
+      const { book, guide } = await fetchCombos(core, headers);
       if (book.combos.length < 5000) throw new Error(`only ${book.combos.length} combos are usable`);
+      writeFileSync(how, JSON.stringify(guide));
       writeFileSync(path, JSON.stringify(book));
       console.log(`${book.combos.length} combos of ${book.cards.length} cards`);
     }
-    return publish('combos', readFileSync(path));
+    return { combos: publish('combos', readFileSync(path)), steps: publish('steps', readFileSync(how)) };
   } catch (e) {
     console.warn(`::warning::No new combos: ${e instanceof Error ? e.message : e}`);
-    return online('combos');
+    return kept();
   }
 }
 
@@ -226,7 +227,7 @@ if (old?.patch) rmSync(`${OUT}/${old.patch.core.name}`, { force: true });
 const file = new DatabaseSync(whole, { readOnly: true });
 const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; sid: string }[];
 const looks = (file.prepare('SELECT sid FROM look ORDER BY id').all() as { sid: string }[]).map((r) => r.sid);
-const decks = await sold(file), combos = await comboBook(file);
+const decks = await sold(file), { combos, steps } = await comboBook(file);
 file.close();
 const count = rows.reduce((n, r) => Math.max(n, r.id), 0) + 1;
 const at = new Map(rows.map((r) => [r.sid, r.id])), sids = Array.from({ length: count }, () => '');
@@ -247,7 +248,7 @@ writeFileSync(SCAN_CACHE, packScan(looks, hashes));
 // The scanner's file stays that of the catalogue; the new looks travel with the patch.
 const settled = looks.length - lookSids.length, scan = packScan(looks.slice(0, settled), hashes.subarray(0, settled * WORDS));
 if (patch && base.patch) base.patch.core = publish('patch-core', json({ ...patch, hashes: packHashes(hashes.subarray(settled * WORDS)) }));
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs, ...(base.patch ? { patch: base.patch } : {}) }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, ids: publish('ids', packIds(sids)), scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}) };
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs, ...(base.patch ? { patch: base.patch } : {}) }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, ids: publish('ids', packIds(sids)), scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}), ...(steps ? { steps } : {}) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, ...(manifest.patch ? [manifest.patch.core, ...manifest.patch.langs] : []), manifest.prices, manifest.ids!, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, ...(manifest.patch ? [manifest.patch.core, ...manifest.patch.langs] : []), manifest.prices, manifest.ids!, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : []), ...(steps ? [steps] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

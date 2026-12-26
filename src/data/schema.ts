@@ -60,7 +60,7 @@ export interface CatalogFile { name: string; size: number; sha256: string; lang?
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
 export interface Patch { /** When it was made. */ built: string; core: CatalogFile; langs: CatalogFile[] }
-export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile; /** Combos, loaded when a deck is looked at closely. */ combos?: CatalogFile;
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile; /** Combos, loaded when a deck is looked at closely. */ combos?: CatalogFile; /** How they work, loaded when somebody looks at one. */ steps?: CatalogFile;
   /** Which print stands where in the core file. Only for devices that keep an older catalogue: it tells them what the new prices belong to. */ ids?: CatalogFile;
   /** What has changed since the core was built, for it and for each language, see patch.ts. */ patch?: Patch;
   /** Never published, only kept on a device: the prices are sorted like the prints of this file instead of the core. */ priceIds?: CatalogFile }

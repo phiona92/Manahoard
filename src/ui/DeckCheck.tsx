@@ -1,14 +1,16 @@
-import { AlertTriangle, Check, Hand } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { commit, saveLocation, useCollection } from '../data/db.ts';
 import { bracketOf } from '../domain/bracket.ts';
+import { isPair } from '../domain/combos.ts';
 import type { Combo } from '../domain/combos.ts';
 import { PLAYED, checkCommander, checkFormat, curve, formatOf, groupOf, slot } from '../domain/decks.ts';
 import type { Facts, Format, Issue } from '../domain/decks.ts';
 import { BASIC_OF, COLORS, manaOf } from '../domain/mana.ts';
 import type { Location } from '../domain/stock.ts';
 import { euro, many, num, t } from '../i18n.ts';
-import { locale, open, toast, usePrefs } from '../store.ts';
+import { locale, open, showCombos, toast, usePrefs } from '../store.ts';
+import { comboLabel } from './Combo.tsx';
 import { CombosPanel, useCombos } from './Combos.tsx';
 import { DoctorPanel, useDeck } from './Doctor.tsx';
 import { Page } from './Pages.tsx';
@@ -35,7 +37,7 @@ export function DeckCheck({ l }: { l: Location }) {
       <section className="panel"><div className="pull-head"><h3>{t('deckRules')}</h3><FormatSelect l={l} auto={format} /></div>
         {!format ? <p className="soft">{t('noRules')}</p> : !issues ? <p className="soft">{t('opening')}</p>
           : issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts, format)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}
-        {format === 'commander' && issues && found.state !== 'loading' && <Bracket deck={counted.filter((s) => s.board !== 'side').flatMap((s) => facts.get(s.name) ?? [])} combos={found.whole} unsure={found.state !== 'ready'} facts={facts} />}</section>
+        {format === 'commander' && issues && found.state !== 'loading' && <Bracket id={l.id} deck={counted.filter((s) => s.board !== 'side').flatMap((s) => facts.get(s.name) ?? [])} combos={found.whole} unsure={found.state !== 'ready'} facts={facts} />}</section>
       {format === 'commander' && <DoctorPanel id={l.id} />}
       <ManaPanel l={l} />
       {format === 'commander' && <CombosPanel id={l.id} found={found} />}
@@ -47,11 +49,11 @@ export function DeckCheck({ l }: { l: Location }) {
 }
 const RULES = 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026';
 /** The lowest bracket the cards allow, and which of them say so. */
-function Bracket({ deck, combos, unsure, facts }: { deck: Facts[]; combos: Combo[]; unsure: boolean; facts: Map<string, Facts> }) {
-  const { least, hints } = bracketOf(deck, combos), say = (n: string) => n.split(' + ').map((x) => facts.get(x)?.local ?? x).join(' + ');
+function Bracket({ id, deck, combos, unsure, facts }: { id: string; deck: Facts[]; combos: Combo[]; unsure: boolean; facts: Map<string, Facts> }) {
+  const { least, hints } = bracketOf(deck, combos), pairs = combos.filter(isPair), say = (n: string) => n.split(' + ').map((x) => facts.get(x)?.local ?? x).join(' + ');
   return (
     <div className="bracket"><p><b>{least === 1 ? t('bracketAny') : t('bracketLeast', { n: num(least), b: t(`b_${least}`) })}</b></p>
-      {hints.length > 0 && <ul>{hints.map((h) => <li key={h.kind}><span className="tag" role="img" aria-label={`Bracket ${h.bracket}`} title={`Bracket ${h.bracket}`}>{h.bracket}</span><span>{many(`h_${h.kind}`, h.names.length)}: {h.names.slice(0, 5).map(say).join(', ')}{h.names.length > 5 && ` +${h.names.length - 5}`}</span></li>)}</ul>}
+      {hints.length > 0 && <ul>{hints.map((h) => <li key={h.kind}><span className="tag" role="img" aria-label={`Bracket ${h.bracket}`} title={`Bracket ${h.bracket}`}>{h.bracket}</span><span>{many(`h_${h.kind}`, h.names.length)}: {h.names.slice(0, 5).map(say).join(', ')}{h.names.length > 5 && ` +${h.names.length - 5}`}{h.kind === 'combo' && <button className="btn small" onClick={() => showCombos({ deck: id, combos: pairs })}><Eye aria-hidden />{comboLabel(pairs)}</button>}</span></li>)}</ul>}
       <p className="soft">{unsure && `${t('combosOff')} `}{t('bracketNote')} <a href={RULES} target="_blank" rel="noreferrer">{t('bracketRules')}</a></p></div>
   );
 }

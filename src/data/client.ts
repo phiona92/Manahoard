@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Book } from '../domain/combos.ts';
+import type { Book, How } from '../domain/combos.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Order, Sort } from '../domain/order.ts';
@@ -67,6 +67,8 @@ export function combos(version: string): Promise<Book | null> {
   mine.at.catch(() => { if (book === mine) book = null; });
   return mine.at;
 }
+/** How a combo works; null if the published catalogue does not say. */
+export const how = (id: string) => call<How | null>('how', id);
 export const forgetCatalog = () => call<boolean>('forget');
 export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
 export type Offer = Row & { owned: number };

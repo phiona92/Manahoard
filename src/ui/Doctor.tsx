@@ -118,10 +118,10 @@ function Out({ id, deck: { leaders, main }, pool }: { id: string; deck: Deck; po
 }
 
 /** A card, why it is here, and one thing to do with it. */
-export function Entry({ c, art, tags, all, act }: { c: Info; art?: Row; tags: string[]; /** Not just the first three. */ all?: boolean; act?: { label: string; icon: ReactNode; go: (name: string) => void } }) {
+export function Entry({ c, art, tags, all, more, act }: { c: Info; art?: Row; tags: string[]; /** Not just the first three. */ all?: boolean; /** Something below them. */ more?: ReactNode; act?: { label: string; icon: ReactNode; go: (name: string) => void } }) {
   const name = c.local ?? c.name;
   return (
     <li><div><button className="pic" onClick={() => peek(c.o, c.p)} aria-label={name}><CardArt sid={art?.sid ?? ''} name={name} type="" size="thumb" img={art?.img ?? false} /></button>
-      <span><b>{name}</b><span>{c.localType ?? c.type}</span><span className="wrap why">{(all ? tags : tags.slice(0, 3)).map((y) => <span key={y} className="tag">{y}</span>)}</span></span>
+      <span><b>{name}</b><span>{c.localType ?? c.type}</span><span className="wrap why">{(all ? tags : tags.slice(0, 3)).map((y) => <span key={y} className="tag">{y}</span>)}</span>{more}</span>
       {act && <span className="pair"><button className="btn icon" onClick={() => act.go(name)} aria-label={`${name}: ${act.label}`} title={act.label}>{act.icon}</button></span>}</div></li>);
 }

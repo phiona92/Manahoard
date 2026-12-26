@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { enter, leave, parentOf, viewKey } from './domain/path.ts';
 import { NO_FILTERS } from './domain/filters.ts';
 import type { Filters } from './domain/filters.ts';
+import type { Combo } from './domain/combos.ts';
 import { ranged, toggled } from './domain/marks.ts';
 import type { Pivot } from './domain/marks.ts';
 import type { Notice } from './domain/notice.ts';
@@ -40,18 +41,21 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 /* ---------- what is on screen ---------- */
 
 export type View = { kind: 'all' } | /** The list of folders and decks, a page of its own on phones. */ { kind: 'places' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | { kind: 'wishes' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
+/** Combos to leaf through, seen from one deck. */
+export interface ComboView { deck: string; combos: Combo[]; at?: number }
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'view' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
+  | ({ type: 'combo' } & ComboView)
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
 export type AddFrom = 'own' | 'new' | 'list';
 interface Ui {
-  view: View; /** The way to the view, which is its last part. */ stack: View[]; /** The browser has already shown this change itself. */ quiet: boolean; dialog: Dialog; /** Cards looked at from within the dialog, or from another card. Going back returns to it as it was. */ over: { o: number; p: number }[]; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
+  view: View; /** The way to the view, which is its last part. */ stack: View[]; /** The browser has already shown this change itself. */ quiet: boolean; dialog: Dialog; /** Cards and combos looked at from within the dialog, or from one another. Going back returns to it as it was. */ over: ({ o: number; p: number } | ComboView)[]; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
@@ -66,7 +70,9 @@ export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 
 export const open = (dialog: Dialog) => useUi.setState({ dialog, over: [] });
 export const close = () => useUi.setState({ dialog: null, over: [] });
 /** Shows a card in front of the open dialog. Another printing of the card on top takes its place. */
-export const peek = (o: number, p: number) => useUi.setState(({ over }) => ({ over: [...(over.at(-1)?.o === o ? over.slice(0, -1) : over), { o, p }] }));
+export const peek = (o: number, p: number) => useUi.setState(({ over }) => ({ over: [...(((x) => x && 'o' in x && x.o === o)(over.at(-1)) ? over.slice(0, -1) : over), { o, p }] }));
+/** Shows combos, in front of the open dialog if there is one. */
+export const showCombos = (x: ComboView) => useUi.setState(({ dialog, over }) => (dialog ? { over: [...over, x] } : { dialog: { type: 'combo', ...x }, over: [] }));
 export const unpeek = () => useUi.setState(({ over }) => ({ over: over.slice(0, -1) }));
 /** Whether the folders are a page of their own instead of standing beside the cards. */
 export const PHONE = '(max-width: 700px)';
