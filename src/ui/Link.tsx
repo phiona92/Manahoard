@@ -1,7 +1,11 @@
-import { Check, QrCode } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { endPairing, joinPairing, leavePairing, linkNow, renewPairing, startPairing, useLink } from '../data/link.ts';
+import { Check, LoaderCircle, QrCode, ScanLine } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useCollection } from '../data/db.ts';
+import { endPairing, joinPairing, leavePairing, linkNow, renewPairing, startPairing, useLink, waitForOther } from '../data/link.ts';
 import type { LinkTrouble } from '../data/link.ts';
+import { choose } from '../data/sync.ts';
+import type { Choice } from '../data/sync.ts';
 import { fromCode, toCode } from '../domain/link.ts';
 import { num, t } from '../i18n.ts';
 import { close, toast } from '../store.ts';
@@ -15,51 +19,104 @@ export const needsHelp = (x: LinkTrouble | null) => !!x && x !== 'offline' && x 
 
 /** Pairing devices with one code. `code` comes from a link that a camera has read. */
 export function LinkPanel({ code }: { code?: string }) {
-  const s = useLink();
-  const [step, setStep] = useState<'code' | 'scan' | null>(null);
+  const s = useLink(), alone = s.on && s.devices < 2;
+  const [scan, setScan] = useState(false), [more, setMore] = useState(false);
   const [given, setGiven] = useState(code ?? '');
   const [bad, setBad] = useState(false);
   // Look right away, so what is shown is not half a minute old.
   useEffect(() => { void linkNow(); }, []);
-  const take = (text: string) => { const b = fromCode(text); setBad(!b); if (b) { setGiven(toCode(b)); setStep(null); } };
-  const join = async () => { if (await joinPairing(given)) { setGiven(''); toast(t('pairDone')); } };
-  const start = async () => { if (await startPairing()) setStep('code'); };
-  const secret = given ? fromCode(given) : null;
+  // Ask more often while the other device is being set up, but not all day.
+  useEffect(() => {
+    if (!alone) return;
+    waitForOther(true);
+    const enough = setTimeout(() => waitForOther(false), 10 * 60_000);
+    return () => { clearTimeout(enough); waitForOther(false); };
+  }, [alone]);
+  const was = useRef(alone);
+  useEffect(() => { if (was.current && s.on && !alone) toast(t('pairDone')); was.current = alone; }, [alone, s.on]);
 
+  const take = (text: string) => { const b = fromCode(text); setBad(!b); if (b) { setGiven(toCode(b)); setScan(false); } };
+  const join = async () => { const r = await joinPairing(given); if (r) setGiven(''); if (r === true) toast(t('pairDone')); };
+  const secret = given ? fromCode(given) : null;
+  const wrong = s.trouble && <p className={`hint flat ${needsHelp(s.trouble) || !s.on ? 'warn' : ''}`} role="alert">{t(!s.on && s.trouble === 'offline' ? 'pairNoNet' : !s.on && s.trouble === 'paused' ? 'pairNoServer' : `link_${s.trouble}`)}</p>;
+
+  if (s.on && s.devices >= 2) return (
+    <section className="panel first-panel">
+      <h3>{t('pairOn')}</h3>
+      {wrong}
+      <p className={s.trouble || !s.last ? 'soft' : 'fine'}>{!s.trouble && s.last && <Check aria-hidden />}{s.last ? t('syncLast', { d: when(s.last) }) : t('syncing')}{s.last && ` · ${t('pairDevices', { n: num(s.devices) })}`}</p>
+      <p>{t('pairReady')}</p>
+      {more ? <Steps code={s.code} /> : <button className="btn" onClick={() => setMore(true)}><QrCode />{t('pairMore')}</button>}
+      <details><summary>{t('pairSpare')}</summary><p>{t('pairKeep')}</p><Spelled code={s.code} /></details>
+      <How /><Manage />
+    </section>
+  );
+  if (s.on) return (
+    <section className="panel first-panel">
+      <h3>{t('pairNow')}</h3>
+      {wrong}
+      <Steps code={s.code} />
+      <p className="waits" role="status"><LoaderCircle aria-hidden />{t('pairWaits')}</p>
+      <p className="soft">{t('pairLater')}</p>
+      <button className="btn" disabled={s.busy} onClick={() => void endPairing().then((ok) => { if (ok) toast(t('pairStopped')); })}>{t('pairStop')}</button>
+    </section>
+  );
   return (
     <section className="panel first-panel">
-      <h3>{t(s.on ? 'pairOn' : 'pairTitle')}</h3>
-      {s.trouble && <p className={`hint flat ${needsHelp(s.trouble) ? 'warn' : ''}`} role="alert">{t(`link_${s.trouble}`)}</p>}
-      {s.on ? <>
-        <p className={s.trouble || !s.last ? 'soft' : 'fine'}>{!s.trouble && s.last && <Check aria-hidden />}{s.last ? t('syncLast', { d: when(s.last) }) : t('syncing')}{s.last && s.devices > 1 && ` · ${t('pairDevices', { n: num(s.devices) })}`}</p>
-        {step === 'code' || s.devices < 2 ? <Code code={s.code} /> : <button className="btn" onClick={() => setStep('code')}><QrCode />{t('pairMore')}</button>}
-        <Manage />
-      </> : secret ? <>
-        <p><b>{t('pairAsk')}</b></p><p>{t('pairAskText')}</p>
-        <div className="wrap"><button className="btn primary" disabled={s.busy} onClick={() => void join()}>{t('pairGo')}</button><button className="btn" onClick={() => setGiven('')}>{t('cancel')}</button></div>
-      </> : step === 'scan' ? <>
+      <h3>{t(secret ? 'pairAsk' : scan ? 'pairHave' : 'pairTitle')}</h3>
+      {wrong}
+      {isUninstalledIos() && <p className="hint warn flat">{t('pairIos')}</p>}
+      {secret ? <Confirm busy={s.busy} go={() => void join()} stop={() => setGiven('')} /> : scan ? <>
         <Reader hint={t('pairScan')} paste={t('pairPaste')} go={t('pairNext')} known={(x) => !!fromCode(x)} onText={take} />
         {bad && <p className="hint warn flat" role="alert">{t('pairBad')}</p>}
-        <button className="btn" onClick={() => { setStep(null); setBad(false); }}>{t('back')}</button>
-      </> : <>
-        <p>{t('pairText')}</p>
-        <div className="wrap"><button className="btn primary" disabled={s.busy} onClick={() => void start()}>{t('pairStart')}</button><button className="btn" disabled={s.busy} onClick={() => setStep('scan')}>{t('pairHave')}</button></div>
-        {s.trouble === 'gone' && <button className="btn" onClick={() => void leavePairing()}>{t('pairSeen')}</button>}
-      </>}
-      {!s.on && isUninstalledIos() && <p className="hint warn flat">{t('pairIos')}</p>}
+        <button className="btn" onClick={() => { setScan(false); setBad(false); }}>{t('back')}</button>
+      </> : <Begin busy={s.busy} show={() => void startPairing()} scan={() => setScan(true)} />}
+      {s.trouble === 'gone' && !scan && !secret && <button className="btn" onClick={() => void leavePairing()}>{t('pairSeen')}</button>}
     </section>
   );
 }
 
-function Code({ code }: { code: string }) {
+/** Which of the two devices is this? An empty one is most likely the second, so that comes first there. */
+function Begin({ busy, show, scan }: { busy: boolean; show: () => void; scan: () => void }) {
+  const empty = !useCollection((s) => s.tiles.length);
+  const mine = <Way key="mine" title={t('pairMineQ')} text={t('pairMine')}><button className={empty ? 'btn' : 'btn primary'} disabled={busy} onClick={show}><QrCode />{t('pairStart')}</button></Way>;
+  const other = <Way key="other" title={t('pairOtherQ')} text={t('pairOther')}><button className={empty ? 'btn primary' : 'btn'} disabled={busy} onClick={scan}><ScanLine />{t('pairHave')}</button></Way>;
+  return <><p>{t('pairText')}</p><ul className="ways">{empty ? [other, mine] : [mine, other]}</ul><How /></>;
+}
+const Way = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => <li><b>{title}</b><p>{text}</p>{children}</li>;
+
+function Confirm({ busy, go, stop }: { busy: boolean; go: () => void; stop: () => void }) {
+  const n = useCollection((s) => s.tiles.reduce((a, x) => a + x.qty, 0));
+  return <><p>{n ? t('pairAskFull', { n: num(n) }) : t('pairAskEmpty')} {t('pairAskOwn')}</p>
+    <div className="wrap"><button className="btn primary" disabled={busy} onClick={go}>{t('pairGo')}</button><button className="btn" onClick={stop}>{t('cancel')}</button></div></>;
+}
+
+/** What to do on the other device, with the code to scan there. */
+function Steps({ code }: { code: string }) {
   const svg = useMemo(() => qrOf(`${new URL('.', document.baseURI).href}#pair=${code}`), [code]);
   return <>
-    <p>{t('pairShow')}</p>
+    <ol className="bullets num"><li>{t('pairStep1')}</li><li>{t('pairStep2')}</li><li>{t('pairStep3')}</li></ol>
     {svg && <div className="qr small" role="img" aria-label="QR" dangerouslySetInnerHTML={{ __html: svg }} />}
-    <p className="pair-code">{code}</p>
-    <button className="btn" onClick={() => void copyText(code, t('copied'))}>{t('pairCopy')}</button>
-    <p className="soft">{t('pairKeep')}</p>
+    <Spelled code={code} />
   </>;
+}
+const Spelled = ({ code }: { code: string }) => <><p className="pair-code">{code}</p><button className="btn" onClick={() => void copyText(code, t('copied'))}>{t('pairCopy')}</button></>;
+const How = () => <details><summary>{t('pairHow')}</summary><ul className="bullets"><li>{t('pairHow1')}</li><li>{t('pairHow2')}</li><li>{t('pairHow3')}</li></ul></details>;
+
+/** Both sides hold cards that have nothing in common. Only the user knows whether they are the same ones, entered twice. */
+export function LinkChoice({ c }: { c: Choice }) {
+  const [busy, setBusy] = useState(false);
+  const go = async (how: 'both' | 'file') => { setBusy(true); await choose(how); if (!useLink.getState().trouble) toast(t('pairDone')); };
+  return (
+    <section className="panel first-panel">
+      <h3>{t('pairStrangers')}</h3><p>{t('pairCounts', { a: num(c.here), b: num(c.there) })}</p><p>{t('pairWhich')}</p>
+      <ul className="ways">
+        <Way title={t('pairSame')} text={t('pairSameText', { n: num(c.there) })}><button className="btn" disabled={busy} onClick={() => void go('file')}>{t('pairTake')}</button></Way>
+        <Way title={t('pairDiffer')} text={t('pairDifferText', { n: num(c.both) })}><button className="btn" disabled={busy} onClick={() => void go('both')}>{t('pairAdd')}</button></Way>
+      </ul>
+      <button className="btn" disabled={busy} onClick={() => void leavePairing().then(() => toast(t('pairStopped')))}>{t('pairNot')}</button>
+    </section>
+  );
 }
 
 function Manage() {
