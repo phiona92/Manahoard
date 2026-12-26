@@ -10,7 +10,7 @@ import type { Precon } from '../domain/precons.ts';
 import type { Match, Resolved, Table, Wanted } from '../domain/import.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
-import { close, open, show, toast, usePrefs, useUi } from '../store.ts';
+import { close, open, peek, show, toast, usePrefs, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
@@ -31,7 +31,6 @@ export function SlotDialog({ id }: { id: string }) {
   const s = first && (slots.find((x) => x.id === slotId(first.deck, board!, first.name)) ?? slots.find((x) => x.deck === first.deck && x.name === first.name));
   const [seen] = useState(() => first && printOf(first, stock.values()));
   const [print, setPrint] = useState<number | null>(null);
-  const [token, setToken] = useState<{ o: number; p: number } | null>(null);
   const { map, ready } = useFactsOf(first ? [first.name] : []);
   if (!s) return null;
   const x = map.get(s.name), name = x?.local ?? s.name, l = places.get(s.deck);
@@ -53,9 +52,7 @@ export function SlotDialog({ id }: { id: string }) {
     </section>);
   // A card the catalogue does not know can still be changed on the list.
   if (!x) return ready ? <Modal title={name} onClose={close}>{box}</Modal> : null;
-  const onOpen = (o: number, p: number) => { if (o === x.o) { setToken(null); setPrint(p); } else setToken({ o, p }); };
-  if (token) return <Detail key={token.o} {...token} prefer={prefer} back={() => setToken(null)} onOpen={onOpen} onClose={close} />;
-  return <Detail key={x.o} o={x.o} p={print ?? x.p} seen={print === null ? seen : undefined} prefer={prefer} deck={box} place={r?.missing ? s.deck : undefined} onOpen={onOpen} onClose={close} />;
+  return <Detail key={x.o} o={x.o} p={print ?? x.p} seen={print === null ? seen : undefined} prefer={prefer} deck={box} place={r?.missing ? s.deck : undefined} onOpen={(o, p) => (o === x.o ? setPrint(p) : peek(o, p))} onClose={close} />;
 }
 
 export function DeckMenu({ id }: { id: string }) {

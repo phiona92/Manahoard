@@ -90,6 +90,10 @@ progress { width: min(320px, 80vw); height: 10px; accent-color: var(--pick); }
 .modal.wide { width: min(980px, 100vw - 32px); }
 .modal[open] { display: flex; }
 .modal::backdrop { background: var(--veil); }
+/* A card opened from a dialog stands in its place. The dialog keeps where it was scrolled to. */
+.modal:has(~ .modal[open]) { visibility: hidden; }
+.modal:has(~ .modal[open])::backdrop { background: none; }
+.order-pick { display: flex; align-items: center; gap: 6px; }
 .modal-in { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .modal-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .modal-head h2 { flex: 1; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; }
@@ -301,7 +305,6 @@ details.add[open] { padding-bottom: 16px; }
   /* At the top, because the buttons for the next step are at the bottom. */
   .toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); width: calc(100vw - 32px); justify-content: space-between; }
   .bar { margin-bottom: 0; flex-wrap: nowrap; }
-  .bar select.pill { flex: none; }
   main > .count { margin: 10px 16px 4px; }
   .scroll { padding-bottom: 12px; }
   .owned .caption { font-size: 11px; padding-top: 5px; }
@@ -425,8 +428,6 @@ details.add[open] { padding-bottom: 16px; }
   .pane { grid-template-columns: minmax(0, 1fr); }
   .bar { padding: 6px 16px 10px; }
   .title { font-size: 19px; }
-  .bar select.pill { width: 44px; padding: 0; color: transparent; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%237e868f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16'/%3E%3C/svg%3E") no-repeat center; }
-  .bar select.pill option { color: var(--ink); background: var(--surface); }
   .detail.adding { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
   .detail.adding .detail-art { text-align: left; justify-items: start; align-content: start; grid-column: 1 / -1; grid-template-columns: 104px 1fr; }
   .detail.adding .detail-art .art { width: 104px; }
@@ -590,7 +591,7 @@ a.btn { text-decoration: none; }
   .name { font-size: 12px; margin-top: 4px; }
   .bar .heading { flex: 1; }
   .bar { gap: 5px; }
-  .bar .btn.icon, .bar select.pill { width: 40px; }
+  .bar .btn.icon { width: 40px; }
   .heading .count { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar .gap:not(.x) { display: none; }
   .bulk { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 10px 12px; }
@@ -679,7 +680,7 @@ svg.alarm-icon { color: #c98a10; }
 .add-what span { flex: 1; }
 .set-row { gap: 8px; }
 .set-row .btn { min-height: 44px; }
-@media (max-width: 700px) { .owned .caption { height: 19px; } .set-row .btn { flex: none !important; } .bar select.pill { background-position: center; } }
+@media (max-width: 700px) { .owned .caption { height: 19px; } .set-row .btn { flex: none !important; } }
 
 /* ---- wishes, trading, value ---- */
 .title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

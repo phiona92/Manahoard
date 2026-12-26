@@ -5,6 +5,8 @@ import type { Filters } from './domain/filters.ts';
 import { ranged, toggled } from './domain/marks.ts';
 import type { Pivot } from './domain/marks.ts';
 import type { Notice } from './domain/notice.ts';
+import { orderBy } from './domain/order.ts';
+import type { CatalogSort, Order, Sort } from './domain/order.ts';
 import type { Pace } from './domain/pace.ts';
 import { follow, startHistory } from './history.ts';
 import type { Icon } from './icons.ts';
@@ -15,6 +17,7 @@ export type Lang = 'system' | 'de' | 'en';
 export interface Prefs { theme: Theme; icon: Icon; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** How soon new cards are fetched. */ pace: Pace; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
+  /** How cards were sorted last; within one set on its own, because there the number counts. */ order: { own: { all: Order<Sort>; set: Order<Sort> }; catalog: { all: Order<CatalogSort>; set: Order<CatalogSort> } };
   /** When each notice about the safety of the data was closed. */ closed: Partial<Record<Notice, number>>;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
@@ -25,9 +28,9 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, pace: 'now', byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, pace: 'now', byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, order: { own: { all: orderBy('added'), set: orderBy('number') }, catalog: { all: orderBy('popular'), set: orderBy('number') } }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, order: { own: { ...fallback.order.own, ...p.order?.own }, catalog: { ...fallback.order.catalog, ...p.order?.catalog } }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);
 usePrefs.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } });
@@ -48,7 +51,7 @@ export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
 export type AddFrom = 'own' | 'new' | 'list';
 interface Ui {
-  view: View; /** The way to the view, which is its last part. */ stack: View[]; /** The browser has already shown this change itself. */ quiet: boolean; dialog: Dialog; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
+  view: View; /** The way to the view, which is its last part. */ stack: View[]; /** The browser has already shown this change itself. */ quiet: boolean; dialog: Dialog; /** Cards looked at from within the dialog, or from another card. Going back returns to it as it was. */ over: { o: number; p: number }[]; text: string; filters: Filters; /** The filter pane is unfolded; on phones it is a dialog instead. */ pane: boolean;
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
@@ -59,9 +62,12 @@ interface Ui {
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
-export const open = (dialog: Dialog) => useUi.setState({ dialog });
-export const close = () => useUi.setState({ dialog: null });
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, over: [], text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const open = (dialog: Dialog) => useUi.setState({ dialog, over: [] });
+export const close = () => useUi.setState({ dialog: null, over: [] });
+/** Shows a card in front of the open dialog. Another printing of the card on top takes its place. */
+export const peek = (o: number, p: number) => useUi.setState(({ over }) => ({ over: [...(over.at(-1)?.o === o ? over.slice(0, -1) : over), { o, p }] }));
+export const unpeek = () => useUi.setState(({ over }) => ({ over: over.slice(0, -1) }));
 /** Whether the folders are a page of their own instead of standing beside the cards. */
 export const PHONE = '(max-width: 700px)';
 const phone = () => typeof matchMedia === 'function' && matchMedia(PHONE).matches;
@@ -72,7 +78,7 @@ function walk(stack: View[], quiet = false) {
   if (!quiet) for (const v of stack) if (parentOf(v, false) && !old.some((x) => viewKey(x) === viewKey(v))) forgetScroll(viewKey(v));
   // Before anything is drawn: the browser keeps a picture of the page one leaves, for swiping back to it.
   follow(stack, false);
-  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null, ...(view.kind === 'places' ? { text: '' } : {}) });
+  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null, over: [], ...(view.kind === 'places' ? { text: '' } : {}) });
 }
 export const show = (view: View) => walk(enter(useUi.getState().stack, view, phone()));
 /** One level up: from a folder to the list of folders, from a set to all sets. */

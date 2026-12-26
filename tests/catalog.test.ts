@@ -8,6 +8,8 @@ import type { SfCard } from '../pipeline/convert.ts';
 import { Catalog } from '../src/data/catalog.ts';
 import type { OwnedTile } from '../src/data/catalog.ts';
 import { packIds, packPrices } from '../src/data/schema.ts';
+import { orderBy } from '../src/domain/order.ts';
+import type { Sort } from '../src/domain/order.ts';
 import type { Lookup } from '../src/domain/import.ts';
 
 let n = 0;
@@ -157,7 +159,7 @@ describe('prices', () => {
 
 describe('own cards', () => {
   const tile = (id: string, x: Partial<OwnedTile> = {}): OwnedTile => ({ id, set: 'aaa', cn: '10', lang: 'en', finish: 'nonfoil', qty: 1, added: '1', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }], ...x });
-  const find = (q: string, place: string | null = null, sort: 'added' | 'value' = 'added') => c.searchOwned(q, place, sort, 'en');
+  const find = (q: string, place: string | null = null, sort: Sort = 'added', desc = orderBy(sort).desc) => c.searchOwned(q, place, { by: sort, desc }, 'en');
   beforeAll(() => c.setOwned([
     tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }, { loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2, planned: 0 }] }),
     tile('foil', { finish: 'foil', lang: 'de', added: '2', stacks: [{ loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'NM', traits: 'proxy', qty: 1, planned: 0 }] }),
@@ -183,14 +185,22 @@ describe('own cards', () => {
     expect(find('', 'd')).toMatchObject({ tiles: ['bolt', 'foil'], cards: 3, value: 5 });
     expect(find('', null, 'value').tiles[0]).toBe('foil');
   });
+  it('sorts both ways, with what has no price or set last', () => {
+    expect(find('', null, 'value').tiles).toEqual(['foil', 'bolt', 'lost']);
+    expect(find('', null, 'value', false).tiles).toEqual(['bolt', 'foil', 'lost']);
+    expect(find('', null, 'added', false).tiles).toEqual(['lost', 'foil', 'bolt']);
+    expect(find('', null, 'qty', false).tiles.at(-1)).toBe('bolt');
+    expect(find('', null, 'number', true).tiles.at(-1)).toBe('lost');
+    expect(c.searchOwned('', null, { by: 'qty', desc: false }, 'en', true).tiles[0]).toBe('lost');
+  });
   it('can show all printings of a card as one', () => {
-    const f = c.searchOwned('', null, 'added', 'de', true);
+    const f = c.searchOwned('', null, orderBy('added'), 'de', true);
     expect(f).toMatchObject({ cards: 5, value: 7.5 });
     expect(f.tiles).toHaveLength(2);
     // The German copy gives the picture, whatever is added to the English one.
     expect(f.groups![f.tiles[0]!]).toEqual({ tiles: ['foil', 'bolt'], low: 2.5, high: 9 });
     expect(f.tiles[1]).toBe('lost');
-    expect(Object.values(c.searchOwned('is:foil', null, 'qty', 'en', true).groups!)).toEqual([{ tiles: ['foil'], low: 9, high: 9 }]);
+    expect(Object.values(c.searchOwned('is:foil', null, orderBy('qty'), 'en', true).groups!)).toEqual([{ tiles: ['foil'], low: 9, high: 9 }]);
   });
   it('answers by id, in the language of the card, and admits what it does not know', () => {
     expect(c.ownedRows(['foil', 'nobody', 'lost'])).toMatchObject([{ id: 'foil', local: 'Donnerschlag', eur: 9 }, null, { id: 'lost', name: 'Gone From Catalogue', o: null, img: false }]);
@@ -238,19 +248,21 @@ describe('browsing the catalogue', () => {
   const shown = (q: string, o: Parameters<Catalog['search']>[2]) => { const f = c.search(q, 'en', o); return c.rows(f.ids, f.prints, 'en').map((r, i) => `${r.name} ${r.set} ${f.cns?.[i] ?? r.cn}`); };
   it('shows one tile per card, or every version', () => {
     expect(shown('thunder', {})).toHaveLength(1);
-    expect(shown('thunder', { each: true, sort: 'new' })).toEqual(['Thunder Bolt ggg 1', 'Thunder Bolt bbb 11', 'Thunder Bolt aaa 10']);
+    expect(shown('thunder', { each: true, order: orderBy('new') })).toEqual(['Thunder Bolt ggg 1', 'Thunder Bolt bbb 11', 'Thunder Bolt aaa 10']);
+    expect(shown('thunder', { each: true, order: { by: 'new', desc: false } })).toEqual(['Thunder Bolt aaa 10', 'Thunder Bolt bbb 11', 'Thunder Bolt ggg 1']);
   });
   it('orders a set by number and keeps tokens apart', () => {
     expect(shown('', { set: 'bbb', each: true })).toEqual(['Paper Crane bbb 7', 'Thunder Bolt bbb 11']);
+    expect(shown('', { set: 'bbb', each: true, order: { by: 'number', desc: true } })).toEqual(['Thunder Bolt bbb 11', 'Paper Crane bbb 7']);
     expect(shown('crane', { set: 'bbb' })).toEqual(['Paper Crane bbb 7']);
     expect(c.search('', 'en', { set: 'aaa', each: true }).ids).toHaveLength(3);
     expect(shown('', { set: 'aaa', tokens: true }).map((x) => x.split(' aaa')[0])).toEqual(['Moss Fox']);
   });
   it('sorts by price with the unpriced last, and by mana value', () => {
-    const up = shown('', { sort: 'cheap', each: true }), down = shown('', { sort: 'price', each: true });
+    const up = shown('', { order: { by: 'price', desc: false }, each: true }), down = shown('', { order: { by: 'price', desc: true }, each: true });
     expect(up[0]).toMatch(/^Thunder Bolt/);
     expect(down.slice(0, 1)[0]).toMatch(/^Thunder Bolt/);
-    expect(shown('', { sort: 'mv' })[0]).toMatch(/^Thunder Bolt/);
+    expect(shown('', { order: orderBy('mv') })[0]).toMatch(/^Thunder Bolt/);
   });
   it('finds the best offer for a wish', () => {
     const [any, exact] = c.offers([{ name: 'Thunder Bolt' }, { name: 'Thunder Bolt', set: 'ggg', cn: '1' }, { name: 'Nobody' }], 'en');

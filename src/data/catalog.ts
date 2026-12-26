@@ -7,6 +7,8 @@ import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
+import { orderBy } from '../domain/order.ts';
+import type { CatalogSort, Order, Sort } from '../domain/order.ts';
 import { applyCore, applyLang } from './patch.ts';
 import type { CorePatch, Db, LangPatch } from './patch.ts';
 import { FLAG, RARITIES, idKey, unpackIds, unpackPrices } from './schema.ts';
@@ -20,9 +22,11 @@ export interface Row {
   /** Without a price of its own, `eurAny` is that of the cheapest other printing. */
   eur: number | null; eurAny: number | null;
 }
+/** Collector numbers as people count: 2 before 10, and 10 before 10a. */
+const byNumber = (d: 'ASC' | 'DESC') => `CAST(p.cn AS INTEGER) ${d}, length(p.cn) ${d}, p.cn ${d}`;
+
 /** What the catalogue is told about a tile of the collection. */
 export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number; /** Of these, set aside for decks. */ planned: number }[] }
-export type Sort = 'added' | 'name' | 'value' | 'set' | 'qty';
 /** Tiles are named by id: positions shift with every change, and a late answer would describe the wrong card. */
 export interface OwnedFound {
   tiles: string[];
@@ -45,8 +49,7 @@ export interface Card {
 }
 /** One line of the collection for statistics. */
 export interface Line { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; colors: number; rarity: number; set: string; qty: number; free: number; eur: number | null }
-export type CatalogSort = 'popular' | 'name' | 'price' | 'cheap' | 'mv' | 'new' | 'number' | 'rarity';
-export interface Browse { set?: string; tokens?: boolean; /** Every version on its own instead of one per card. */ each?: boolean; sort?: CatalogSort }
+export interface Browse { set?: string; tokens?: boolean; /** Every version on its own instead of one per card. */ each?: boolean; order?: Order<CatalogSort> }
 export interface Found { /** Within a set: collector numbers, several joined by "|" where one card stands for its versions. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
 
 const join = (c: Cond[]) => ({ sql: c.map((x) => x.sql).join(' AND '), args: c.flatMap((x) => x.args) });
@@ -117,7 +120,7 @@ export class Catalog {
 
   /** All hits as bare numbers; the list fetches what it shows. */
   search(text: string, prefer: string, o: Browse = {}): Found {
-    const q = parse(text, this.langs), { set, tokens, each, sort = set ? 'number' : 'popular' } = o;
+    const q = parse(text, this.langs), { set, tokens, each, order: { by: sort, desc } = orderBy(set ? 'number' : 'popular') } = o;
     const conds = [...q.card];
     if (tokens) conds.push({ sql: 'o.kind = 1', args: [] });
     else if (!q.kinds) conds.push({ sql: 'o.kind = 0', args: [] });
@@ -128,10 +131,11 @@ export class Catalog {
     const n = q.name.toLowerCase(), like = n.replace(/[%_\\]/g, '\\$&');
     const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
     const byName = `${lang ? `ifnull(${lang}c.name, o.name)` : 'o.name'} COLLATE NOCASE`;
-    const number = 'CAST(p.cn AS INTEGER), length(p.cn), p.cn';
+    const d = desc ? 'DESC' : 'ASC', number = byNumber('ASC');
     const orders: Record<CatalogSort, string> = {
-      popular: 'o.rank, o.name', name: byName, price: 'eur(p.id, NULL) DESC NULLS LAST, o.rank', cheap: 'eur(p.id, NULL) NULLS LAST, o.rank',
-      mv: 'o.mv, o.rank', new: `p.released DESC, p.set_, ${number}`, number: `p.set_, ${number}`, rarity: 'p.rarity DESC, o.rank',
+      // Rank 1 is the most popular. Cards without a rank or a price come last either way.
+      popular: `o.rank = 999999, o.rank ${desc ? 'ASC' : 'DESC'}, o.name`, name: `${byName} ${d}`, price: `eur(p.id, NULL) ${d} NULLS LAST, o.rank`,
+      mv: `o.mv ${d}, o.rank`, new: `p.released ${d}, p.set_, ${number}`, number: `p.set_ ${d}, ${byNumber(d)}`, rarity: `p.rarity ${d}, o.rank`,
     };
     const joins = this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = o.id`).join(' ');
     // Without conditions on the print, the choice was made when the catalogue was built.
@@ -241,14 +245,15 @@ export class Catalog {
   }
 
   /** `place` narrows to one location; its copies alone then count. */
-  searchOwned(text: string, place: string | null, sort: Sort, prefer: string, group = false): OwnedFound {
+  searchOwned(text: string, place: string | null, { by: sort, desc }: Order<Sort>, prefer: string, group = false): OwnedFound {
     const q = parse(text, this.langs, true);
     const qty = place ? '(SELECT sum(y.qty) FROM own.stack y WHERE y.i = x.i AND y.loc = ?)' : 'x.qty';
     const n = fold(q.name);
     const local = this.langs.includes(prefer) ? `ifnull(${prefer}c.name, ifnull(o.name, x.name))` : 'ifnull(o.name, x.name)';
+    const d = desc ? 'DESC' : 'ASC';
     const order: Record<Sort, string> = {
-      added: 'x.added DESC, x.i', name: `${local} COLLATE NOCASE, p.set_`, value: 'eur(p.id, x.finish) DESC, x.i', qty: 'n DESC, x.i',
-      set: 's.released DESC, p.set_, length(p.cn), p.cn',
+      added: `x.added ${d}, x.i`, name: `${local} COLLATE NOCASE ${d}, p.set_`, value: `eur(p.id, x.finish) ${d} NULLS LAST, x.i`, qty: `n ${d}, x.i`,
+      set: `s.released ${d} NULLS LAST, p.set_, ${byNumber('ASC')}`, number: `p.set_ ${d} NULLS LAST, ${byNumber(d)}`,
     };
     const run = (conds: Cond[], first = '', firstArgs: Param[] = []) => {
       const w = join(place ? [...conds, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }] : conds);
@@ -271,7 +276,7 @@ export class Catalog {
     for (const h of hits) { const id = h[4] === null ? h[0] : `name|${h[4]}`; const g = by.get(id); if (g) g.push(h); else by.set(id, [h]); }
     const sum = (g: typeof hits) => g.reduce((k, h) => k + h[1], 0);
     // Groups stand where their first card stood; only the number of copies has to be added up first.
-    const entries = sort === 'qty' ? [...by].sort((a, b) => sum(b[1]) - sum(a[1])) : [...by];
+    const entries = sort === 'qty' ? [...by].sort((a, b) => (desc ? 1 : -1) * (sum(b[1]) - sum(a[1]))) : [...by];
     const groups: NonNullable<OwnedFound['groups']> = {};
     for (const [id, g] of entries) {
       const eur = g.map((h) => h[2]).filter((x) => x !== null);
