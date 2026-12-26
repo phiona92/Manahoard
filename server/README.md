@@ -5,13 +5,16 @@ Ein Briefkasten für gekoppelte Geräte. Er nimmt verschlüsselte Teile an und g
 ## Einrichten bei Cloudflare
 
 1. Konto bei [Cloudflare](https://dash.cloudflare.com/sign-up) anlegen, der kostenlose Tarif reicht. Im Dashboard einmal **Workers & Pages** öffnen, damit die eigene Adresse `….workers.dev` entsteht.
-2. API-Token mit der Vorlage **Edit Cloudflare Workers** erstellen (Profil, API Tokens). Die Account-ID steht auf der Seite Workers & Pages.
-3. Im GitHub-Repo unter **Settings, Secrets and variables, Actions** drei **Secrets** anlegen:
+2. Im Profil unter **API Tokens** einen eigenen Token anlegen (**Create Custom Token**), nur mit dem Recht **Account, Workers Scripts, Edit**, nur für dieses Konto und mit Ablaufdatum. Reicht das nicht, die Vorlage **Edit Cloudflare Workers** nehmen, sie darf mehr. Die Account-ID steht auf der Seite Workers & Pages.
+3. Im GitHub-Repo unter **Settings, Environments** die Umgebung `letterbox` anlegen, bei **Deployment branches and tags** nur `main` zulassen und dort drei **Environment secrets** eintragen:
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
-   - `LETTERBOX_ADMIN`: selbst gewähltes Passwort für die Übersicht, mindestens 16 Zeichen
+   - `LETTERBOX_ADMIN`: Passwort für die Übersicht, am besten 30 zufällige Zeichen aus einem Passwortmanager und nirgends sonst benutzt
 4. Unter **Actions** den Workflow **Publish the pairing server** starten. Die Zusammenfassung nennt die Adresse.
-5. Die Adresse an derselben Stelle als **Variable** `RELAY_URL` eintragen und den Workflow **Test and publish** starten. Erst jetzt erscheint die Kopplung in der App.
+5. Die Adresse unter **Settings, Secrets and variables, Actions** als **Variable** `RELAY_URL` eintragen und den Workflow **Test and publish** starten. Erst jetzt erscheint die Kopplung in der App.
+6. Den API-Token bei Cloudflare wieder löschen. Der Server läuft ohne ihn weiter, gebraucht wird er erst beim nächsten Veröffentlichen.
+
+**Was im öffentlichen Repo sichtbar ist:** der Code, die Protokolle der Workflows und die Adresse des Servers, sie steht ohnehin in der App. Secrets gehören nicht dazu: GitHub speichert sie verschlüsselt, schwärzt sie in Protokollen und gibt sie nicht an Pull Requests aus Forks.
 
 ## Betreiben
 
