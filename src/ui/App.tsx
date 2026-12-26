@@ -18,7 +18,7 @@ import { TradeDialog } from './Trade.tsx';
 import { useWishes } from './useWishes.ts';
 import { WishesPage } from './Wishes.tsx';
 import { placeName, redo, undo } from './actions.ts';
-import { UNSORTED, mergeTiles, steady } from '../domain/stock.ts';
+import { UNSORTED, copiesOf, mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
 import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
 import { Modal, Toast, useDebounced } from './controls.tsx';
@@ -199,13 +199,13 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const byName = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.name) m.set(x.name, (m.get(x.name) ?? 0) + x.qty); return m; }, [tiles]);
   // Among all cards any printing counts, within a set only its own.
   const inThis = useMemo(() => { const m = new Map<string, number>(); for (const x of tiles) if (x.set === inSet || x.set === `t${inSet}`) m.set(`${x.set}/${x.cn}`, (m.get(`${x.set}/${x.cn}`) ?? 0) + x.qty); return m; }, [tiles, inSet]);
-  const ownedOf = (r: { name: string; set: string; cn: string }, cns?: string) => (inSet ? (cns ?? r.cn).split('|').reduce((n, c) => n + (inThis.get(`${r.set}/${c}`) ?? 0), 0) : byName.get(r.name)) ?? 0;
+  const ownedOf = (r: { name: string; set: string; cn: string }, cns?: string) => (inSet ? copiesOf(cns ?? `${r.set}/${r.cn}`, inThis) : byName.get(r.name) ?? 0);
   const [only, setOnly] = useState<'all' | 'have' | 'lack'>('all');
   const wanted = useMemo((): Found | null => {
     if (!found?.cns || only === 'all') return found;
-    const mine = new Set(tiles.filter((x) => x.set === inSet || x.set === `t${inSet}`).map((x) => x.cn)), at = found.cns.flatMap((c, i) => (c.split('|').some((x) => mine.has(x)) === (only === 'have') ? [i] : []));
+    const at = found.cns.flatMap((c, i) => (copiesOf(c, inThis) > 0 === (only === 'have') ? [i] : []));
     return { ...found, ids: at.map((i) => found.ids[i]!), prints: at.map((i) => found.prints[i]!), cns: at.map((i) => found.cns![i]!) };
-  }, [found, only, tiles, inSet]);
+  }, [found, only, inThis]);
   const shown = useDeferredValue(wanted);
   const setTitle = (c: string) => `${c.toUpperCase()} – ${setNames.get(c)?.name ?? ''}`;
   const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t(phone ? 'catalogTab' : 'catalog') : place ? placeName(places.get(place)) : t('collection');

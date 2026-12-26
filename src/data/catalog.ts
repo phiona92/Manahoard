@@ -50,7 +50,7 @@ export interface Card {
 /** One line of the collection for statistics. */
 export interface Line { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; colors: number; rarity: number; set: string; qty: number; free: number; eur: number | null }
 export interface Browse { set?: string; tokens?: boolean; /** Every version on its own instead of one per card. */ each?: boolean; order?: Order<CatalogSort> }
-export interface Found { /** Within a set: collector numbers, several joined by "|" where one card stands for its versions. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
+export interface Found { /** Within a set: "set/number", several joined by "|" where one card stands for its versions. Tokens count from 1 again, so the number alone would be ambiguous. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
 
 const join = (c: Cond[]) => ({ sql: c.map((x) => x.sql).join(' AND '), args: c.flatMap((x) => x.args) });
 
@@ -142,11 +142,11 @@ export class Catalog {
     const pick = !print.sql ? (lang ? `ifnull((SELECT b.p FROM ${lang}.best b WHERE b.o = o.id), o.best)` : 'o.best') : `(SELECT p.id FROM main.print p ${lang ? `LEFT JOIN ${lang}.lprint l ON l.p = p.id AND l.img > 0` : ''}
       WHERE p.o = o.id AND ${print.sql} ORDER BY ${lang ? 'l.p IS NULL,' : ''} p.ord LIMIT 1)`;
     // Within a set, a card standing for its versions says how many there are.
-    const all = set && !each ? `(SELECT group_concat(p.cn, '|') FROM main.print p WHERE p.o = o.id AND ${print.sql})` : 'p.cn';
+    const all = set && !each ? `(SELECT group_concat(p.set_ || '/' || p.cn, '|') FROM main.print p WHERE p.o = o.id AND ${print.sql})` : "p.set_ || '/' || p.cn";
     const run = (where: Cond[], order: string, orderArgs: Param[] = []) => {
       const w = join(where);
       const rows = this.db.selectArrays(each
-        ? `SELECT o.id, p.id, p.cn FROM main.print p JOIN main.oracle o ON o.id = p.o ${joins} WHERE ${[w.sql, print.sql].filter(Boolean).join(' AND ')} ORDER BY ${order}`
+        ? `SELECT o.id, p.id, ${all} FROM main.print p JOIN main.oracle o ON o.id = p.o ${joins} WHERE ${[w.sql, print.sql].filter(Boolean).join(' AND ')} ORDER BY ${order}`
         : `SELECT o.id, p.id, ${all} FROM main.oracle o JOIN main.print p ON p.id = ${pick} ${joins} WHERE ${w.sql} ORDER BY ${order}`,
         [...(each ? [...w.args, ...print.args] : [...(set ? print.args : []), ...print.args, ...w.args]), ...orderArgs]) as [number, number, string][];
       return { ids: rows.map((x) => x[0]), prints: rows.map((x) => x[1]), ...(set ? { cns: rows.map((x) => x[2]) } : {}) };

@@ -245,7 +245,7 @@ describe('facts for decks', () => {
 });
 
 describe('browsing the catalogue', () => {
-  const shown = (q: string, o: Parameters<Catalog['search']>[2]) => { const f = c.search(q, 'en', o); return c.rows(f.ids, f.prints, 'en').map((r, i) => `${r.name} ${r.set} ${f.cns?.[i] ?? r.cn}`); };
+  const shown = (q: string, o: Parameters<Catalog['search']>[2]) => { const f = c.search(q, 'en', o); return c.rows(f.ids, f.prints, 'en').map((r, i) => `${r.name} ${r.set} ${(f.cns?.[i] ?? r.cn).split('/').at(-1)}`); };
   it('shows one tile per card, or every version', () => {
     expect(shown('thunder', {})).toHaveLength(1);
     expect(shown('thunder', { each: true, order: orderBy('new') })).toEqual(['Thunder Bolt ggg 1', 'Thunder Bolt bbb 11', 'Thunder Bolt aaa 10']);
@@ -255,6 +255,8 @@ describe('browsing the catalogue', () => {
     expect(shown('', { set: 'bbb', each: true })).toEqual(['Paper Crane bbb 7', 'Thunder Bolt bbb 11']);
     expect(shown('', { set: 'bbb', each: true, order: { by: 'number', desc: true } })).toEqual(['Thunder Bolt bbb 11', 'Paper Crane bbb 7']);
     expect(shown('crane', { set: 'bbb' })).toEqual(['Paper Crane bbb 7']);
+    expect(c.search('', 'en', { set: 'bbb', each: true }).cns).toEqual(['bbb/7', 'bbb/11']);
+    expect(c.search('', 'en', { set: 'bbb' }).cns).toEqual(['bbb/7', 'bbb/11']);
     expect(c.search('', 'en', { set: 'aaa', each: true }).ids).toHaveLength(3);
     expect(shown('', { set: 'aaa', tokens: true }).map((x) => x.split(' aaa')[0])).toEqual(['Moss Fox']);
   });
