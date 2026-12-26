@@ -22,6 +22,7 @@ import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
 import { Modal, Toast, useDebounced } from './controls.tsx';
 import { Detail } from './Detail.tsx';
 import { DeckImport, DeckMenu, DeckOrder, SlotDialog } from './DeckDialogs.tsx';
+import { ComboDialog } from './Combo.tsx';
 import { CombosDialog } from './Combos.tsx';
 import { DeckCheck } from './DeckCheck.tsx';
 import { DeckHead, DeckView } from './DeckView.tsx';
@@ -253,11 +254,11 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   };
   const inFolders = !catalog && view.kind !== 'all';
 
-  const top = over.at(-1);
-  // The last one lies in front, see styles.css.
+  // All of them stay, so that each is as it was when one comes back to it. The last one lies in front, see styles.css.
   const cardDialogs = <>
     {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} place={d.place} onOpen={(o, p) => (o === d.o ? open({ ...d, p }) : peek(o, p))} onClose={close} />}
-    {d && top && <Detail key={`over ${top.o}`} o={top.o} p={top.p} prefer={cards} back={unpeek} onOpen={peek} onClose={close} />}
+    {d?.type === 'combo' && <ComboDialog {...d} />}
+    {d && over.map((x, i) => ('o' in x ? <Detail key={`${i} ${x.o}`} o={x.o} p={x.p} prefer={cards} back={unpeek} onOpen={peek} onClose={close} /> : <ComboDialog key={`${i} combo`} {...x} back={unpeek} />))}
   </>;
 
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;

@@ -6,14 +6,15 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { OUTCOMES, outcomeOf } from '../src/domain/combos.ts';
-import type { Book } from '../src/domain/combos.ts';
+import type { Book, Guide } from '../src/domain/combos.ts';
 
 export const COMBOS_URL = 'https://json.commanderspellbook.com/variants.json.gz';
 /** So rarely played that nobody would miss them; with two cards all count, because the brackets ask for those. */
 const PLAYED = 60;
 
 export interface RawCombo { id: string; status: string; spoiler?: boolean; popularity?: number | null; legalities: { commander?: boolean };
-  uses: { card: { name: string; oracleId: string }; quantity: number; mustBeCommander: boolean }[]; requires: { template: { name: string } }[]; produces: { feature: { name: string; status: string } }[] }
+  uses: { card: { name: string; oracleId: string }; quantity: number; mustBeCommander: boolean; zoneLocations?: string[]; battlefieldCardState?: string; exileCardState?: string; graveyardCardState?: string; libraryCardState?: string }[]; requires: { template: { name: string } }[]; produces: { feature: { name: string; status: string } }[];
+  description?: string; easyPrerequisites?: string; notablePrerequisites?: string; manaNeeded?: string }
 
 /** The objects of the first list called `key`, one by one, without ever holding the whole file. */
 export async function* itemsOf<T>(chunks: AsyncIterable<Uint8Array>, key: string): AsyncGenerator<T> {
@@ -49,9 +50,16 @@ export async function* unpacked(chunks: AsyncIterable<Uint8Array>): AsyncGenerat
   yield* first.value[0] === 0x1f && first.value[1] === 0x8b ? Readable.from(all()).pipe(createGunzip()) as AsyncIterable<Uint8Array> : all();
 }
 
+const lines = (...s: (string | undefined)[]) => s.flatMap((x) => (x ?? '').split('\n')).map((x) => x.trim()).filter(Boolean).join('\n');
+/** How it works, as the site tells it. */
+const howOf = (v: RawCombo): Guide[string] => [
+  lines(v.description), lines(v.easyPrerequisites, v.notablePrerequisites, ...v.uses.flatMap((u) => [u.battlefieldCardState, u.exileCardState, u.graveyardCardState, u.libraryCardState].map((x) => x && `${u.card.name} ${x}.`))),
+  (v.manaNeeded ?? '').trim(), v.uses.map((u) => (u.zoneLocations ?? []).join('')),
+];
+
 /** Keeps what a Commander deck of our catalogue can use, the most played first. */
-export async function condense(raw: AsyncIterable<RawCombo>, known: (oracleId: string) => { name: string; ci: number } | undefined, at: string): Promise<Book> {
-  const book: Book = { at, cards: [], needs: [], combos: [] }, cards = new Map<string, number>(), needs = new Map<string, number>(), all: { played: number; c: Book['combos'][0] }[] = [];
+export async function condense(raw: AsyncIterable<RawCombo>, known: (oracleId: string) => { name: string; ci: number } | undefined, at: string): Promise<{ book: Book; guide: Guide }> {
+  const book: Book = { at, cards: [], needs: [], combos: [] }, cards = new Map<string, number>(), needs = new Map<string, number>(), all: { played: number; c: Book['combos'][0] }[] = [], guide: Guide = {};
   for await (const v of raw) {
     const results = v.produces.filter((p) => p.feature.status === 'S').map((p) => OUTCOMES.indexOf(outcomeOf(p.feature.name))), pair = v.uses.length === 2 && !v.requires.length;
     if (v.status !== 'OK' || v.spoiler || !v.legalities.commander || !results.length || v.uses.length < 2 || v.uses.length > 5 || v.uses.some((u) => u.quantity > 1)) continue;
@@ -60,13 +68,14 @@ export async function condense(raw: AsyncIterable<RawCombo>, known: (oracleId: s
     if (found.some((x) => !x.k)) continue;
     const place = <K>(m: Map<K, number>, k: K, add: () => void) => { let n = m.get(k); if (n === undefined) { m.set(k, n = m.size); add(); } return n; };
     const ids = found.map(({ k }) => place(cards, k!.name, () => book.cards.push([k!.name, k!.ci])));
+    guide[v.id] = howOf(v);
     all.push({ played: v.popularity ?? 0, c: [v.id, ids, results.reduce((m, r) => m | (1 << r), 0), v.requires.map((r) => place(needs, r.template.name, () => book.needs.push(r.template.name))), ids.filter((_, i) => v.uses[i]!.mustBeCommander)] });
   }
   book.combos = all.sort((a, b) => b.played - a.played || (a.c[0] < b.c[0] ? -1 : 1)).map((x) => x.c);
-  return book;
+  return { book, guide };
 }
 
-export async function fetchCombos(core: DatabaseSync, headers: Record<string, string>): Promise<Book> {
+export async function fetchCombos(core: DatabaseSync, headers: Record<string, string>): Promise<{ book: Book; guide: Guide }> {
   const r = await fetch(COMBOS_URL, { headers });
   if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
   const cards = new Map((core.prepare('SELECT oid, name, ci FROM oracle WHERE kind = 0').all() as { oid: string; name: string; ci: number }[]).map((x) => [x.oid, x]));

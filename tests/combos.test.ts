@@ -3,15 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { condense, itemsOf, unpacked } from '../pipeline/combos.ts';
 import type { RawCombo } from '../pipeline/combos.ts';
 import { bracketOf, deniesLands, givesTurns } from '../src/domain/bracket.ts';
-import { findCombos, isPair, outcomeOf } from '../src/domain/combos.ts';
+import { findCombos, isPair, outcomeOf, withNames } from '../src/domain/combos.ts';
 import type { Combo } from '../src/domain/combos.ts';
 
 const raw = (id: string, cards: string[], x: Partial<RawCombo> & { lead?: string; need?: string; out?: string } = {}): RawCombo => ({ id, status: 'OK', popularity: 500, legalities: { commander: true }, uses: cards.map((name) => ({ card: { name, oracleId: `id-${name}` }, quantity: 1, mustBeCommander: x.lead === name })), requires: x.need ? [{ template: { name: x.need } }] : [], produces: [{ feature: { name: x.out ?? 'Infinite damage', status: 'S' } }, { feature: { name: 'Infinite death triggers', status: 'H' } }], ...x });
 async function* each<T>(l: T[]) { yield* l; }
 const colors: Record<string, number> = { Ring: 0, Lamp: 0, Imp: 4, Fox: 1, Boss: 1, Owl: 2 };
 const known = (id: string) => { const name = id.slice(3); return name in colors ? { name, ci: colors[name]! } : undefined; };
-const book = () => condense(each([raw('1', ['Ring', 'Lamp'], { popularity: 100 }), raw('2', ['Ring', 'Imp', 'Fox']), raw('3', ['Boss', 'Ring', 'Owl'], { lead: 'Boss', out: 'Win the game' }), raw('4', ['Lamp', 'Fox'], { need: 'Haste Enabler', popularity: 90 }),
+const made = () => condense(each([raw('1', ['Ring', 'Lamp'], { popularity: 100 }), raw('2', ['Ring', 'Imp', 'Fox']), raw('3', ['Boss', 'Ring', 'Owl'], { lead: 'Boss', out: 'Win the game' }), raw('4', ['Lamp', 'Fox'], { need: 'Haste Enabler', popularity: 90 }),
   raw('5', ['Ring', 'Unknown']), raw('6', ['Ring', 'Fox'], { status: 'E' }), raw('7', ['Ring', 'Fox', 'Owl'], { popularity: 3 }), raw('8', ['Fox', 'Owl'], { popularity: 3, out: 'Infinite turns' }), raw('9', ['Fox', 'Lamp'], { produces: [{ feature: { name: 'Infinite death triggers', status: 'H' } }] })]), known, 'now');
+const book = async () => (await made()).book;
 
 describe('reading the file of combos', () => {
   it('takes it apart wherever the pieces are cut', async () => {
@@ -30,6 +31,21 @@ describe('reading the file of combos', () => {
     const b = await book();
     expect(b.combos.map((c) => c[0])).toEqual(['2', '3', '1', '4', '8']);
     expect(b.needs).toEqual(['Haste Enabler']);
+  });
+  it('keeps how each of them works, card by card', async () => {
+    const x = raw('1', ['Ring', 'Lamp'], { description: 'Tap Ring. \n\nRepeat.', easyPrerequisites: '', notablePrerequisites: 'Lamp is lit.', manaNeeded: '{1}{U} ' });
+    x.uses[0]!.zoneLocations = ['B'];
+    Object.assign(x.uses[1]!, { zoneLocations: ['H', 'G'], battlefieldCardState: 'with "Red" chosen' });
+    const { book: b, guide } = await condense(each([x, raw('9', ['Ring', 'Unknown'])]), known, 'now');
+    expect(guide).toEqual({ 1: ['Tap Ring.\nRepeat.', 'Lamp is lit.\nLamp with "Red" chosen.', '{1}{U}', ['B', 'HG']] });
+    expect(Object.keys((await made()).guide).sort()).toEqual((await book()).combos.map((c) => c[0]).sort());
+    expect(b.combos).toHaveLength(1);
+  });
+  it('names the cards in the steps as the pictures do', () => {
+    const local = (n: string) => ({ 'Vito, Thorn of the Dusk Rose': 'Vito, Dorn der Abendrose', 'Fire // Ice': 'Feuer // Eis' })[n] ?? n, say = (x: string, ...c: string[]) => withNames(x, c, local).map((p) => (p.card ? `[${p.text}]` : p.text)).join('');
+    expect(say('Vito triggers. Cast Vito, Thorn of the Dusk Rose.', 'Vito, Thorn of the Dusk Rose')).toBe('[Vito] triggers. Cast [Vito, Dorn der Abendrose].');
+    expect(say("Cast Fire, not Firefly. Fire's copy.", 'Fire // Ice')).toBe("Cast [Feuer], not Firefly. [Feuer]'s copy.");
+    expect(say('Nothing here.', 'What? (No.)')).toBe('Nothing here.');
   });
   it('sorts results into a few kinds', () => {
     expect(['Win the game', 'Each opponent loses the game', 'Infinite turns', 'Near-infinite lifeloss', 'Infinite mill', 'Infinite self-mill', 'Infinite Treasure tokens', 'Infinite mana lands you control can produce', 'Infinite card draw', 'Infinite creature tokens with haste', 'Infinite combat phases', 'Infinite lifegain', 'Infinite storm count'].map(outcomeOf)).toEqual(['win', 'win', 'turns', 'damage', 'mill', 'other', 'mana', 'mana', 'draw', 'tokens', 'combat', 'life', 'other']);

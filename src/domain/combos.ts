@@ -7,6 +7,12 @@ export type Outcome = (typeof OUTCOMES)[number];
 export interface Book { at: string; cards: [name: string, ci: number][]; needs: string[];
   combos: [id: string, cards: number[], outcomes: number, needs: number[], /** Those of the cards that have to lead the deck. */ leads: number[]][] }
 
+/** Where a card has to be when the combo begins, as the site abbreviates it: battlefield, hand, graveyard, exile, library, command zone. */
+export type Zone = 'B' | 'H' | 'G' | 'E' | 'L' | 'C';
+/** How a combo works, in the English of the site. In a file of its own, because it is much larger and rarely read. */
+export interface How { /** One line per step. */ steps: string; /** What has to be true beforehand, one line each. */ before: string; mana: string; /** For each card, in the order of the combo. */ zones: string[] }
+export type Guide = Record<string, [steps: string, before: string, mana: string, zones: string[]]>;
+
 export interface Combo { id: string; cards: string[]; outcomes: Outcome[]; /** Any card that does this, in English. */ needs: string[] }
 export const linkOf = (c: Pick<Combo, 'id'>) => `https://commanderspellbook.com/combo/${c.id}/`;
 
@@ -37,3 +43,16 @@ export function findCombos(book: Book, deck: ReadonlySet<string>, leaders: Reado
 }
 /** Two cards and nothing else: what the lower brackets rule out. */
 export const isPair = (c: Combo) => c.cards.length === 2 && !c.needs.length;
+
+/** A text with the names of the cards picked out, so that they can be shown the way the pictures call them. Legends often go by the first part of their name. */
+export function withNames(text: string, cards: string[], local: (name: string) => string): { text: string; card?: boolean }[] {
+  const by = new Map<string, string>();
+  for (const c of cards) {
+    const front = c.split(' // ')[0]!, short = front.split(',')[0]!;
+    if (short !== front) by.set(short, short);
+  }
+  for (const c of cards) { by.set(c.split(' // ')[0]!, local(c).split(' // ')[0]!); by.set(c, local(c)); }
+  const names = [...by.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!names.length) return [{ text }];
+  return text.split(new RegExp(`(?<![\\p{L}\\d])(${names.join('|')})(?![\\p{L}\\d])`, 'u')).flatMap((x, i) => (i % 2 ? [{ text: by.get(x)!, card: true }] : x ? [{ text: x }] : []));
+}

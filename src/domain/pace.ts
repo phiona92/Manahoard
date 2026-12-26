@@ -28,6 +28,6 @@ export function goalOf(have: Manifest | null, now: Manifest, pace: Pace, langs: 
   // The same catalogue: what a later patch adds stands behind everything else, so its prices fit as they are.
   if (have.core.name === now.core.name) return { ...plain, patch: have.patch };
   if (!now.ids) return plain;
-  const kept = (k: 'decks' | 'combos') => { const old = have[k]; return old && here(old) ? old : now[k]; };
-  return { ...have, prices: now.prices, priceIds: now.ids, decks: kept('decks'), combos: kept('combos') };
+  const kept = (k: 'decks' | 'combos' | 'steps') => { const old = have[k]; return old && here(old) ? old : now[k]; };
+  return { ...have, prices: now.prices, priceIds: now.ids, decks: kept('decks'), combos: kept('combos'), steps: kept('steps') };
 }
