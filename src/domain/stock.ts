@@ -46,6 +46,9 @@ export function copyOf(key: StackKey): Copy {
   return { set, cn, lang, finish: finish as Finish, cond: cond as Condition, traits: TRAITS.filter((t) => traits.includes(t[0]!)), loc: loc.join(SEP) };
 }
 
+/** Copies of all versions of a card within a set, given as "set/number" joined by "|". */
+export const copiesOf = (versions: string, owned: Map<string, number>) => versions.split(SEP).reduce((n, v) => n + (owned.get(v) ?? 0), 0);
+
 /** Catalogues before schema 5 called cards with the same card on both sides "Fox // Fox", and moves and lists still do. */
 export const plainName = (name: string) => { const x = name.split(' // '); return x.length > 1 && x.at(-1) === x[0] ? x.slice(0, -1).join(' // ') : name; };
 

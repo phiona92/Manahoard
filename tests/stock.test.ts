@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Clock, timeOf } from '../src/domain/clock.ts';
-import { UNSORTED, change, copyOf, history, inverse, keyOf, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
+import { UNSORTED, change, copiesOf, copyOf, history, inverse, keyOf, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
 import type { Batch, Copy, Draft, Location, Move } from '../src/domain/stock.ts';
 
 const copy = (x: Partial<Copy> = {}): Copy => ({ set: 'aaa', cn: '1', lang: 'en', finish: 'nonfoil', cond: 'NM', traits: [], loc: 'box', ...x });
@@ -12,6 +12,16 @@ const total = (m: Move[]) => [...stockOf(m).values()].reduce((a, s) => a + s.qty
 
 const anyCopy = fc.record({ set: fc.constantFrom('aaa', 'bbb'), cn: fc.constantFrom('1', '12★', 'A-3'), lang: fc.constantFrom('en', 'de'), finish: fc.constantFrom('nonfoil' as const, 'foil' as const), cond: fc.constantFrom('NM' as const, 'PL' as const), traits: fc.subarray(['proxy', 'altered', 'misprint', 'signed'] as const), loc: fc.constantFrom('box', 'deck', 'unsorted') });
 const anyMove = fc.record({ qty: fc.integer({ min: 1, max: 9 }), from: fc.option(anyCopy.map(keyOf)), to: fc.option(anyCopy.map(keyOf)) });
+
+describe('what one has of a set', () => {
+  it('never takes a token for the card with the same number, nor the other way round', () => {
+    const owned = new Map([['taaa/5', 2], ['aaa/7', 1], ['aaa/107', 3]]);
+    expect(copiesOf('aaa/5', owned)).toBe(0);
+    expect(copiesOf('taaa/5', owned)).toBe(2);
+    expect(copiesOf('taaa/7', owned)).toBe(0);
+    expect(copiesOf('aaa/7|aaa/107', owned)).toBe(4);
+  });
+});
 
 describe('journal', () => {
   it('keeps every property of a card in its key', () => {
