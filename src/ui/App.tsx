@@ -2,12 +2,12 @@ import { ArrowUpDown, Coins, Ellipsis, FilterX, FolderOpen, Layers, ListChecks, 
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
-import type { CatalogSort, Found, OwnedFound, Sort } from '../data/catalog.ts';
+import type { Found, OwnedFound } from '../data/catalog.ts';
 import { openCollection, useCollection } from '../data/db.ts';
 import { startSync } from '../data/sync.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { ICONS, manifestName } from '../icons.ts';
-import { PHONE, close, layer, locale, open, show, toast as toastNow, up, usePrefs, useUi } from '../store.ts';
+import { PHONE, close, layer, locale, open, peek, show, toast as toastNow, unpeek, up, usePrefs, useUi } from '../store.ts';
 import type { View } from '../store.ts';
 import { leave, viewKey } from '../domain/path.ts';
 import { recordValue } from '../data/history.ts';
@@ -29,6 +29,8 @@ import { EditDialog, EditMany, LocationDialog, MoveDialog, RemoveMany } from './
 import { HandoffDialog } from './Handoff.tsx';
 import { ListsPage } from './Lists.tsx';
 import { active, toQuery } from '../domain/filters.ts';
+import type { CatalogSort, Order, Sort } from '../domain/order.ts';
+import { OrderPick } from './OrderPick.tsx';
 import { AddDialog } from './Add.tsx';
 import { FilterPane, resetFilters } from './FilterPane.tsx';
 import { CatalogGrid, OwnedGrid } from './Grid.tsx';
@@ -41,7 +43,7 @@ import { TableView } from './Table.tsx';
 import { Nav } from './Nav.tsx';
 import { BackButton, Pages, goUp } from './Pages.tsx';
 import { PlacesPage } from './Places.tsx';
-import { ViewMenu } from './ViewMenu.tsx';
+import { CatalogMenu, ViewMenu } from './ViewMenu.tsx';
 import { SafetyNotice } from './Notice.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
@@ -88,8 +90,11 @@ const below = (v: View) => (v.kind === 'places' ? <PlacesPage /> : v.kind === 'c
 // Loaded when first opened: most visits never scan.
 const Scan = lazy(() => import('./Scan.tsx'));
 
-const CAT_SORTS: CatalogSort[] = ['popular', 'name', 'price', 'cheap', 'mv', 'rarity', 'new', 'number'];
-const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['added', 'sAdded'], ['name', 'sName'], ['value', 'sValue'], ['set', 'sSet'], ['qty', 'sQty']];
+const CAT_SORTS: CatalogSort[] = ['popular', 'name', 'price', 'mv', 'rarity', 'new', 'number'];
+type SortKey = 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sNumber' | 'sQty';
+const SORTS: [Sort, SortKey][] = [['added', 'sAdded'], ['name', 'sName'], ['value', 'sValue'], ['set', 'sSet'], ['qty', 'sQty']];
+/** Within one set, its number takes the place of the set. */
+const SET_SORTS = SORTS.map((x): [Sort, SortKey] => (x[0] === 'set' ? ['number', 'sNumber'] : x));
 
 /** The user's own cards as one view shows them. */
 interface Own { f: OwnedFound; tiles: Map<string, Tile>; place: string | null; asked: string; here: string }
@@ -100,13 +105,12 @@ export function App() {
   const { cards, prices, byName: grouped, icon } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
-  const { view: at, stack, dialog: d, text, toast, filters, pane, marks } = useUi();
+  const { view: at, stack, dialog: d, over, text, toast, filters, pane, marks } = useUi();
   const phone = useMedia(PHONE);
   // Turned on its side, a phone shows the folders beside the cards.
   const view: View = at.kind === 'places' && !phone ? { kind: 'all' } : at, here = viewKey(view);
   const [found, setFound] = useState<Found | null>(null);
   const [own, setOwn] = useState<Own | null>(null);
-  const [sortOf, setSortOf] = useState<{ all: Sort; set: Sort }>({ all: 'added', set: 'set' });
   const input = useRef<HTMLInputElement>(null);
   const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
   const version = status.state === 'ready' ? status.version : null;
@@ -116,12 +120,14 @@ export function App() {
   /** The catalogue shows its sets, not cards. */
   const shelf = catalog && bySet && !inSet;
   const setNames = useSets();
-  const sort = ownSet ? sortOf.set : sortOf.all, setSort = (v: Sort) => setSortOf({ ...sortOf, [ownSet ? 'set' : 'all']: v });
+  const { order } = usePrefs();
+  const sort = ownSet ? order.own.set : order.own.all, setSort = (v: Order<Sort>) => usePrefs.setState({ order: { ...order, own: { ...order.own, [ownSet ? 'set' : 'all']: v } } }), sorts = ownSet ? SET_SORTS : SORTS;
+  const catSorts = CAT_SORTS.map((x): [CatalogSort, string] => [x, t(`cs_${x}`)]), setOne = (one: boolean) => usePrefs.setState({ each: { ...each, [inSet ? 'set' : 'all']: !one } });
+  const catSort = inSet ? order.catalog.set : order.catalog.all, catWay = `${catSort.by} ${catSort.desc}`, setCatSort = (v: Order<CatalogSort>) => usePrefs.setState({ order: { ...order, catalog: { ...order.catalog, [inSet ? 'set' : 'all']: v } } });
   const cardsShown = view.kind === 'all' || view.kind === 'place' || view.kind === 'set';
   const [tokens, setTokens] = useState(false);
   useEffect(() => setTokens(false), [ownSet, inSet]);
   const { each } = usePrefs(), alone = inSet ? each.set : each.all;
-  const [catSortOf, setCatSortOf] = useState<{ all: CatalogSort; set: CatalogSort }>({ all: 'popular', set: 'number' }), catSort = inSet ? catSortOf.set : catSortOf.all;
   const now = `${text} ${toQuery(filters, !catalog)}`.trim(), late = useDebounced(now, 90);
   // Waiting only helps while someone types; an emptied field counts at once.
   const typed = text ? late : now;
@@ -143,9 +149,9 @@ export function App() {
   useEffect(() => {
     if (!version || !catalog || shelf) return;
     let live = true;
-void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alone, sort: catSort }).then((f) => { if (live) setFound(f); });
+void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alone, order: catSort }).then((f) => { if (live) setFound(f); });
     return () => { live = false; };
-  }, [query, cards, version, catalog, shelf, inSet, tokens, alone, catSort]);
+  }, [query, cards, version, catalog, shelf, inSet, tokens, alone, catWay]);
 
   // The worker keeps a copy of the tiles, so one search language works for both lists.
   const { tiles, places, slots, decks: { planned } } = mine;
@@ -247,8 +253,15 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   };
   const inFolders = !catalog && view.kind !== 'all';
 
+  const top = over.at(-1);
+  // The last one lies in front, see styles.css.
+  const cardDialogs = <>
+    {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} place={d.place} onOpen={(o, p) => (o === d.o ? open({ ...d, p }) : peek(o, p))} onClose={close} />}
+    {d && top && <Detail key={`over ${top.o}`} o={top.o} p={top.p} prefer={cards} back={unpeek} onOpen={peek} onClose={close} />}
+  </>;
+
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
-  if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} onOpen={(o, p) => open({ type: 'card', o, p })} onClose={close} />}</>;
+  if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
   return (
     <div className="app">
@@ -276,14 +289,14 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             <div className="heading">{!deck && <h2 className="title" title={title}>{title}</h2>}{count && !(collectionEmpty && !catalog) && <p className="count" role="status">{count}</p>}</div>
             <span className="gap" />
             {catalog && !inSet && <div className="switch" role="tablist" aria-label={t('catalog')}>{([false, true] as const).map((x) => <button key={String(x)} role="tab" aria-selected={bySet === x} onClick={() => { usePrefs.setState({ bySet: x }); setText(''); }}>{t(x ? 'setsTab' : 'cardsTab')}</button>)}</div>}
-            {catalog && !shelf && <>
-              <button className="btn icon" aria-pressed={!alone} onClick={() => usePrefs.setState({ each: { ...each, [inSet ? 'set' : 'all']: !alone } })} aria-label={t('oneEach')} title={t('oneEach')}><Layers aria-hidden /></button>
-              <select className="pill" aria-label={t('sort')} value={catSort} onChange={(e) => setCatSortOf({ ...catSortOf, [inSet ? 'set' : 'all']: e.target.value })}>{CAT_SORTS.map((x) => <option key={x} value={x}>{t(`cs_${x}`)}</option>)}</select></>}
+            {catalog && !shelf && (phone ? <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}><ArrowUpDown aria-hidden /></button> : <>
+              <button className="btn icon" aria-pressed={!alone} onClick={() => setOne(alone)} aria-label={t('oneEach')} title={t('oneEach')}><Layers aria-hidden /></button>
+              <OrderPick value={catSort} options={catSorts} onChange={setCatSort} /></>)}
             {!catalog && !phone && place && <button className="btn pill" onClick={addHere}><Plus aria-hidden />{t('addCards')}</button>}
             {!catalog && !collectionEmpty && (phone ? viewButtons : <>
               <button className="btn pill" aria-pressed={marking} onClick={toggleMarks} title={t('markIt')}><ListChecks aria-hidden />{t('markIt')}</button>
               <button className="btn pill" aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} title={t('byName')}><Layers aria-hidden />{t('byName')}</button>
-              <select className="pill" aria-label={t('sort')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select></>)}
+              <OrderPick value={sort} options={sorts.map(([v, k]) => [v, t(k)])} onChange={setSort} /></>)}
           </div>}
           {((inSet && (size?.n ?? 0) > 0) || (ownSet && ownTokens)) && !marking && <div className="set-row">
             {inSet && <div className="switch" role="radiogroup" aria-label={t('filters')}>{(['all', 'have', 'lack'] as const).map((x) => <button key={x} role="radio" aria-checked={only === x} onClick={() => setOnly(x)}>{t(x === 'all' ? 'all' : x === 'have' ? 'haveIt' : 'lackIt')}</button>)}</div>}
@@ -297,7 +310,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
           {!version ? <Waiting />
             : view.kind === 'places' ? <PlacesPage /> : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : view.kind === 'wishes' ? <WishesPage /> : deck && listing ? (deckTab === 'check' && slots.some((s) => s.deck === deck.id) ? <DeckCheck key={deck.id} l={deck} /> : <DeckView key={deck.id} l={deck} />)
             : shelf ? <SetsPage find={text} />
-            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catSort}|${cards}`} at={`${query}|${tokens}|${alone}|${catSort}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
+            : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catWay}|${cards}`} at={`${query}|${tokens}|${alone}|${catWay}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
                 : mineHere && (mineHere.f.tiles.length ? <OwnedGrid key={mineHere.asked} at={mineHere.asked} found={mineHere.f} tiles={mineHere.tiles} place={mineHere.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
         </Pages>
@@ -312,13 +325,12 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       </nav>}
       {toast ? !d && <Toast />
         : fresh && <div className="toast" role="status"><span>{t('update')}</span><button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></div>}
-      {d?.type === 'card' && <Detail key={d.o} o={d.o} p={d.p} prefer={cards} adding={d.adding} place={d.place} onOpen={(o, p) => open({ type: 'card', o, p, adding: d.adding, place: d.place })} onClose={close} />}
       {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
       {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
       {d?.type === 'sync' && <SyncDialog />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
-      {d?.type === 'view' && <ViewMenu title={title} sort={sort} sorts={SORTS} setSort={setSort} place={place_} />}
+      {d?.type === 'view' && (catalog ? <CatalogMenu title={title} order={catSort} sorts={catSorts} setOrder={setCatSort} one={!alone} setOne={setOne} /> : <ViewMenu title={title} order={sort} sorts={sorts} setOrder={setSort} place={place_} />)}
       {d?.type === 'location' && <LocationDialog id={d.id} kind={d.kind} />}
       {d?.type === 'move' && <MoveDialog to={d.to} many={d.many} />}
       {d?.type === 'editMany' && <EditMany />}
@@ -334,6 +346,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'deckImport' && <DeckImport id={d.id} sold={d.sold} />}
       {d?.type === 'deckOrder' && <DeckOrder />}
       {d?.type === 'handoff' && <HandoffDialog id={d.id} />}
+      {cardDialogs}
     </div>
   );
 }

@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import type { Book } from '../domain/combos.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
+import type { Order, Sort } from '../domain/order.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Precon } from '../domain/precons.ts';
-import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row, Sort } from './catalog.ts';
+import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 import { usePrefs } from '../store.ts';
 
@@ -46,7 +47,7 @@ export const search = (text: string, prefer: string, o?: Browse) => call<Found>(
 export const rows = (ids: number[], prints: number[], prefer: string) => call<Row[]>('rows', ids, prints, prefer);
 export const card = (o: number) => call<Card | null>('card', o);
 export const setOwned = (tiles: OwnedTile[]) => call<void>('setOwned', tiles);
-export const searchOwned = (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => call<OwnedFound>('searchOwned', text, place, sort, prefer, group);
+export const searchOwned = (text: string, place: string | null, order: Order<Sort>, prefer: string, group: boolean) => call<OwnedFound>('searchOwned', text, place, order, prefer, group);
 export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows', ids);
 export const facts = (names: string[], prefer: string) => call<Facts[]>('facts', names, prefer);
 export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);

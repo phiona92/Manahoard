@@ -5,6 +5,7 @@ import { ownedRows, rows, search, searchOwned, useCatalog } from '../data/client
 import type { OwnedRow, Row } from '../data/catalog.ts';
 import { num, t } from '../i18n.ts';
 import { useCollection } from '../data/db.ts';
+import { orderBy } from '../domain/order.ts';
 import { close, open, toast, usePrefs, useUi } from '../store.ts';
 import type { AddFrom } from '../store.ts';
 import { WISH } from '../domain/decks.ts';
@@ -86,7 +87,7 @@ function Own({ q, place }: { q: string; place: string }) {
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    void searchOwned(q, null, q ? 'name' : 'added', prefer, false).then(async (f) => {
+    void searchOwned(q, null, orderBy(q ? 'name' : 'added'), prefer, false).then(async (f) => {
       const all = new Map(tiles.map((x) => [x.id, x]));
       const ids = f.tiles.filter((id) => all.get(id)?.stacks.some((s) => s.loc !== place && s.qty > 0)).slice(0, 40);
       const r = await ownedRows(ids);

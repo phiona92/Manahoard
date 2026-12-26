@@ -6,7 +6,8 @@ import type { Book } from '../domain/combos.ts';
 import type { Lookup } from '../domain/import.ts';
 import type { Precon } from '../domain/precons.ts';
 import { Catalog } from './catalog.ts';
-import type { Browse, OwnedTile, Sort } from './catalog.ts';
+import type { Browse, OwnedTile } from './catalog.ts';
+import type { Order, Sort } from '../domain/order.ts';
 import type { CorePatch, LangPatch } from './patch.ts';
 import { SCHEMA, unpackHashes, unpackScan } from './schema.ts';
 import type { CatalogFile, Manifest } from './schema.ts';
@@ -195,7 +196,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   precons: async () => (current?.decks ? JSON.parse(new TextDecoder().decode(await extra(current.decks))) as Precon[] : null),
   combos: async () => (current?.combos ? JSON.parse(new TextDecoder().decode(await extra(current.combos))) as Book : null),
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
-  searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
+  searchOwned: (text: string, place: string | null, order: Order<Sort>, prefer: string, group: boolean) => open!.searchOwned(text, place, order, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),
   facts: (names: string[], prefer: string) => open!.facts(names, prefer),
   printInfo: (prints: [string, string][]) => open!.printInfo(prints),

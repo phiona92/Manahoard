@@ -10,7 +10,7 @@ import { ROLES, TARGET, complete, count, cuts, suggest, themesOf } from '../doma
 import type { Info, Reason, Role, Theme } from '../domain/doctor.ts';
 import { many, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
-import { close, open, toast, usePrefs } from '../store.ts';
+import { close, open, peek, toast, usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
 import { useCombos } from './Combos.tsx';
 import { Modal } from './controls.tsx';
@@ -121,7 +121,7 @@ function Out({ id, deck: { leaders, main }, pool }: { id: string; deck: Deck; po
 export function Entry({ c, art, tags, all, act }: { c: Info; art?: Row; tags: string[]; /** Not just the first three. */ all?: boolean; act?: { label: string; icon: ReactNode; go: (name: string) => void } }) {
   const name = c.local ?? c.name;
   return (
-    <li><div><button className="pic" onClick={() => open({ type: 'card', o: c.o, p: c.p })} aria-label={name}><CardArt sid={art?.sid ?? ''} name={name} type="" size="thumb" img={art?.img ?? false} /></button>
+    <li><div><button className="pic" onClick={() => peek(c.o, c.p)} aria-label={name}><CardArt sid={art?.sid ?? ''} name={name} type="" size="thumb" img={art?.img ?? false} /></button>
       <span><b>{name}</b><span>{c.localType ?? c.type}</span><span className="wrap why">{(all ? tags : tags.slice(0, 3)).map((y) => <span key={y} className="tag">{y}</span>)}</span></span>
       {act && <span className="pair"><button className="btn icon" onClick={() => act.go(name)} aria-label={`${name}: ${act.label}`} title={act.label}>{act.icon}</button></span>}</div></li>);
 }
