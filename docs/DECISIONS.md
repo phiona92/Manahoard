@@ -159,6 +159,15 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Decks ohne Liste** werden nicht als Quelle angeboten, sonst würde die App vorschlagen, sie zu plündern. Beim Import neu angelegte Decks bekommen ihre Liste automatisch aus dem Inhalt.
 - **Standardländer** gelten als vorhanden und werden getrennt ausgewiesen. Abschaltbar.
 - **Commander-Regeln** prüft die App nur bei Decks mit Commander oder ab 80 Karten.
+- **Durchsicht vom 26.12.2026.** Behoben und mit Tests abgesichert:
+  - **Import „Bestand abgleichen“** zählte ein Exemplar in einem Ordner der Datei auch für die Zeilen ohne Ordner mit. Kam dieselbe Karte unter „Unsortiert“ dazu, fehlte sie danach.
+  - **Ein Exemplar kann nur einmal gehen.** Jede Änderung prüft, was nach allen vorigen noch da ist. Vorher ergab schnelles Doppeltippen −1 hier und 2 dort. Ein gescannter Stapel verschwindet im selben Schritt, in dem er eingetragen wird.
+  - **Rückgängig kennt auch Ordner und Decks:** Ein gelöschtes Deck kommt samt Liste wieder, ein rückgängig gemachter Import nimmt seine neuen Ordner mit.
+  - **Partner** werden nach Art geprüft: Partner, Partner mit Namen, eigene Gruppen wie „Friends forever“, Background, Doctor's companion. Ein Background allein kann kein Deck führen.
+  - **Rulebreaker** (Set MBC, Oktober 2026) erlauben Karten außerhalb der Farbidentität, jeder anders. Deshalb stehen sie einzeln in `decks.ts`. Neue muss man dort ergänzen.
+  - **Karten mit zwei gleichen Seiten** hießen im Katalog „Anointed Procession // Anointed Procession“ und hatten Manawert 0, elf Karten insgesamt. Der Katalog ist deshalb Schema 5. Alte Namen in Sammlung und Listen erkennt `plainName`.
+- **Rollen im Deck-Doktor** sind an den 1.500 meistgespielten Karten nachgeschärft: Medaillons und Auren auf Ländern sind Mana, Opfer-Effekte sind Entfernen. Auslöser wie „immer wenn ein Gegner eine Karte zieht“ und eigene Karten als Ziel zählen nicht. Ein Land auf der Rückseite gilt nicht als Manabeschleuniger.
+- **Länder beim Auffüllen:** Es zählt, wie viele Farben des Decks ein Land liefert. In Mehrfarbdecks kommen höchstens drei Länder ohne passende Farbe dazu, bei vier Farben eines. Fetchländer ohne passendes Ziel fallen weg.
 - **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
 - **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
 - **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.

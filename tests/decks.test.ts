@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allocate, checkCommander, curve, deckText, groupOf, isBasic, slot } from '../src/domain/decks.ts';
+import { allocate, canShare, checkCommander, curve, deckText, groupOf, isBasic, sharing, slot } from '../src/domain/decks.ts';
 import type { Board, Facts, Slot } from '../src/domain/decks.ts';
 import { deckSlots, readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
@@ -36,6 +36,10 @@ describe('who gets which card', () => {
     const a = run([...list('A', ['Ring']), ...list('B', ['Bolt'])], own(['Ring', 'B', 2], ['Bolt', 'B']), places(deck('A'), deck('B')));
     expect(row(a, 'A', 'Ring')).toEqual([0, ['1 B'], [], 0]);
     expect(a.decks.get('B')!.extra.map((x) => [x.stack.name, x.qty])).toEqual([['Ring', 1]]);
+  });
+  it('does not call a copy busy that it already offers', () => {
+    const a = run([...list('A', ['Ring', 2]), ...list('B', ['Bolt'])], own(['Ring', 'B'], ['Bolt', 'B']), places(deck('A'), deck('B')));
+    expect(row(a, 'A', 'Ring')).toEqual([0, ['1 B'], [], 1]);
   });
   it('leaves decks without a list alone', () => {
     const a = run(list('A', ['Ring']), own(['Ring', 'B']), places(deck('A'), deck('B')));
@@ -75,14 +79,34 @@ describe('who gets which card', () => {
 });
 
 describe('commander rules', () => {
-  const fact = (name: string, x: Partial<Facts> = {}): Facts => ({ name, local: null, type: 'Creature', localType: null, mana: '', mv: 2, ci: 0, legal: 'l', gc: false, leads: false, partner: false, limit: 1, o: 1, p: 1, sid: '', eur: null, tokens: [], ...x });
-  const facts = new Map([fact('Boss', { leads: true, ci: 1 }), fact('Pal', { leads: true, partner: true }), fact('Red', { ci: 8 }), fact('Bad', { legal: 'b' }), fact('Rat', { limit: Infinity }), fact('Plain'), fact('Forest', { type: 'Basic Land — Forest', mv: 0 })].map((f) => [f.name, f]));
+  const fact = (name: string, x: Partial<Facts> = {}): Facts => ({ name, local: null, type: 'Creature', localType: null, mana: '', mv: 2, ci: 0, legal: 'l', gc: false, leads: false, partner: '', changeling: false, limit: 1, o: 1, p: 1, sid: '', eur: null, tokens: [], ...x });
+  const facts = new Map([fact('Boss', { leads: true, ci: 1 }), fact('Pal', { leads: true, partner: 'partner' }), fact('Red', { ci: 8 }), fact('Bad', { legal: 'b' }), fact('Rat', { limit: Infinity }), fact('Plain'), fact('Forest', { type: 'Basic Land — Forest', mv: 0 })].map((f) => [f.name, f]));
   const kinds = (...c: [string, number?, Board?][]) => checkCommander(list('A', ...c), facts).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : i.kind === 'count' ? `count ${i.n}` : i.kind));
   it('accepts a proper deck', () => { expect(kinds(['Boss', 1, 'commander'], ['Rat', 30], ['Forest', 68], ['Plain'])).toEqual([]); });
   it('finds what is wrong', () => {
     expect(kinds(['Boss', 1, 'commander'], ['Red'], ['Bad'], ['Plain', 2], ['Who'])).toEqual(['count 6', 'banned: Bad', 'identity: Red', 'copies: Plain', 'unknown: Who']);
     expect(kinds(['Rat', 100])).toEqual(['noCommander']);
     expect(kinds(['Plain', 1, 'commander'], ['Pal', 1, 'commander'], ['Rat', 98])).toEqual(['leader: Plain', 'pair: Plain,Pal']);
+  });
+  it('tells the kinds of partners apart', () => {
+    expect([['Legendary Creature — Fox', 'Flying\nPartner (You can have two commanders if both have partner.)'], ['Legendary Creature — Fox', 'Partner with Owl, the Wise (When this creature enters, …)'], ['Legendary Creature — Fox', 'Partner—Friends forever (…)'], ['Legendary Creature — Fox', 'Choose a Background (…)'], ['Legendary Enchantment — Background', ''], ['Legendary Creature — Time Lord Doctor', ''], ['Legendary Creature — Human', "Doctor's companion (…)"], ['Legendary Creature — Fox', 'Your partner draws a card.']].map(([a, b]) => sharing(a!, b!)))
+      .toEqual(['partner', 'with Owl, the Wise', 'Friends forever', 'choose', 'background', 'doctor', 'companion', '']);
+    const ok = (a: string, b: string) => canShare({ name: 'A', partner: a }, { name: 'B', partner: b }) && canShare({ name: 'B', partner: b }, { name: 'A', partner: a });
+    expect([['partner', 'partner'], ['choose', 'background'], ['doctor', 'companion'], ['with B', 'with A'], ['Survivors', 'Survivors']].map(([a, b]) => ok(a!, b!))).toEqual([true, true, true, true, true]);
+    expect([['partner', 'background'], ['partner', 'Survivors'], ['choose', 'choose'], ['with C', 'with A'], ['partner', '']].map(([a, b]) => ok(a!, b!))).toEqual([false, false, false, false, false]);
+  });
+  it('lets a Background lead only next to somebody who chose it', () => {
+    const all = new Map([...facts, ...[fact('Past', { leads: true, partner: 'background', type: 'Legendary Enchantment — Background' }), fact('Hero', { leads: true, partner: 'choose' })].map((f) => [f.name, f] as const)]);
+    const say = (...n: string[]) => checkCommander(list('A', ...n.map((x): [string, number, Board] => [x, 1, 'commander']), ['Forest', 100 - n.length]), all).map((i) => i.kind);
+    expect([say('Hero', 'Past'), say('Past'), say('Pal', 'Past')]).toEqual([[], ['leader'], ['pair']]);
+  });
+  it('knows commanders that break the rule of colours', () => {
+    const all = new Map([fact('Seluma, Light of Aysen', { leads: true, ci: 1 }), fact('Tolabow, Loch Rascal', { leads: true, ci: 2 }), fact('Whtz, the Bibliophile', { leads: true, ci: 2 }), fact('Black Angel', { ci: 4, type: 'Creature — Angel' }), fact('Shapeless', { ci: 4, changeling: true }), fact('Demon', { ci: 4 }), fact('Swamp', { ci: 4, type: 'Basic Land — Swamp' }),
+      fact('Shock', { ci: 8, type: 'Instant' }), fact('Burn', { ci: 8, type: 'Sorcery' }), fact('Kill', { ci: 4, type: 'Instant' })].map((f) => [f.name, f]));
+    const say = (boss: string, n: number, ...c: string[]) => checkCommander(list('A', [boss, 1, 'commander'], ...c.map((x): [string] => [x]), ['Swamp', n - 1 - c.length]), all).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : i.kind));
+    expect(say('Seluma, Light of Aysen', 100, 'Black Angel', 'Shapeless', 'Demon')).toEqual(['identity: Demon']);
+    expect(say('Tolabow, Loch Rascal', 100, 'Shock', 'Burn', 'Kill', 'Demon')).toEqual(['identity: Kill,Demon']);
+    expect([say('Whtz, the Bibliophile', 200), say('Whtz, the Bibliophile', 99), say('Seluma, Light of Aysen', 101)]).toEqual([['identity: Swamp'], ['count', 'identity: Swamp'], ['count']]);
   });
   it('sorts cards into groups and a curve', () => {
     expect(['Artifact Creature — Golem', 'Land Creature — Forest Dryad', 'Artifact Land', 'Instant // Land', 'Legendary Enchantment'].map(groupOf)).toEqual(['creatures', 'creatures', 'lands', 'spells', 'enchantments']);

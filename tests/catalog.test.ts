@@ -97,6 +97,21 @@ describe('search', () => {
   });
 });
 
+describe('unusual layouts', () => {
+  it('knows a card with the same card on both sides as one, and creatures with an adventure as permanents', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'manahoard-')), 'core'), core = new CoreBuilder(path);
+    for (const x of [
+      make('Twin Moth // Twin Moth', { oracle_id: undefined, layout: 'reversible_card', type_line: undefined, cmc: undefined, collector_number: '70', card_faces: [1, 2].map(() => ({ name: 'Twin Moth', oracle_id: 'oracle-Twin Moth', type_line: 'Creature — Insect', mana_cost: '{1}{B}', cmc: 2, oracle_text: 'Flying' })) }),
+      make('Fire Tale // Ember', { type_line: 'Creature — Giant // Instant — Adventure' }),
+    ]) core.add(x);
+    core.finish().close();
+    const own = new Catalog(await init(), readFileSync(path)), found = own.search('is:permanent', 'en');
+    expect(own.facts(['Twin Moth'], 'en')[0]).toMatchObject({ name: 'Twin Moth', type: 'Creature — Insect', mana: '{1}{B}', mv: 2 });
+    expect(own.rows(found.ids, found.prints, 'en').map((r) => r.name).sort()).toEqual(['Fire Tale // Ember', 'Twin Moth']);
+    own.close();
+  });
+});
+
 describe('prints', () => {
   it('prefers a plain Magic print, but one with a picture in the chosen language', () => {
     const [en] = c.rows(c.search('thunder', 'en').ids, c.search('thunder', 'en').prints, 'en');
@@ -197,7 +212,7 @@ describe('matching lists', () => {
 describe('facts for decks', () => {
   it('knows what the rules need, by exact name', () => {
     const [m, b] = c.facts(['Den Mother', 'Thunder Bolt', 'Nobody'], 'de');
-    expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: false, ci: 16, legal: 'l', limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
+    expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: '', ci: 16, legal: 'l', limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
     expect(b).toMatchObject({ mv: 1, eur: 2.5, localType: 'Spontanzauber' });
     // Asked in any order, twice, or for something that is only a token.
     const list = ['Thunder Bolt', 'Nobody', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt'];

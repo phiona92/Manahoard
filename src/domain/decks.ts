@@ -98,7 +98,11 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
       let need = r.slot.qty - r.here - r.basic - sum(r.pulls);
       if (need > 0) {
         const others = new Map<string, number>();
-        for (const c of pool.get(r.slot.name) ?? []) if (c.s.loc !== d.id && (c.kind === 'deck' || c.kind === 'lent') && (d.proxies || !c.s.traits.includes('proxy'))) others.set(c.s.loc, (others.get(c.s.loc) ?? 0) + c.s.qty);
+        for (const c of pool.get(r.slot.name) ?? []) if (c.s.loc !== d.id && (c.kind === 'deck' || c.kind === 'lent') && (d.proxies || !c.s.traits.includes('proxy'))) {
+          // What this row already gets from there cannot be busy as well.
+          const mine = sum(r.pulls.filter((p) => p.stack === c.s));
+          others.set(c.s.loc, (others.get(c.s.loc) ?? 0) + c.s.qty - mine);
+        }
         for (const [loc, qty] of others) { const n = Math.min(need, qty); if (n > 0) { r.busy.push({ loc, qty: n }); need -= n; } }
       }
       r.missing = need;
@@ -123,9 +127,44 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
 export interface Facts {
   name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number;
   /** l legal, b banned, n not legal, r restricted, in Commander. */ legal: string;
-  gc: boolean; leads: boolean; /** May share the command zone. */ partner: boolean; /** Copies a deck may hold. */ limit: number;
+  gc: boolean; leads: boolean; /** With whom it may share the command zone, see `sharing`; empty if with nobody. */ partner: string; /** Has every creature type. */ changeling: boolean; /** Copies a deck may hold. */ limit: number;
   o: number; p: number; sid: string; eur: number | null; tokens: { name: string; pt: string }[];
 }
+/** What a commander says about a second one: "partner", "with <name>", "choose", "background", "companion", "doctor", or its own kind of partner such as "Friends forever". */
+export function sharing(type: string, text: string): string {
+  if (/\bBackground\b/.test(type)) return 'background';
+  if (/^Legendary Creature — Time Lord Doctor$/.test(type)) return 'doctor';
+  const own = /^Partner(?: with ([^\n(]+)|—([^\n(]+)|(?= \(|$))/m.exec(text);
+  if (own) return own[1] ? `with ${own[1].trim()}` : own[2]?.trim() ?? 'partner';
+  return /^Choose a Background/im.test(text) ? 'choose' : /^Doctor's companion/m.test(text) ? 'companion' : '';
+}
+type Leader = Pick<Facts, 'name' | 'partner'>;
+export function canShare(a: Leader, b: Leader): boolean {
+  if (!a.partner || !b.partner) return false;
+  const either = (x: string, y: string) => (a.partner === x && b.partner === y) || (a.partner === y && b.partner === x);
+  if (either('choose', 'background') || either('companion', 'doctor')) return true;
+  if (a.partner.startsWith('with ')) return a.partner === `with ${b.name.split(' // ')[0]}`;
+  return a.partner === b.partner && !['choose', 'background', 'companion', 'doctor'].includes(a.partner);
+}
+
+type Kind = Pick<Facts, 'type' | 'mv' | 'changeling'>;
+const has = (kind: string) => (c: Kind) => new RegExp(`\\b${kind}\\b`).test(c.type);
+/** Commanders with "Rulebreaker": which cards may ignore their colours. Each words it differently, so they are listed. */
+const RULEBREAKERS: Record<string, (c: Kind) => boolean> = {
+  'Maular, the Next Evolution': (c) => has('Creature')(c) && c.mv >= 7,
+  'Grizzlegom, Hurloon Hero': has('Land'),
+  'Valko Indorian': (c) => has('Phyrexian')(c) || c.changeling,
+  'The Everforger': (c) => (has('Artifact')(c) && has('Creature')(c)) || has('Equipment')(c),
+  'The Unluckiest Planeswalker': has('Aura'),
+  'Seluma, Light of Aysen': (c) => has('Angel')(c) || c.changeling,
+};
+/** May have instants and sorceries of one more colour. */
+const ONE_MORE = 'Tolabow, Loch Rascal';
+/** Has no maximum deck size. */
+const NO_LIMIT = 'Whtz, the Bibliophile';
+/** Whether a commander lets this card into the deck although its colours do not fit. */
+export const breaksRule = (leaders: string[], c: Kind): boolean => leaders.some((l) => (!!RULEBREAKERS[l] || l === ONE_MORE) && (/^Basic\b.*\bLand\b/.test(c.type) || !!RULEBREAKERS[l]?.(c)));
+
 export type Issue =
   | { kind: 'count'; n: number } | { kind: 'noCommander' } | { kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'identity' | 'copies' | 'unknown'; names: string[] };
 
@@ -135,14 +174,25 @@ export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], fa
   const names = (f: (s: (typeof deck)[0], x: Facts) => boolean) => [...new Set(deck.filter((s) => { const x = facts.get(s.name); return !!x && f(s, x); }).map((s) => s.name))];
   const add = (kind: 'leader' | 'pair' | 'banned' | 'illegal' | 'identity' | 'copies' | 'unknown', list: string[]) => { if (list.length) out.push({ kind, names: list }); };
   const n = deck.reduce((k, s) => k + s.qty, 0);
-  if (n !== 100) out.push({ kind: 'count', n });
   const leaders = deck.filter((s) => s.board === 'commander');
+  if (n < 100 || (n > 100 && !leaders.some((s) => s.name === NO_LIMIT))) out.push({ kind: 'count', n });
   if (!leaders.length) out.push({ kind: 'noCommander' });
-  add('leader', names((s, x) => s.board === 'commander' && !x.leads));
-  if (leaders.length > 2 || (leaders.length === 2 && leaders.some((s) => facts.get(s.name) && !facts.get(s.name)!.partner))) add('pair', leaders.map((s) => s.name));
+  // A Background only leads next to somebody who chose it.
+  add('leader', names((s, x) => s.board === 'commander' && (!x.leads || (leaders.length === 1 && x.partner === 'background'))));
+  const [a, b] = leaders.map((s) => facts.get(s.name));
+  if (leaders.length > 2 || (a && b && !canShare(a, b))) add('pair', leaders.map((s) => s.name));
   add('banned', names((_, x) => x.legal === 'b'));
   add('illegal', names((_, x) => x.legal === 'n'));
-  if (leaders.length) { const ci = leaders.reduce((m, s) => m | (facts.get(s.name)?.ci ?? 0), 0); add('identity', names((_, x) => (x.ci & ~ci) !== 0)); }
+  if (leaders.length) {
+    const ci = leaders.reduce((m, s) => m | (facts.get(s.name)?.ci ?? 0), 0), who = leaders.map((s) => s.name);
+    let off = names((_, x) => (x.ci & ~ci) !== 0 && !breaksRule(who, x));
+    if (who.includes(ONE_MORE)) {
+      // One more colour at most; if there are several, the least used ones are the odd ones out.
+      const spells = off.map((n) => facts.get(n)!).filter((x) => /\b(Instant|Sorcery)\b/.test(x.type)), most = [1, 2, 4, 8, 16].map((c) => spells.filter((x) => (x.ci & ~ci) === c).map((x) => x.name)).sort((x, y) => y.length - x.length)[0]!;
+      off = off.filter((n) => !most.includes(n));
+    }
+    add('identity', off);
+  }
   const copies = new Map<string, number>();
   for (const s of deck) copies.set(s.name, (copies.get(s.name) ?? 0) + s.qty);
   add('copies', names((s, x) => !isBasic(s.name) && copies.get(s.name)! > x.limit));

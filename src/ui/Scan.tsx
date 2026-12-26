@@ -105,11 +105,14 @@ export default function Scan({ check }: { check?: string }) {
   const shares = useShares(queue), shareOf = (x: ScanItem) => shares[queue.findIndex((y) => y.id === x.id)] ?? [];
   const take = () => (auto ? (setAsk(false), setSorting(true)) : void finish());
 
+  const taking = useRef(false);
   const finish = async () => {
+    // Tapped twice, the pile would be counted twice.
+    if (taking.current || !items.length) return;
+    taking.current = true;
     setAsk(false);
-    await commit('add', t('scanned', { n: num(total.cards) }), items.map((x) => ({ qty: x.qty, from: null, to: keyOf({ set: x.set, cn: x.cn, lang: x.lang, finish: x.finish, cond: x.cond, traits: [], loc: goal }), name: x.name })));
+    await commit('add', t('scanned', { n: num(total.cards) }), items.map((x) => ({ qty: x.qty, from: null, to: keyOf({ set: x.set, cn: x.cn, lang: x.lang, finish: x.finish, cond: x.cond, traits: [], loc: goal }), name: x.name })), { scans: items.map((x) => x.id!) }).finally(() => { taking.current = false; });
     await labelShots(items);
-    await db.scans.bulkDelete(items.map((x) => x.id!));
     show({ kind: goal === UNSORTED.id ? 'all' : 'place', id: goal } as never);
     toast(t('pileAdded', { n: num(total.cards), p: placeName(places.get(goal)) }), true);
   };
@@ -155,7 +158,7 @@ export default function Scan({ check }: { check?: string }) {
           <button className="btn sum" aria-expanded={list} onClick={() => { setAsk(false); setList(!list); }}><ChevronUp /><span><b>{verdict ? t('checkCount', { a: num(verdict.found), b: num(verdict.want) }) : total.cards === 1 ? t('oneCard') : t('nCards', { n: num(total.cards) })}</b><span>{verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), total.open > 0 && t('nOpen', { n: num(total.open) })].filter(Boolean).join(', ')}</span></span></button>
           {check ? <button className="btn primary" onClick={() => setResult(true)}>{t('checkResult')}</button> : <button className="btn primary" onClick={() => (total.open && !ask ? setAsk(true) : take())}>{t(auto ? 'sortIt' : 'takePile')}</button>}</div>}
       </section>
-      {sorting && <SortDialog items={queue} scanned onClose={() => setSorting(false)} onDone={async () => { await labelShots(items); await db.scans.bulkDelete(items.map((x) => x.id!)); show({ kind: 'all' }); }} />}
+      {sorting && <SortDialog items={queue} scanned={queue.map((x) => x.id!)} onClose={() => setSorting(false)} onDone={async () => { await labelShots(items); show({ kind: 'all' }); }} />}
       {result && check && <CheckResult deck={check} items={items} onClose={() => setResult(false)} />}
       {editing && <ScanEdit x={editing} prefer={prefer} onClose={() => { setEdit(null); }} />}
       {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await db.scans.bulkDelete(items.map((x) => x.id!)); c.forget(); setMenu(false); }} count={items.length} />}

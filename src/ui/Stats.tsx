@@ -35,7 +35,7 @@ export function StatsPage() {
     for (const x of tiles) for (const y of x.stacks) if (!y.traits.includes('proxy')) worth.set(y.loc, (worth.get(y.loc) ?? 0) + y.qty * (eur.get(x.id) ?? 0));
     return {
       copies: all.reduce((n, l) => n + l.qty, 0), names: new Set(all.map((l) => l.o ?? l.id)).size, value: [...worth.values()].reduce((a, b) => a + b, 0), worth,
-      color: by((l) => (/\bLand\b/.test(l.type) ? 'land' : l.colors === 0 ? 'none' : l.colors & (l.colors - 1) ? 'multi' : COLOR[Math.log2(l.colors)]!)),
+      color: by((l) => (groupOf(l.type) === 'lands' ? 'land' : l.colors === 0 ? 'none' : l.colors & (l.colors - 1) ? 'multi' : COLOR[Math.log2(l.colors)]!)),
       type: by((l) => groupOf(l.type)), rarity: by((l) => RARITIES[l.rarity] ?? 'common'),
     };
   }, [all, tiles]);
@@ -67,7 +67,7 @@ export function StatsPage() {
           <Seg<'1' | '2' | '4'> label={t('keepN')} value={keep} options={[['1', '1'], ['2', '2'], ['4', '4']]} onChange={setKeep} />
           <p><b>{cardsText(spareN)}</b>{prices && spareSum > 0 && `, ${euro(spareSum)}`}</p>
           <ul className="cardlist">{spare.slice(0, 12).map((x) => row(x.l, x.qty))}</ul>
-          <button className="btn full" disabled={!spare.length} onClick={() => void copyText(spare.map((x) => `${x.qty} ${x.l.name} (${x.l.set.toUpperCase()}) ${x.l.id.split('|')[1]}${x.l.id.endsWith('|nonfoil') ? '' : ' *F*'}`).join('\n'), t('copied'))}>{t('copySpare')}</button></section>
+          <button className="btn full" disabled={!spare.length} onClick={() => void copyText(spare.map((x) => `${x.qty} ${x.l.name} (${x.l.set.toUpperCase()}) ${x.l.id.split('|')[1]}${x.l.id.endsWith('|nonfoil') ? '' : x.l.id.endsWith('|etched') ? ' *E*' : ' *F*'}`).join('\n'), t('copied'))}>{t('copySpare')}</button></section>
       </div>
     </Page>
   );

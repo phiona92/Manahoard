@@ -72,7 +72,7 @@ function MoreLanguages() {
 }
 
 function Data() {
-  const { stock, places } = useCollection();
+  const { stock, places, slots } = useCollection();
   const linked = useSync((s) => s.mode !== 'off');
   const [safe, setSafe] = useState<boolean | null>(null);
   const [backups, setBackups] = useState<Backup[]>([]);
@@ -102,7 +102,7 @@ function Data() {
       <dl>{safe !== null && <div><dt>{t('storage')}</dt><dd>{t(safe ? 'persistent' : 'notPersistent')}</dd></div>}
         <div><dt>{t('lastBackup')}</dt><dd>{backups[0] ? when(backups[0].at) : t('never')}</dd></div></dl>
       <div className="wrap">
-        <button className="btn" disabled={!stock.size} onClick={() => void snapshot().then((d) => saveFile(`manahoard-${stamp()}.json`, JSON.stringify(d), 'application/json'))}>{t('saveFile')}</button>
+        <button className="btn" disabled={!stock.size && !slots.length} onClick={() => void snapshot().then((d) => saveFile(`manahoard-${stamp()}.json`, JSON.stringify(d), 'application/json'))}>{t('saveFile')}</button>
         <button className="btn" disabled={!stock.size} onClick={() => void out('csv')}>{t('exportCsv')}</button>
         <button className="btn" disabled={!stock.size} onClick={() => void out('txt')}>{t('exportTxt')}</button>
       </div>
@@ -118,7 +118,7 @@ function Data() {
 }
 
 function Danger() {
-  const stock = useCollection((s) => s.stock);
+  const { stock, slots, places } = useCollection();
   const linked = useSync((s) => s.mode !== 'off');
   const [ask, setAsk] = useState<'cards' | 'all' | null>(null);
   const n = [...stock.values()].reduce((a, s) => a + s.qty, 0);
@@ -131,7 +131,7 @@ function Danger() {
     <section className="panel">
       <h3>{t('danger')}</h3>
       <div className="wrap">
-        <button className="btn danger" disabled={!stock.size} aria-pressed={ask === 'cards'} onClick={() => setAsk('cards')}>{t('delCollection')}</button>
+        <button className="btn danger" disabled={!stock.size && !slots.length && places.size < 2} aria-pressed={ask === 'cards'} onClick={() => setAsk('cards')}>{t('delCollection')}</button>
         <button className="btn danger" aria-pressed={ask === 'all'} onClick={() => setAsk('all')}>{t('delAll')}</button>
       </div>
       {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')} {linked && t(ask === 'cards' ? 'delSynced' : 'delAllSynced')}</p>

@@ -130,6 +130,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   const names = [...new Set(lines.map((l) => l.match.name))].sort();
   const total = lines.reduce((n, l) => n + l.row.qty, 0);
   const go = async () => {
+    setState('busy');
     const deckId = deck?.id ?? await saveLocation({ kind: 'deck', name: name.trim() || t('newDeck') });
     const fixed = lines.map((l) => (!leads && lead && l.match.name === lead ? { ...l, row: { ...l.row, board: 'commander' as const } } : l));
     const next = deckSlots(deckId, fixed), kept = new Set(next.map((s) => s.id));
@@ -152,7 +153,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
       {have === 'cards' && lines.some((l) => !l.row.lang) && <><div className="fields spaced"><label className="wide">{t('cardsIn')}<select value={lang} onChange={(e) => setPicked(e.target.value)}>{[...new Set([...languages(), lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label></div>
         {!cameIn(precon, lang) && <p className="hint warn flat">{t('notSoldIn', { l: langName(lang) })}</p>}</>}
       {old.length > 0 && <p className="soft">{t('replacesList')}</p>}
-      <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!lines.length} onClick={() => void go()}>{t(deck ? 'takeList' : 'createDeck')}</button></div>
+      <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!lines.length || state === 'busy'} onClick={() => void go()}>{t(deck ? 'takeList' : 'createDeck')}</button></div>
     </Modal>
   );
 }

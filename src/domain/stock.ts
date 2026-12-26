@@ -34,7 +34,9 @@ export interface Move {
 export type BatchKind = 'import' | 'add' | 'remove' | 'move' | 'edit' | 'undo';
 export interface Batch { id: string; at: string; kind: BatchKind; label: string; undoes?: string;
   /** Changes to decklists, with what was there before, for undo. */
-  slots?: { before: Slot | null; after: Slot }[] }
+  slots?: { before: Slot | null; after: Slot }[];
+  /** The same for folders and decks that came or went with it. */
+  places?: { before: Location | null; after: Location }[] }
 
 const SEP = '|';
 export const keyOf = (c: Copy): StackKey =>
@@ -43,6 +45,9 @@ export function copyOf(key: StackKey): Copy {
   const [set = '', cn = '', lang = '', finish, cond, traits = '', ...loc] = key.split(SEP);
   return { set, cn, lang, finish: finish as Finish, cond: cond as Condition, traits: TRAITS.filter((t) => traits.includes(t[0]!)), loc: loc.join(SEP) };
 }
+
+/** Catalogues before schema 5 called cards with the same card on both sides "Fox // Fox", and moves and lists still do. */
+export const plainName = (name: string) => { const x = name.split(' // '); return x.length > 1 && x.at(-1) === x[0] ? x.slice(0, -1).join(' // ') : name; };
 
 export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; price?: number; currency?: string }
 
@@ -58,7 +63,7 @@ export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
     if (!m.to) continue;
     const s = get(m.to);
     s.qty += m.qty;
-    if (m.name) s.name = m.name;
+    if (m.name) s.name = plainName(m.name);
     if (m.at > s.added) s.added = m.at;
     if (m.price !== undefined) { s.price = m.price; s.currency = m.currency; }
   }

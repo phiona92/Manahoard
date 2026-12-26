@@ -11,7 +11,7 @@ import { deckCode, deckColor } from '../domain/import.ts';
 import type { Plan } from '../domain/import.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import type { Day } from '../domain/history.ts';
-import { UNSORTED, change, history, inverse, stockOf, tilesOf } from '../domain/stock.ts';
+import { UNSORTED, change, history, inverse, plainName, stockOf, tilesOf } from '../domain/stock.ts';
 import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
 
 export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[]; /** Missing in files from before there were decklists. */ slots?: Slot[]; resetAt?: string }
@@ -56,7 +56,7 @@ export function derive({ moves, batches, locations, slots: all, resetAt }: State
   // One device deleted the folder while another put cards into it: it stays until it is empty.
   const used = new Set([...stock.values()].map((s) => s.loc));
   const places = new Map([[UNSORTED.id, UNSORTED], ...locations.filter((l) => !l.deleted || used.has(l.id)).map((l) => [l.id, l] as const)]);
-  const slots = all.filter((s) => !s.deleted && s.qty > 0);
+  const slots = all.filter((s) => !s.deleted && s.qty > 0).map((s) => { const name = plainName(s.name); return name === s.name ? s : { ...s, name }; });
   return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), newest: newest({ moves, batches, locations, slots: all, resetAt }),
     // Undo takes back what was done on this device, not what someone else just did on another.
     ...history(batches.filter((b) => b.at.endsWith(`-${device}`))) };
@@ -78,6 +78,7 @@ export function openCollection(): Promise<void> {
           next: (s) => {
             const c = derive(s, me);
             clock.see(c.newest);
+            ahead = ahead.filter((x) => x.at > c.newest);
             useCollection.setState({ ready: true, ...c });
             ok();
           },
@@ -99,25 +100,52 @@ const current = (): Promise<State> => db.transaction('r', TABLES, async () => {
 
 const id = () => crypto.randomUUID();
 
+/** Moves written down, but not yet part of what is on screen. */
+let ahead: { at: string; moves: Draft[] }[] = [];
+/** Two quick taps on "move" both mean the same copy. Only what is still there can go. */
+function possible(drafts: Draft[]): Draft[] {
+  const { stock, ready } = useCollection.getState();
+  if (!ready) return drafts;
+  const left = new Map<StackKey, number>(), has = (k: StackKey) => left.get(k) ?? stock.get(k)?.qty ?? 0;
+  const go = (d: Draft, qty: number) => { if (d.from) left.set(d.from, has(d.from) - qty); if (d.to) left.set(d.to, has(d.to) + qty); };
+  for (const x of ahead) for (const d of x.moves) go(d, d.qty);
+  return drafts.flatMap((d) => {
+    const qty = d.from ? Math.min(d.qty, Math.max(0, has(d.from))) : d.qty;
+    if (qty <= 0) return [];
+    go(d, qty);
+    return [qty === d.qty ? d : { ...d, qty }];
+  });
+}
+
 /** The one way to change what is where. Each call is one step for undo. */
-export async function commit(kind: BatchKind, label: string, drafts: Draft[], o: { locations?: Omit<Location, 'at'>[]; slots?: SlotDraft[]; undoes?: string; source?: string } = {}): Promise<string | null> {
+export async function commit(kind: BatchKind, label: string, wanted: Draft[], o: { locations?: Omit<Location, 'at'>[]; slots?: SlotDraft[]; undoes?: string; source?: string; /** Scanned entries this uses up. They go in the same breath, so nothing is ever counted twice. */ scans?: number[] } = {}): Promise<string | null> {
+  const drafts = kind === 'undo' ? wanted : possible(wanted);
   // An undo counts even without moves, or it would be offered again and again.
   if (!drafts.length && !o.locations?.length && !o.slots?.length && !o.undoes) return null;
   const at = clock.next();
   let batch: string = id();
+  const mine = { at, moves: drafts };
+  ahead.push(mine);
   // The same file imported on two devices has to be recognised as one import, so its id comes from its content.
   if (o.source) {
     const base = `import-${hash(o.source)}`;
     batch = `${base}-${await db.batches.where('id').startsWith(base).count()}`;
   }
-  await db.transaction('rw', db.moves, db.batches, db.locations, db.slots, async () => {
-    const after = (o.slots ?? []).map((x): Slot => ({ ...x, at }));
+  const { slots: listed } = useCollection.getState();
+  await db.transaction('rw', db.moves, db.batches, db.locations, db.slots, db.scans, async () => {
+    const after = (o.slots ?? []).flatMap((x): Slot[] => {
+      // An entry from before its card was renamed, see `plainName`, gives way to the new one.
+      const old = listed.find((y) => y.id !== x.id && y.deck === x.deck && y.board === x.board && y.name === x.name);
+      return [...(old ? [{ ...old, at, deleted: true }] : []), { ...x, at }];
+    });
     const before = await db.slots.bulkGet(after.map((x) => x.id));
     await db.slots.bulkPut(after);
-    if (o.locations?.length) await db.locations.bulkPut(o.locations.map((l) => ({ ...l, at })));
-    await db.batches.add({ id: batch, at, kind, label, ...(o.undoes ? { undoes: o.undoes } : {}), ...(after.length ? { slots: after.map((x, i) => ({ before: before[i] ?? null, after: x })) } : {}) });
+    const places = (o.locations ?? []).map((l): Location => clean({ ...l, at })), were = await db.locations.bulkGet(places.map((l) => l.id));
+    await db.locations.bulkPut(places);
+    if (o.scans?.length) await db.scans.bulkDelete(o.scans);
+    await db.batches.add({ id: batch, at, kind, label, ...(o.undoes ? { undoes: o.undoes } : {}), ...(after.length ? { slots: after.map((x, i) => ({ before: before[i] ?? null, after: x })) } : {}), ...(places.length ? { places: places.map((x, i) => ({ before: were[i] ?? null, after: x })) } : {}) });
     await db.moves.bulkAdd(drafts.map((d, i) => ({ ...clean(d), id: `${batch}/${i}`, batch, at })));
-  });
+  }).catch((e: unknown) => { ahead = ahead.filter((x) => x !== mine); throw e; });
   keep();
   return batch;
 }
@@ -126,7 +154,8 @@ const clean = <T extends object>(x: T) => Object.fromEntries(Object.entries(x).f
 async function takeBack(b: Batch | null) {
   if (!b) return;
   const slots = (b.slots ?? []).map(({ before, after }): SlotDraft => before ?? { ...after, deleted: true });
-  await commit('undo', b.label, inverse(await db.moves.where('batch').equals(b.id).toArray()), { undoes: b.id, slots });
+  const locations = (b.places ?? []).map(({ before, after }) => before ?? { ...after, deleted: true });
+  await commit('undo', b.label, inverse(await db.moves.where('batch').equals(b.id).toArray()), { undoes: b.id, slots, locations });
 }
 export const undo = () => takeBack(useCollection.getState().undo);
 export const redo = () => takeBack(useCollection.getState().redo);
@@ -153,8 +182,7 @@ export async function deleteLocation(l: Location, cards: 'keep' | 'remove') {
   const drafts = stacks.flatMap((s): Draft[] => cards === 'keep' && s.qty > 0 ? change(s, s.qty, { loc: UNSORTED.id })
     : s.qty > 0 ? [{ qty: s.qty, from: s.key, to: null, name: s.name }] : [{ qty: -s.qty, from: null, to: s.key, name: s.name }]);
   const slots = useCollection.getState().slots.filter((s) => s.deck === l.id).map((s): SlotDraft => ({ ...s, deleted: true }));
-  await commit(cards === 'keep' ? 'move' : 'remove', l.name, drafts, { slots });
-  await db.locations.put({ ...l, deleted: true, at: clock.next() });
+  await commit(cards === 'keep' ? 'move' : 'remove', l.name, drafts, { slots, locations: [{ ...l, deleted: true }] });
 }
 
 /** Puts the decks into this order; free cards go to the first that wants them. */

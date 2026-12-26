@@ -59,6 +59,42 @@ describe('stored collection', () => {
     await restore(saved); await see(['1 Owl', '3 Fox']);
     await deleteLocation(useCollection.getState().places.get(deck)!, 'keep'); await see([]);
   });
+  it('brings a deleted deck back with its list, and takes a new folder away with its import', async () => {
+    const deck = await saveLocation({ kind: 'deck', name: 'Elves' });
+    const there = (id: string, yes: boolean) => vi.waitFor(() => expect(useCollection.getState().places.has(id)).toBe(yes));
+    await commit('edit', 'a', [], { slots: [slot(deck, 'main', 'Fox', 1)] }); await there(deck, true);
+    await vi.waitFor(() => expect(useCollection.getState().slots).toHaveLength(1));
+    await deleteLocation(useCollection.getState().places.get(deck)!, 'keep'); await there(deck, false);
+    await undo(); await there(deck, true);
+    expect(useCollection.getState().places.get(deck)).toMatchObject({ name: 'Elves', code: 'EL' });
+    expect(useCollection.getState().slots).toHaveLength(1);
+    await redo(); await there(deck, false);
+    await applyPlan({ moves: [{ qty: 1, from: null, to: key('new') }], locations: [{ id: 'new', kind: 'binder', name: 'New' }], slots: [], plus: 1, minus: 0, same: 0 }, 'file', 'folders');
+    await there('new', true);
+    await undo(); await there('new', false);
+    await redo(); await there('new', true);
+  });
+  it('moves a copy only once, however fast someone taps', async () => {
+    await add(2); await until([`2 ${key()}`]);
+    const go = () => commit('move', 'Fox', [{ qty: 1, from: key(), to: key('box') }]);
+    await Promise.all([go(), go(), go()]);
+    await until([`2 ${key('box')}`]);
+    // What has just arrived can go on at once, before the screen knows of it.
+    await Promise.all([commit('move', 'Fox', [{ qty: 2, from: key('box'), to: key('bag') }]), commit('move', 'Fox', [{ qty: 2, from: key('bag'), to: key() }])]);
+    await until([`2 ${key()}`]);
+  });
+  it('uses up scanned entries together with the change', async () => {
+    const scan = await db.scans.add({ at: 1 } as never);
+    await commit('add', 'Fox', [{ qty: 1, from: null, to: key() }], { scans: [scan] });
+    expect(await db.scans.count()).toBe(0);
+  });
+  it('knows cards by their plain name, also from before they were renamed', async () => {
+    const deck = await saveLocation({ kind: 'deck', name: 'Elves' });
+    await commit('add', 'a', [{ qty: 1, from: null, to: key(), name: 'Fox // Fox' }], { slots: [slot(deck, 'main', 'Fox // Fox', 1)] });
+    await vi.waitFor(() => expect(useCollection.getState().decks.decks.get(deck)?.rows[0]).toMatchObject({ slot: { name: 'Fox' }, pulls: [{ qty: 1 }] }));
+    await commit('edit', 'b', [], { slots: [slot(deck, 'main', 'Fox', 3)] });
+    await vi.waitFor(() => expect(useCollection.getState().slots.map((s) => `${s.qty} ${s.name}`)).toEqual(['3 Fox']));
+  });
   it('takes over what another device did, without offering to undo it', async () => {
     const box = await saveLocation({ kind: 'box', name: 'Red' });
     await add(2, box);

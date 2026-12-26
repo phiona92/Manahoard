@@ -74,7 +74,8 @@ export function readTable(text: string): Table | null {
       line: i + 2, raw: r, name: get('name'), sid: get('sid').toLowerCase(), cn: get('cn'),
       // Some apps write the set's full name where others put its code.
       set: /^[a-z0-9_]{2,6}$/i.test(set) ? set.toLowerCase() : '', setName: get('setName') || (/^[a-z0-9_]{2,6}$/i.test(set) ? '' : set),
-      lang: readLang(get('lang')), finish: readFinish(get('finish')), cond: readCondition(get('cond')),
+      // Left open if the file does not say, so that a German name can tell.
+      lang: get('lang') ? readLang(get('lang')) : '', finish: readFinish(get('finish')), cond: readCondition(get('cond')),
       traits: (['proxy', 'altered', 'misprint', 'signed'] as const).filter((t) => yes(get(t))),
       qty: at.qty < 0 ? 1 : Math.max(0, parseInt(get('qty'), 10) || 0),
       place: get('place'), placeKind: get('placeKind').toLowerCase() === 'deck' ? 'deck' : 'binder',
@@ -209,7 +210,8 @@ export function plan(table: Table, lines: { row: Wanted; match: Match }[], stock
   }
   const moves: Draft[] = [];
   let same = 0;
-  const elsewhere = (copy: Copy) => [...stock.values()].filter((s) => s.qty > 0 && keyOf({ ...s, loc: '' }) === keyOf({ ...copy, loc: '' })).reduce((n, s) => n + s.qty, 0);
+  // Copies in a folder the file lists are spoken for by its own lines.
+  const elsewhere = (copy: Copy) => [...stock.values()].filter((s) => s.qty > 0 && !covered.has(s.loc) && keyOf({ ...s, loc: '' }) === keyOf({ ...copy, loc: '' })).reduce((n, s) => n + s.qty, 0);
   for (const [key, w] of want) {
     let have = 0;
     // Without folders in the file, a copy counts wherever it lies.

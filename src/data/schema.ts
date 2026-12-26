@@ -1,7 +1,7 @@
 /** The catalogue's tables. Shared by the pipeline that writes them and the tests that read them. */
 
 /** Raise this when tables change; the app only opens files of its own version. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export const CORE_SQL = `
 CREATE TABLE oracle(id INTEGER PRIMARY KEY, oid TEXT, name TEXT, type TEXT, text TEXT, mana TEXT, mv REAL,
