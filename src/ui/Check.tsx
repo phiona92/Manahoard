@@ -1,5 +1,5 @@
 import { AlertTriangle, Check } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { commit, db, useCollection } from '../data/db.ts';
 import { compare, repair } from '../domain/check.ts';
 import type { Difference } from '../domain/check.ts';
@@ -25,8 +25,10 @@ export function CheckResult({ deck, items, onClose }: { deck: string; items: Sca
   const names = useFacts([...v.missing, ...v.extra].map((x) => x.name));
   const list = (l: Difference[]) => <ul>{l.map((x) => <li key={x.name} className="buy"><span>{x.qty > 1 && `${num(x.qty)}× `}{names.get(x.name)?.local ?? x.name}</span></li>)}</ul>;
   const leave = () => { useUi.setState({ deckTab: 'list' }); show({ kind: 'place', id: deck }); };
+  const [busy, setBusy] = useState(false);
   const apply = async () => {
-    await commit('move', t('checkOf', { d: placeName(places.get(deck)) }), fix.drafts);
+    setBusy(true);
+    await commit('move', t('checkOf', { d: placeName(places.get(deck)) }), fix.drafts, { scans: items.map((x) => x.id!) });
     await labelShots(items);
     await clearCheck(deck);
     leave();
@@ -40,7 +42,7 @@ export function CheckResult({ deck, items, onClose }: { deck: string; items: Sca
       {v.basics > 0 && <p className="soft">{t('checkBasics', { n: num(v.basics) })}</p>}
       {v.missing.length > 0 && <section className="panel pull"><h3><AlertTriangle aria-hidden className="alarm-icon" />{t('checkMissing', { n: num(v.missing.reduce((n, x) => n + x.qty, 0)) })}</h3>{list(v.missing)}</section>}
       {v.extra.length > 0 && <section className="panel pull"><h3><AlertTriangle aria-hidden className="alarm-icon" />{t('checkExtra', { n: num(v.extra.reduce((n, x) => n + x.qty, 0)) })}</h3>{list(v.extra)}</section>}
-      <section className="panel"><h3>{t('fixTitle')}</h3>{steps.length ? <><p>{t('fixText')}</p><ul className="bullets">{steps.map((s) => <li key={s}>{s}</li>)}</ul><button className="btn" onClick={() => void apply()}>{t('fixIt')}</button></> : <p className="soft">{t('fixNothing')}</p>}</section>
+      <section className="panel"><h3>{t('fixTitle')}</h3>{steps.length ? <><p>{t('fixText')}</p><ul className="bullets">{steps.map((s) => <li key={s}>{s}</li>)}</ul><button className="btn" disabled={busy} onClick={() => void apply()}>{t('fixIt')}</button></> : <p className="soft">{t('fixNothing')}</p>}</section>
       <div className="foot"><button className="btn" onClick={onClose}>{t('scanOn')}</button><button className="btn primary" onClick={() => void labelShots(items).then(() => clearCheck(deck)).then(leave)}>{t('checkEnd')}</button></div>
     </Modal>
   );

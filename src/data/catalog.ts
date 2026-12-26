@@ -1,11 +1,15 @@
 /** Read access to the card catalogue. Runs inside the worker and, for tests, in Node. */
-import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
+import { deniesLands, givesTurns } from '../domain/bracket.ts';
+import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
-import { FLAG, RARITIES, unpackPrices } from './schema.ts';
+import { applyCore, applyLang } from './patch.ts';
+import type { CorePatch, Db, LangPatch } from './patch.ts';
+import { FLAG, RARITIES, idKey, unpackIds, unpackPrices } from './schema.ts';
 
 export interface Row {
   o: number; name: string; local: string | null; type: string; localType: string | null; mana: string;
@@ -53,10 +57,10 @@ export class Catalog {
   private s: Sqlite3Static;
   private prices: { regular: Uint32Array; foil: Uint32Array } | null = null;
 
-  constructor(s: Sqlite3Static, core: Uint8Array) {
+  constructor(s: Sqlite3Static, core: Uint8Array, patch?: CorePatch) {
     this.s = s;
     this.db = new s.oo1.DB();
-    this.load('main', core);
+    this.load('main', core, patch && ((db) => applyCore(db, patch)));
     // eur(print, finish); without a finish, whichever is cheaper.
     this.db.createFunction('eur', (_: number, p: unknown, finish: unknown) => (p === null ? null : this.price(Number(p), finish as string | null)), { arity: 2, deterministic: false });
     this.db.exec(`ATTACH ':memory:' AS own;
@@ -65,7 +69,15 @@ export class Catalog {
       CREATE INDEX own.stack_i ON stack(i);`);
   }
 
-  setPrices(bytes: Uint8Array) { this.prices = unpackPrices(bytes); }
+  /** With `ids`, the prices were sorted for another catalogue, see `packIds`. Prints that one no longer has are without a price. */
+  setPrices(bytes: Uint8Array, ids?: Uint8Array) {
+    const all = unpackPrices(bytes);
+    if (!ids) { this.prices = all; return; }
+    const at = unpackIds(ids), own = this.db.selectArrays('SELECT id, sid FROM main.print') as [number, string][], size = own.reduce((n, [p]) => Math.max(n, p), 0) + 1;
+    const regular = new Uint32Array(size), foil = new Uint32Array(size);
+    for (const [p, sid] of own) { const i = at.get(idKey(sid)); if (i !== undefined) { regular[p] = all.regular[i] ?? 0; foil[p] = all.foil[i] ?? 0; } }
+    this.prices = { regular, foil };
+  }
 
   /** Euro; null if Cardmarket has no price for this print in this finish. */
   price(p: number, finish: string | null): number | null {
@@ -75,17 +87,28 @@ export class Catalog {
     return c ? c / 100 : null;
   }
 
-  private load(schema: string, bytes: Uint8Array) {
-    const { wasm, capi } = this.s;
-    const p = wasm.alloc(bytes.length);
+  /** With `change`, there is some room behind the data. SQLite would otherwise double its size to make some, which phones do not have to spare. */
+  private load(schema: string, bytes: Uint8Array, change?: (db: Db) => void) {
+    const { wasm, capi } = this.s, size = bytes.length + (change ? 6 * 1024 * 1024 : 0);
+    const p = wasm.alloc(size);
     wasm.heap8u().set(bytes, Number(p));
-    this.db.checkRc(capi.sqlite3_deserialize(this.db.pointer!, schema, p, bytes.length, bytes.length, capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY));
+    this.db.checkRc(capi.sqlite3_deserialize(this.db.pointer!, schema, p, bytes.length, size, capi.SQLITE_DESERIALIZE_FREEONCLOSE | (change ? capi.SQLITE_DESERIALIZE_RESIZEABLE : capi.SQLITE_DESERIALIZE_READONLY)));
+    if (!change) return;
+    const known = new Map<string, PreparedStatement>(), get = (sql: string) => { let st = known.get(sql); if (!st) known.set(sql, st = this.db.prepare(sql)); return st; };
+    this.db.exec('BEGIN');
+    try {
+      change({
+        run: (sql, args) => { get(sql).bind(args).stepReset(); },
+        all: (sql, args = []) => { const st = get(sql), out: (string | number | null)[][] = []; if (args.length) st.bind(args); while (st.step()) out.push(st.get([]) as (string | number | null)[]); st.reset(); return out; },
+      });
+      this.db.exec('COMMIT');
+    } finally { for (const st of known.values()) st.finalize(); }
   }
 
-  addLanguage(code: string, bytes: Uint8Array) {
+  addLanguage(code: string, bytes: Uint8Array, patch?: LangPatch) {
     if (!/^[a-z]{2,3}$/.test(code)) throw new Error('language');
     this.db.exec(`ATTACH ':memory:' AS ${code}`);
-    this.load(code, bytes);
+    this.load(code, bytes, patch && ((db) => applyLang(db, code, patch)));
     this.langs.push(code);
   }
 
@@ -303,8 +326,8 @@ export class Catalog {
         const eur = (this.db.selectValues('SELECT id FROM main.print WHERE o = ?', [r.o]) as number[]).map((p) => this.price(p, null)).filter((x) => x !== null);
         const some = /A deck can have up to (\w+) cards named/.exec(r.text)?.[1];
         return [{
-          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal[0]!, gc: !!r.gc, leads: !!r.commander,
-          partner: /Partner|Choose a background|Friends forever|Doctor's companion/i.test(r.kw) || /Background|Time Lord Doctor/.test(r.type),
+          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal, gc: !!r.gc, leads: !!r.commander,
+          partner: sharing(r.type, r.text), changeling: /\bchangeling\b/i.test(r.kw), denies: deniesLands(r.text), turns: givesTurns(r.text),
           limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
           o: r.o, p: r.p, sid: '', eur: eur.length ? Math.min(...eur) : null,
           tokens: this.all('SELECT t.name, t.pt FROM main.makes m JOIN main.oracle t ON t.id = m.token WHERE m.o = ? ORDER BY t.name', [r.o]),

@@ -2,8 +2,15 @@ import { ArrowLeft, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { t } from '../i18n.ts';
-import { PHONE, layer } from '../store.ts';
+import { PHONE, layer, useUi } from '../store.ts';
+import { redo, undo } from './actions.ts';
 import { usePull } from './gestures.ts';
+
+/** What has just been done, and the way back. An open dialog blocks everything behind it, so it shows this itself. */
+export function Toast() {
+  const toast = useUi((s) => s.toast);
+  return toast && <div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.undo && <button onClick={() => void (toast.undo === 'redo' ? redo() : undo())}>{t(toast.undo)}</button>}</div>;
+}
 
 /** When the last dialog went. One that follows at once takes its place instead of coming up again. */
 let left = 0;
@@ -27,6 +34,7 @@ export function Modal({ title, wide, back, foot, onClose, children }: { title: R
         <div className="modal-body">{children}</div>
         {foot && <footer className="modal-foot">{foot}</footer>}
       </div>
+      <Toast />
     </dialog>
   );
 }

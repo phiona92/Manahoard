@@ -1,7 +1,7 @@
 /** The catalogue's tables. Shared by the pipeline that writes them and the tests that read them. */
 
 /** Raise this when tables change; the app only opens files of its own version. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export const CORE_SQL = `
 CREATE TABLE oracle(id INTEGER PRIMARY KEY, oid TEXT, name TEXT, type TEXT, text TEXT, mana TEXT, mv REAL,
@@ -59,7 +59,11 @@ export const stylesOf = (flags: number): Style[] => STYLES.filter((s) => flags &
 export interface CatalogFile { name: string; size: number; sha256: string; lang?: string }
 /** Prices change daily, cards do not. They are a file of their own, in the order of the core file's prints. */
 export interface PriceFile extends CatalogFile { asOf: string }
-export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile }
+export interface Patch { /** When it was made. */ built: string; core: CatalogFile; langs: CatalogFile[] }
+export interface Manifest { schema: number; built: string; source: string; core: CatalogFile; langs: CatalogFile[]; prices: PriceFile; /** Fingerprints for the scanner, loaded when it is first opened. */ scan?: CatalogFile & { recipe: number }; /** Decks as they are sold, loaded when somebody wants to pick one. */ decks?: CatalogFile; /** Combos, loaded when a deck is looked at closely. */ combos?: CatalogFile;
+  /** Which print stands where in the core file. Only for devices that keep an older catalogue: it tells them what the new prices belong to. */ ids?: CatalogFile;
+  /** What has changed since the core was built, for it and for each language, see patch.ts. */ patch?: Patch;
+  /** Never published, only kept on a device: the prices are sorted like the prints of this file instead of the core. */ priceIds?: CatalogFile }
 
 /**
  * Scanner file: number of looks, then for each the 16 bytes of the print whose picture it was made from,
@@ -80,6 +84,25 @@ export function unpackScan(b: Uint8Array): { sids: () => string[]; hashes: Uint3
     sids: () => Array.from({ length: n }, (_, i) => { const x = Array.from(b.subarray(4 + i * 16, 20 + i * 16), (v) => v.toString(16).padStart(2, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`; }),
   };
 }
+
+/** Fingerprints as text, for the few that travel within a patch. */
+export function packHashes(h: Uint32Array): string { const b = new Uint8Array(h.length * 4), v = new DataView(b.buffer); h.forEach((x, i) => v.setUint32(i * 4, x, true)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); }
+export function unpackHashes(s: string): Uint32Array { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), v = new DataView(b.buffer); return Uint32Array.from({ length: b.length / 4 }, (_, i) => v.getUint32(i * 4, true)); }
+
+/** The last five bytes of each print's id, in the order of the core file; print 0 does not exist. More than enough to tell a hundred thousand apart. */
+const ID = 5;
+export function packIds(sids: string[]): Uint8Array {
+  const out = new Uint8Array(sids.length * ID);
+  sids.forEach((s, i) => { const hex = s.slice(-2 * ID); for (let k = 0; k < ID; k++) out[i * ID + k] = parseInt(hex.slice(2 * k, 2 * k + 2), 16) || 0; });
+  return out;
+}
+/** Place of each id in such a file. The key is that of `idKey`. */
+export function unpackIds(b: Uint8Array): Map<number, number> {
+  const at = new Map<number, number>();
+  for (let i = 1; i * ID < b.length; i++) { let n = 0; for (let k = 0; k < ID; k++) n = n * 256 + b[i * ID + k]!; at.set(n, i); }
+  return at;
+}
+export const idKey = (sid: string) => parseInt(sid.slice(-2 * ID), 16);
 
 /** Two runs of euro cents, regular then foil; 0 means unknown. */
 export function packPrices(regular: Uint32Array, foil: Uint32Array): Uint8Array {

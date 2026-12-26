@@ -50,9 +50,9 @@ export function useKeptScroll(ref: RefObject<HTMLElement | null>, key: string | 
   }, [ref, key]);
 }
 /** A scrolling page that is found again as it was left. */
-export function Page({ className = '', children }: { className?: string; children: ReactNode }) {
+export function Page({ className = '', name = 'page', children }: { className?: string; /** Tells several pages of one view apart. */ name?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useKeptScroll(ref, `${useHere()}|page`);
+  useKeptScroll(ref, `${useHere()}|${name}`);
   return <div ref={ref} className={`page ${className}`}>{children}</div>;
 }
 

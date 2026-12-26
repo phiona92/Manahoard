@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { CORE_INDEX_SQL, CORE_SQL, FLAG, FORMATS, LANG_INDEX_SQL, LANG_SQL, RARITIES, colorMask } from '../src/data/schema.ts';
 
 export interface SfFace {
-  name: string; printed_name?: string; type_line?: string; printed_type_line?: string;
+  name: string; /** Only here where both sides show the same card. */ cmc?: number; printed_name?: string; type_line?: string; printed_type_line?: string;
   oracle_text?: string; printed_text?: string; mana_cost?: string; colors?: string[];
   oracle_id?: string; power?: string; toughness?: string; loyalty?: string; defense?: string; image_uris?: object; artist?: string; illustration_id?: string;
 }
@@ -18,7 +18,10 @@ export interface SfCard extends SfFace {
 }
 
 const JOIN = ' // ';
-const faces = (c: SfCard): SfFace[] => c.card_faces?.length ? c.card_faces : [c];
+/** Some special printings show the same card on both sides ("Fox // Fox"). In the rules it is still that one card. */
+const twin = (c: SfCard) => c.layout === 'reversible_card' && (c.card_faces?.length ?? 0) > 1 && c.card_faces!.at(-1)!.name === c.card_faces![0]!.name;
+const faces = (c: SfCard): SfFace[] => twin(c) ? c.card_faces!.slice(0, -1) : c.card_faces?.length ? c.card_faces : [c];
+const nameOf = (c: SfCard) => (c.layout === 'reversible_card' ? faces(c).map((f) => f.name).join(JOIN) : c.name);
 export const oracleId = (c: SfCard) => c.oracle_id ?? c.card_faces?.[0]?.oracle_id ?? '';
 /** 0 a real card, 1 a token or emblem, 2 other extras such as art cards. */
 export const kindOf = (c: SfCard) =>
@@ -102,16 +105,16 @@ export class CoreBuilder {
     if (!o) {
       o = this.oracle.size + 1;
       this.oracle.set(oid, o);
-      const type = c.type_line ?? f.map((x) => x.type_line ?? '').join(JOIN);
+      const type = (c.layout === 'reversible_card' ? undefined : c.type_line) ?? f.map((x) => x.type_line ?? '').join(JOIN);
       const text = f.map((x) => x.oracle_text ?? '').join('\n//\n');
       const colors = c.colors ?? f.flatMap((x) => x.colors ?? []);
       const legal = FORMATS.map((k) => (c.legalities[k] ?? 'not_legal')[0]).join('');
       this.db.prepare('INSERT INTO oracle VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)').run(
-        o, oid, c.name, type, text, f.map((x) => x.mana_cost ?? '').filter(Boolean).join(JOIN), c.cmc ?? 0,
+        o, oid, nameOf(c), type, text, f.map((x) => x.mana_cost ?? '').filter(Boolean).join(JOIN), c.cmc ?? f[0]!.cmc ?? 0,
         colorMask(colors), colorMask(c.color_identity), (c.keywords ?? []).join('|'), legal, c.game_changer ? 1 : 0, canLead(c) ? 1 : 0,
         kindOf(c), c.edhrec_rank ?? 999999, f.map(numbers).filter(Boolean).join(JOIN));
-      this.db.prepare('INSERT INTO fts(rowid,name,type,text) VALUES(?,?,?,?)').run(o, c.name, type, text);
-      this.db.prepare('INSERT INTO tri(rowid,name) VALUES(?,?)').run(o, c.name);
+      this.db.prepare('INSERT INTO fts(rowid,name,type,text) VALUES(?,?,?,?)').run(o, nameOf(c), type, text);
+      this.db.prepare('INSERT INTO tri(rowid,name) VALUES(?,?)').run(o, nameOf(c));
       for (const p of c.all_parts ?? []) if (p.component === 'token' && p.id !== c.id) this.parts.push([o, p.id]);
     }
     // A real card stays one even if its first listed print is a collector's oddity.

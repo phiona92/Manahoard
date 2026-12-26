@@ -2,7 +2,7 @@
  * Advice for Commander decks, from the cards the user owns. Everything here is a rule of thumb on the
  * printed text: what a card does, what a commander cares about, how often it is played elsewhere.
  */
-import { isBasic } from './decks.ts';
+import { breaksRule, isBasic } from './decks.ts';
 
 export interface Info { o: number; p: number; name: string; local: string | null; type: string; localType: string | null; text: string; kw: string; mana: string; mv: number; ci: number; legal: string; gc: boolean; leads: boolean; /** By how often it is played; 1 is the most popular. */ rank: number; /** Copies in folders that no deck waits for. */ free: number }
 export const ROLES = ['land', 'ramp', 'draw', 'removal', 'wipe'] as const;
@@ -10,16 +10,70 @@ export type Role = (typeof ROLES)[number];
 /** Common advice for a deck of a hundred. */
 export const TARGET: Record<Role, number> = { land: 37, ramp: 10, draw: 10, removal: 9, wipe: 3 };
 
-/** Reminder texts talk about other things than the card does. */
-const plain = (s: string) => s.replace(/\([^)]*\)/g, '').toLowerCase();
+/** Reminder texts talk about other things than the card does, and so do effects that give something to its victim. */
+const plain = (s: string) => s.replace(/\([^)]*\)/g, '').toLowerCase().replace(/’/g, "'");
+const VICTIM = /\b(its|their|that (creature|permanent|spell|land|artifact)'s) (controller|owner) (may )?(draws?|creates?|search(es)?)\b[^.]*/g;
+/** "Whenever an opponent draws a card, ..." reacts to drawing and draws nothing itself. */
+const REACTS = /\b(whenever|when|if)\b[^,.]*\bdraws?\b[^,.]*,/g;
+const N = '(a|an additional|one|two|three|four|five|six|seven|x|that many|cards equal|additional)';
+const RAMP = [
+  /\badds? (\{|one mana|two mana|three mana|an amount of|that much|x mana|an additional)/, /creates? [^.]*treasure token/, /search your library for [^.]*\b(land|plains|island|swamp|mountain|forest)\b[^.]*onto the battlefield/,
+  /play (an|two|three) additional lands?/, /put (a|any number of|up to \w+) (basic )?land cards? from your hand onto the battlefield/, /untap (target|all|each) (forest|lands?|permanents? you control)/, /(?<!this )\b(spells|cards|abilities)\b[^.]*\bcosts? (up to )?\{\w\} less/,
+];
+const DRAW = [
+  new RegExp(`\\bdraws? ${N}\\b`), /exile the top [^.]*you may (play|cast)/, /\binvestigate\b|\bconnives?\b/, /\b(play|cast) [^.]*from the top of your library/,
+  // Digging: some of the top cards go to the hand.
+  /top [^.]*\bcards? of your library[^]*?\bput (that card|those cards|one|two|three|up to \w+|any number|one pile|x) ?[^.]*into your hand/, /separates? [^.]*piles[^]*into your hand/,
+];
+const WIPE = [
+  /(destroy|exile) (all|each) (?!(other )?cards?\b)(?![^.]*graveyard)/, /\b(each creature gets?|(all|other)?[^.]*creatures [^.]*get) -(\d|x)/, /damage to each (other )?creature/, /return (all|each) [^.]*(creatures?|permanents?)[^.]*to (their owners?|its owner)/,
+  /each player sacrifices all|sacrifices (ten|thirteen|\w+teen) creatures/,
+];
+const REMOVAL = [
+  // Not one's own things, which only leave to come back, and not cards in graveyards.
+  /(destroy|exile) (up to \w+ )?(another )?target (?!card|player|opponent)(?![^.]*(graveyard|\byou (control|own)\b))/, /counter target/, /damage to (any target|target (attacking |blocking |tapped )?(creature|permanent|planeswalker))/, /target creature [^.]*gets? -(\d|x)/, /\bfights?\b/,
+  /return (up to \w+ )?target (?![^.]*\byou control\b)[^.]*(creature|permanent|artifact|enchantment|planeswalker)[^.]*to (its|their) owner/, /put target [^.]*into its owner's library/, /owner of target [^.]*shuffles/,
+  /(opponent|player) sacrifices (a|one|two|their)\b[^.]*(creature|permanent|planeswalker)/, /enchanted (creature|permanent) [^.]*(loses all|can't attack)/,
+];
 export function rolesOf(c: Pick<Info, 'type' | 'text'>): Role[] {
-  if (/\bLand\b/.test(c.type.split('//')[0]!)) return ['land'];
-  const x = plain(c.text), out: Role[] = [];
-  if (/\badds? (\{|one mana|two mana|three mana|an amount of|that much|x mana)|creates? [^.]*treasure token|search your library for [^.]*\b(land|plains|island|swamp|mountain|forest)\b[^.]*onto the battlefield|you may play an additional land/.test(x)) out.push('ramp');
-  if (/\b(you )?draws? (a|an additional|two|three|four|five|seven|x|that many) cards?\b|exile the top [^.]*you may (play|cast)|\binvestigate\b|connives?\b/.test(x) && !/^each opponent draws/.test(x)) out.push('draw');
-  if (/(destroy|exile) (all|each) |each creature gets? -|all creatures get -|damage to each (other )?creature|return all [^.]*(creatures|permanents)[^.]*to their owners?/.test(x)) out.push('wipe');
-  if (/(destroy|exile) (up to \w+ )?(another )?target (?!card|player|opponent)(?![^.]*graveyard)|counter target|damage to (any target|target (attacking |blocking |tapped )?(creature|permanent|planeswalker))|target creature [^.]*gets? -\d|\bfights?\b|return (up to \w+ )?target [^.]*(creature|permanent|artifact|enchantment|planeswalker)[^.]*to (its|their) owner|put target [^.]*into its owner's library/.test(x)) out.push('removal');
+  const [front = '', back = ''] = c.type.split('//');
+  if (/\bLand\b/.test(front)) return ['land'];
+  // A land printed on the back is a land and no extra mana, unless the front has to turn into it.
+  const text = /\bLand\b/.test(back) && !/transform/i.test(c.text) ? c.text.split('\n//\n')[0]! : c.text;
+  const x = plain(text).replace(VICTIM, ''), drawing = x.replace(REACTS, ''), out: Role[] = [], says = (list: RegExp[], s = x) => list.some((r) => r.test(s));
+  if (says(RAMP)) out.push('ramp');
+  if (says(DRAW, drawing)) out.push('draw');
+  if (says(WIPE)) out.push('wipe');
+  if (says(REMOVAL)) out.push('removal');
   return out;
+}
+
+/** Mana value of the front. The catalogue adds up both halves of split cards, but nobody has to pay both. */
+export function costOf(c: Pick<Info, 'mana' | 'mv'>): number {
+  if (!c.mana.includes(' // ')) return c.mv;
+  return (c.mana.split(' // ')[0]!.match(/\{[^}]+\}/g) ?? []).reduce((n, x) => { const v = x.slice(1, -1); return n + (/^\d+$/.test(v) ? Number(v) : v === 'X' ? 0 : v.startsWith('2/') ? 2 : 1); }, 0);
+}
+
+const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'];
+/** Which of these colours a card gives mana of, itself or by what it fetches. One bit per colour. */
+export function colorsFrom(c: Pick<Info, 'type' | 'text'>, ci: number): number {
+  const x = plain(c.text);
+  if (/adds? (one|two|three|x) mana (of|in) any (one |combination of )?(color|type)|mana of the chosen color|search your library for [^.]*basic land/.test(x) && !/spend this mana only/.test(x)) return ci;
+  const made = (x.match(/\badds?\b[^.]*/g) ?? []).join(' '), got = `${/search your library for ([^.]*)/.exec(x)?.[1] ?? ''} ${c.type.toLowerCase()}`;
+  return [0, 1, 2, 3, 4].reduce((m, i) => (ci & (1 << i) && (new RegExp(`\\{[^}]*${'wubrg'[i]}[^}]*\\}`).test(made) || got.includes(BASIC_TYPES[i]!)) ? m | (1 << i) : m), 0);
+}
+const bits = (m: number) => [1, 2, 4, 8, 16].filter((b) => m & b).length;
+export const gives = (c: Pick<Info, 'type' | 'text'>, ci: number) => bits(colorsFrom(c, ci));
+/** Lands and rocks that are allowed in these colours but do little there: fetching what the deck does not play, or "any colour" where there is just one. */
+export function idle(c: Pick<Info, 'type' | 'text'>, ci: number): boolean {
+  const colors = [1, 2, 4, 8, 16].filter((b) => ci & b).length, x = plain(c.text), land = /\bLand\b/.test(c.type.split('//')[0]!);
+  if (/in your commander's color identity/.test(x) && /add one mana of any color/.test(x)) return colors < (land ? 2 : 1);
+  const cheaper = /\b(white|blue|black|red|green) spells you cast cost/.exec(x)?.[1];
+  if (cheaper) return !(ci & (1 << ['white', 'blue', 'black', 'red', 'green'].indexOf(cheaper)));
+  if (!land) return false;
+  if (/any color that a land an opponent controls/.test(x)) return colors < 2;
+  const fetch = /search your library for ([^.]*)/.exec(x)?.[1], kinds = fetch && !/\bbasic\b/.test(fetch) ? BASIC_TYPES.filter((t) => fetch.includes(t)) : [];
+  return kinds.length > 0 && !kinds.some((t) => ci & (1 << BASIC_TYPES.indexOf(t)));
 }
 
 export interface Theme { id: string; /** For creature types. */ tribe?: string; /** The type in the user's language. */ label?: string }
@@ -33,6 +87,7 @@ const THEMES: [id: string, asks: RegExp, answers: (c: Info, text: string) => boo
   ['artifacts', /artifact/, (c, x) => /Artifact/.test(c.type) || /artifacts? (you control|enters|spell)/.test(x)],
   ['enchantments', /enchantment|\baura/, (c, x) => /Enchantment/.test(c.type) || /enchantments? (you control|enters|spell)|constellation/.test(x)],
   ['equipment', /equip|attached/, (c, x) => /Equipment/.test(c.type) || /equipment/.test(x)],
+  ['food', /\bfoods?\b/, (_, x) => /\bfoods?\b/.test(x)],
   ['landfall', /landfall|land(s)? (you control )?enters|additional land/, (_, x) => /landfall|whenever a land|additional land|search your library for [^.]*land/.test(x)],
   ['lifegain', /gains? life|lifelink/, (_, x) => /(you )?gains? \d+ life|gain life|lifelink/.test(x)],
   ['discard', /discard/, (_, x) => /discards? (a|two|that|your)|madness/.test(x)],
@@ -42,10 +97,15 @@ const THEMES: [id: string, asks: RegExp, answers: (c: Info, text: string) => boo
 const subtypes = (type: string) => (type.split('—')[1] ?? '').split('//')[0]!.trim().split(/\s+/).filter(Boolean);
 const many = (t: string) => (/(f|fe)$/.test(t) ? t.replace(/fe?$/, 'ves') : /(s|x|ch|sh)$/.test(t) ? `${t}es` : /[^aeiou]y$/.test(t) ? t.replace(/y$/, 'ies') : `${t}s`);
 
-export function themesOf(leaders: Info[], pool: Info[]): Theme[] {
+/** Creature types. Some creatures are Equipment or Auras as well, which are themes of their own. */
+const kindsIn = (cards: Info[]) => new Set(cards.filter((c) => /Creature/.test(c.type)).flatMap((c) => subtypes(c.type)).filter((k) => /^[A-Z]/.test(k) && k !== 'Equipment' && k !== 'Aura'));
+/** One pattern per creature type; building them anew for every card took most of the time. */
+const patterns = new Map<string, RegExp>();
+const named = (tribe: string) => { let r = patterns.get(tribe); if (!r) patterns.set(tribe, r = new RegExp(`\\b(${tribe}|${many(tribe)})\\b`)); return r; };
+
+export function themesOf(leaders: Info[], pool: Info[], known = kindsIn(pool)): Theme[] {
   const text = leaders.map((l) => l.text.replace(/\([^)]*\)/g, '').replaceAll(l.name, '').replaceAll(l.name.split(',')[0]!, '')).join('\n'), low = text.toLowerCase();
-  const kinds = new Set([...leaders, ...pool].filter((c) => /Creature/.test(c.type)).flatMap((c) => subtypes(c.type)));
-  const tribes = [...kinds].filter((k) => /^[A-Z]/.test(k) && new RegExp(`\\b(${k}|${many(k)})\\b`).test(text));
+  const tribes = [...new Set([...kindsIn(leaders), ...known])].filter((k) => named(k).test(text));
   // Type lines name the types in the same order in every language, so a card of the type also translates it.
   const translate = (tribe: string) => {
     for (const c of [...leaders, ...pool]) { const en = subtypes(c.type), own = (c.localType?.split('—')[1] ?? '').split('//')[0]!.split(',').map((x) => x.trim()), i = en.indexOf(tribe); if (i >= 0 && own.length === en.length && own[i]) return { label: own[i] }; }
@@ -54,7 +114,7 @@ export function themesOf(leaders: Info[], pool: Info[]): Theme[] {
   return [...tribes.map((tribe) => ({ id: 'tribe', tribe, ...translate(tribe) })), ...THEMES.filter(([, asks]) => asks.test(low)).map(([id]) => ({ id }))].slice(0, 5);
 }
 export function answers(c: Info, t: Theme): boolean {
-  if (t.tribe) return subtypes(c.type).includes(t.tribe) || /\bchangeling\b/i.test(c.kw) || new RegExp(`\\b(${t.tribe}|${many(t.tribe)})\\b`).test(c.text.replace(/\([^)]*\)/g, ''));
+  if (t.tribe) return subtypes(c.type).includes(t.tribe) || /\bchangeling\b/i.test(c.kw) || named(t.tribe).test(c.text.replace(/\([^)]*\)/g, ''));
   return !!THEMES.find(([id]) => id === t.id)?.[2](c, plain(c.text));
 }
 
@@ -70,13 +130,13 @@ export function count(list: { c: Pick<Info, 'type' | 'text'>; qty: number }[]): 
 export interface Tip { c: Info; roles: Role[]; themes: Theme[]; score: number }
 /** Free cards of the collection that suit the deck, best first. */
 export function suggest(list: { c: Info; qty: number }[], leaders: Info[], pool: Info[]): Tip[] {
-  const ci = identity(leaders), themes = themesOf(leaders, pool), have = count(list), taken = new Set([...list.map((x) => x.c.name), ...leaders.map((l) => l.name)]);
-  return pool.filter((c) => c.free > 0 && !taken.has(c.name) && !isBasic(c.name) && fits(c, ci)).map((c): Tip => {
+  const ci = identity(leaders), who = leaders.map((l) => l.name), colors = [1, 2, 4, 8, 16].filter((b) => ci & b).length, themes = themesOf(leaders, pool), have = count(list), taken = new Set([...list.map((x) => x.c.name), ...leaders.map((l) => l.name)]);
+  return pool.filter((c) => c.free > 0 && !taken.has(c.name) && !isBasic(c.name) && c.legal === 'l' && (fits(c, ci) || breaksRule(who, { type: c.type, mv: c.mv, changeling: /\bchangeling\b/i.test(c.kw) })) && !idle(c, ci)).map((c): Tip => {
     const roles = rolesOf(c), mine = themes.filter((t) => answers(c, t));
     // From 3 for the most played cards down to 0 for the least.
     const popular = Math.max(0, 3 * (1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000)));
     const lacking = Math.max(0, ...roles.map((r) => Math.max(0, TARGET[r] - have[r]) / TARGET[r])) * 2.5;
-    return { c, roles, themes: mine, score: 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + lacking - Math.max(0, c.mv - 5) * 0.5 };
+    return { c, roles, themes: mine, score: (roles[0] === 'land' && colors > 1 ? 1.5 * Math.min(3, gives(c, ci)) - 1.5 : 0) + 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + lacking - Math.max(0, costOf(c) - 5) * 0.5 };
   }).sort((a, b) => b.score - a.score || a.c.rank - b.c.rank);
 }
 
@@ -88,7 +148,10 @@ export function complete(list: { c: Info; qty: number }[], leaders: Info[], pool
   const tips = suggest(list, leaders, pool), have = count(list), out = new Map<string, number>(), chosen: Info[] = [];
   let room = size - leaders.length - list.reduce((n, x) => n + x.qty, 0);
   const take = (c: Info) => { out.set(c.name, 1); chosen.push(c); room--; for (const r of rolesOf(c)) have[r]++; };
-  const lands = Math.min(room, Math.max(0, TARGET.land - have.land)), special = tips.filter((t) => t.roles.includes('land') && t.c.rank < 12_000).slice(0, Math.round(lands * 0.45));
+  const lands = Math.min(room, Math.max(0, TARGET.land - have.land)), colors = [1, 2, 4, 8, 16].filter((b) => identity(leaders) & b).length;
+  // The more colours, the fewer lands without any of them.
+  let blank = colors > 1 ? Math.max(1, 5 - colors) : Infinity;
+  const special = tips.filter((t) => t.roles.includes('land') && t.c.rank < 12_000 && (gives(t.c, identity(leaders)) > 0 || blank-- > 0)).slice(0, Math.round(lands * 0.45));
   room -= lands;
   const spells = tips.filter((t) => !t.roles.includes('land'));
   for (const r of ['ramp', 'draw', 'removal', 'wipe'] as const) for (const t of spells) { if (have[r] >= TARGET[r] || room <= 0) break; if (t.roles.includes(r) && !out.has(t.c.name)) take(t.c); }
@@ -111,15 +174,45 @@ export function complete(list: { c: Info; qty: number }[], leaders: Info[], pool
   return [...out].map(([name, qty]) => ({ name, qty }));
 }
 
+/** Why a card may go: too much of its role (or too many lands), no part of the plan, costs a lot, hardly played, or does nothing in these colours. */
+export type Reason = { why: 'much'; role: Role } | { why: 'plan' | 'costly' | 'rare' | 'idle' };
+export interface Cut { c: Info; qty: number; reasons: Reason[]; score: number }
+/** Cards of the deck that would be missed least, those first. Lands only count if there are too many or they do nothing. */
+export function cuts(list: { c: Info; qty: number }[], leaders: Info[], pool: Info[], keep: ReadonlySet<string> = new Set()): Cut[] {
+  const ci = identity(leaders), themes = themesOf(leaders, pool), have = count(list);
+  return list.flatMap(({ c, qty }): Cut[] => {
+    const roles = rolesOf(c), land = roles[0] === 'land', reasons: Reason[] = [];
+    if (idle(c, ci)) reasons.push({ why: 'idle' });
+    if (land) {
+      if (have.land > TARGET.land + 3 && (isBasic(c.name) || bits(ci) > 1 && !gives(c, ci))) reasons.push({ why: 'much', role: 'land' });
+      return reasons.length ? [{ c, qty, reasons, score: reasons[0]!.why === 'idle' ? -2 : 2 }] : [];
+    }
+    if (isBasic(c.name) || keep.has(c.name)) return [];
+    const mine = themes.filter((t) => answers(c, t)), popular = Math.max(0, 3 * (1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000)));
+    const much = roles.find((r) => have[r] > TARGET[r] * 1.3), needed = roles.some((r) => have[r] <= TARGET[r]), useful = roles.some((r) => have[r] <= TARGET[r] * 1.3);
+    // What fills a role belongs to the plan of every deck, as long as there is not far too much of it.
+    if (themes.length && !mine.length && !useful) reasons.push({ why: 'plan' });
+    if (much && !useful) reasons.push({ why: 'much', role: much });
+    if (costOf(c) >= 6) reasons.push({ why: 'costly' });
+    if (c.rank > 8000) reasons.push({ why: 'rare' });
+    if (!reasons.length) return [];
+    return [{ c, qty, reasons, score: 2 * Math.min(2, mine.length) + (mine.some((t) => t.tribe) ? 0.8 : 0) + popular + (needed ? 2.5 : 0) - (much ? 0.7 : 0) - Math.max(0, costOf(c) - 5) * 0.5 + (c.gc ? 2 : 0) }];
+  }).sort((a, b) => a.score - b.score || b.c.rank - a.c.rank);
+}
+
 export interface Idea { c: Info; /** Free cards within its colours, and those that also suit its themes. */ cards: number; themed: number; themes: Theme[]; score: number }
 /** Commanders lying around, by how well the rest of the collection supports them. */
 export function ideas(pool: Info[], busy: Set<string>): Idea[] {
-  return pool.filter((c) => c.leads && c.free > 0 && c.legal === 'l' && !busy.has(c.name)).map((c): Idea => {
-    const themes = themesOf([c], pool), rest = pool.filter((x) => x !== c && x.free > 0 && !isBasic(x.name) && fits(x, c.ci) && !/\bLand\b/.test(x.type));
-    const each = themes.map((t) => ({ t, n: rest.filter((x) => answers(x, t)).length })).sort((a, b) => b.n - a.n);
+  // A Background only leads next to somebody who chose it.
+  const kinds = kindsIn(pool), able = pool.filter((x) => x.free > 0 && x.legal === 'l' && !isBasic(x.name) && !/\bLand\b/.test(x.type)), found = new Map<string, Set<Info>>();
+  /** Many commanders share a theme, so each is looked up once. */
+  const suits = (t: Theme) => { const k = `${t.id} ${t.tribe ?? ''}`; let s = found.get(k); if (!s) found.set(k, s = new Set(able.filter((x) => answers(x, t)))); return s; };
+  return pool.filter((c) => c.leads && !/\bBackground\b/.test(c.type) && c.free > 0 && c.legal === 'l' && !busy.has(c.name)).map((c): Idea => {
+    const themes = themesOf([c], pool, kinds), sets = themes.map(suits), rest = able.filter((x) => x !== c && (x.ci & ~c.ci) === 0);
+    const each = themes.map((t, i) => ({ t, n: rest.filter((x) => sets[i]!.has(x)).length })).sort((a, b) => b.n - a.n);
     // Two themes make a plan. Beyond some 35 cards there is no room for more, and a creature type binds a deck more closely than "artifacts".
     const plan = each.map(({ t, n }) => Math.min(n, 35) * (t.tribe ? 1.5 : 1)).sort((a, b) => b - a).slice(0, 2).reduce((a, b) => a + b, 0);
     const known = 12 * Math.max(0, 1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000));
-    return { c, cards: rest.length, themed: rest.filter((x) => themes.some((t) => answers(x, t))).length, themes, score: plan + known + Math.min(rest.length, 300) / 30 };
+    return { c, cards: rest.length, themed: rest.filter((x) => sets.some((s) => s.has(x))).length, themes, score: plan + known + Math.min(rest.length, 300) / 30 };
   }).sort((a, b) => b.score - a.score || b.cards - a.cards);
 }

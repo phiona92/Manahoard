@@ -7,7 +7,7 @@ import { CoreBuilder, LangBuilder, kindOf } from '../pipeline/convert.ts';
 import type { SfCard } from '../pipeline/convert.ts';
 import { Catalog } from '../src/data/catalog.ts';
 import type { OwnedTile } from '../src/data/catalog.ts';
-import { packPrices } from '../src/data/schema.ts';
+import { packIds, packPrices } from '../src/data/schema.ts';
 import type { Lookup } from '../src/domain/import.ts';
 
 let n = 0;
@@ -97,6 +97,21 @@ describe('search', () => {
   });
 });
 
+describe('unusual layouts', () => {
+  it('knows a card with the same card on both sides as one, and creatures with an adventure as permanents', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'manahoard-')), 'core'), core = new CoreBuilder(path);
+    for (const x of [
+      make('Twin Moth // Twin Moth', { oracle_id: undefined, layout: 'reversible_card', type_line: undefined, cmc: undefined, collector_number: '70', card_faces: [1, 2].map(() => ({ name: 'Twin Moth', oracle_id: 'oracle-Twin Moth', type_line: 'Creature — Insect', mana_cost: '{1}{B}', cmc: 2, oracle_text: 'Flying' })) }),
+      make('Fire Tale // Ember', { type_line: 'Creature — Giant // Instant — Adventure' }),
+    ]) core.add(x);
+    core.finish().close();
+    const own = new Catalog(await init(), readFileSync(path)), found = own.search('is:permanent', 'en');
+    expect(own.facts(['Twin Moth'], 'en')[0]).toMatchObject({ name: 'Twin Moth', type: 'Creature — Insect', mana: '{1}{B}', mv: 2 });
+    expect(own.rows(found.ids, found.prints, 'en').map((r) => r.name).sort()).toEqual(['Fire Tale // Ember', 'Twin Moth']);
+    own.close();
+  });
+});
+
 describe('prints', () => {
   it('prefers a plain Magic print, but one with a picture in the chosen language', () => {
     const [en] = c.rows(c.search('thunder', 'en').ids, c.search('thunder', 'en').prints, 'en');
@@ -130,6 +145,12 @@ describe('prices', () => {
     c.setPrices(packPrices(regular, foil));
     expect([c.price(aaa.p, 'nonfoil'), c.price(aaa.p, 'foil'), c.price(aaa.p, null), c.price(bbb.p, 'nonfoil'), c.price(bbb.p, null), c.price(aaa.p, 'etched')]).toEqual([2.5, 9, 2.5, null, 12.5, null]);
     expect(names('eur>10')).toEqual(['Thunder Bolt']);
+    // The same prices sorted for another catalogue, in which the prints stand elsewhere.
+    const sids = Array.from({ length: 20 }, () => ''), other = new Uint32Array(20), shiny = new Uint32Array(20);
+    sids[13] = aaa.sid; sids[4] = bbb.sid; other[13] = 300; shiny[4] = 1300;
+    c.setPrices(packPrices(other, shiny), packIds(sids));
+    expect([c.price(aaa.p, 'nonfoil'), c.price(bbb.p, 'foil'), c.price(aaa.p, 'foil')]).toEqual([3, 13, null]);
+    c.setPrices(packPrices(regular, foil));
     expect(names('eur>100')).toEqual([]);
   });
 });
@@ -197,14 +218,14 @@ describe('matching lists', () => {
 describe('facts for decks', () => {
   it('knows what the rules need, by exact name', () => {
     const [m, b] = c.facts(['Den Mother', 'Thunder Bolt', 'Nobody'], 'de');
-    expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: false, ci: 16, legal: 'l', limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
+    expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: '', ci: 16, legal: expect.stringMatching(/^l/), limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
     expect(b).toMatchObject({ mv: 1, eur: 2.5, localType: 'Spontanzauber' });
     // Asked in any order, twice, or for something that is only a token.
     const list = ['Thunder Bolt', 'Nobody', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt'];
     expect(c.facts(list, 'en').map((x) => x.name)).toEqual(['Thunder Bolt', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt']);
     expect(c.infos(list, 'en').map((x) => x.name)).toEqual(['Thunder Bolt', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt']);
     expect(c.infos([], 'en')).toEqual([]);
-    expect(c.facts(['Hidden Ace', 'Paper Crane'], 'en').map((x) => [x.legal, x.gc])).toEqual([['b', false], ['l', true]]);
+    expect(c.facts(['Hidden Ace', 'Paper Crane'], 'en').map((x) => [x.legal[0], x.gc])).toEqual([['b', false], ['l', true]]);
   });
   it('lists all versions, those with the same picture first', () => {
     const v = c.versions('aaa', '10', 'de')!;

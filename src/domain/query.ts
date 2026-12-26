@@ -71,9 +71,11 @@ function colors(col: string, op: string, value: string, fallback: string): Cond 
 
 const IS_PRINT: Record<string, number> = { foil: FLAG.foil, nonfoil: FLAG.nonfoil, etched: FLAG.etched, promo: FLAG.promo, fullart: FLAG.fullart, reserved: FLAG.reserved, borderless: FLAG.borderless, showcase: FLAG.showcase, extended: FLAG.extended, retro: FLAG.retro, specialfoil: FLAG.specialFoil, serialized: FLAG.serialized, chase: FLAG.chase, special: SPECIAL };
 const FINISH_WORDS: Record<string, string> = { foil: 'foil', nonfoil: 'nonfoil', etched: 'etched' };
+const FRONT = "substr(o.type, 1, instr(o.type || ' // ', ' // '))";
 const IS_CARD: Record<string, string> = {
   gamechanger: 'o.gc = 1', commander: 'o.commander = 1', token: 'o.kind = 1', dfc: "o.name LIKE '% // %'",
-  permanent: "o.type NOT LIKE '%Instant%' AND o.type NOT LIKE '%Sorcery%'", spell: "o.type NOT LIKE '%Land%'",
+  // The front counts: a creature with an adventure is a permanent, a spell with a land on its back is a spell.
+  permanent: `${FRONT} NOT LIKE '%Instant%' AND ${FRONT} NOT LIKE '%Sorcery%'`, spell: `${FRONT} NOT LIKE '%Land%'`,
 };
 
 /** `extra` names the attached language databases. */

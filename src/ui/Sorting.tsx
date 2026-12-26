@@ -18,7 +18,7 @@ export function useShares(items: Loose[]): Share[][] {
 }
 
 /** Everything by destination, as the piles lie on the table, before it is recorded. */
-export function SortDialog({ items, scanned, onClose, onDone }: { items: Loose[]; /** Fresh from the scanner; otherwise they are recorded under "unsorted" already. */ scanned?: boolean; onClose: () => void; onDone?: () => Promise<void> }) {
+export function SortDialog({ items, scanned, onClose, onDone }: { items: Loose[]; /** Fresh from the scanner, with these entries; otherwise they are recorded under "unsorted" already. */ scanned?: number[]; onClose: () => void; onDone?: () => Promise<void> }) {
   const { places, stock } = useCollection();
   const shares = useShares(items);
   const facts = useFacts(items.map((x) => x.name));
@@ -33,7 +33,7 @@ export function SortDialog({ items, scanned, onClose, onDone }: { items: Loose[]
   const total = kept.flat().reduce((n, s) => n + s.qty, 0), stay = scanned ? 0 : items.reduce((n, x) => n + x.qty, 0) - [...groups.values()].reduce((n, g) => n + g.qty, 0);
   const go = async () => {
     setBusy(true);
-    await commit(plan.fresh ? 'add' : 'move', t('sortLabel', { c: cardsText(total) }), plan.drafts);
+    await commit(plan.fresh ? 'add' : 'move', t('sortLabel', { c: cardsText(total) }), plan.drafts, { scans: scanned });
     await onDone?.();
     close();
     toast(t('sorted', { n: num(total) }), true);

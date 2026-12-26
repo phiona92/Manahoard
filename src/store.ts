@@ -5,13 +5,14 @@ import type { Filters } from './domain/filters.ts';
 import { ranged, toggled } from './domain/marks.ts';
 import type { Pivot } from './domain/marks.ts';
 import type { Notice } from './domain/notice.ts';
+import type { Pace } from './domain/pace.ts';
 import { follow, startHistory } from './history.ts';
 import type { Icon } from './icons.ts';
 import { forgetScroll } from './scroll.ts';
 
 export type Theme = 'system' | 'light' | 'dark' | 'oled';
 export type Lang = 'system' | 'de' | 'en';
-export interface Prefs { theme: Theme; icon: Icon; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
+export interface Prefs { theme: Theme; icon: Icon; lang: Lang; /** Language of card names and pictures. */ cards: string; /** Card languages switched on besides English and German. */ langs: string[]; prices: boolean; /** How soon new cards are fetched. */ pace: Pace; /** One tile per card instead of one per printing. */ byName: boolean; /** Where new cards went last. */ target: string;
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
   /** When each notice about the safety of the data was closed. */ closed: Partial<Record<Notice, number>>;
@@ -24,7 +25,7 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
+  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, pace: 'now', byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, photos: true, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
   try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
@@ -38,7 +39,7 @@ export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState();
 export type View = { kind: 'all' } | /** The list of folders and decks, a page of its own on phones. */ { kind: 'places' } | { kind: 'place'; id: string } | { kind: 'catalog'; set?: string } | /** The user's own cards of one set. */ { kind: 'set'; code: string } | { kind: 'scan'; /** Compares this deck with what lies on the table. */ check?: string } | { kind: 'lists' } | { kind: 'ideas' } | { kind: 'stats' } | { kind: 'wishes' } | /** Overboard, shown inside this app. */ { kind: 'table'; hash?: string; back?: View };
 export type Dialog =
   | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'view' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string } | { type: 'hand'; id: string } | { type: 'trade'; code?: string }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
@@ -52,7 +53,7 @@ interface Ui {
   tile: string | null; pile: string | null; scope: Scope;
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
-  /** Which side of a deck is shown. */ deckTab: 'list' | 'cards';
+  /** Which side of a deck is shown. */ deckTab: 'list' | 'check' | 'cards';
   /** What was typed in "Add card", so going back finds it again. */
   addText: string;
   /** Which tiles are shown as one, by the id of the common tile. */

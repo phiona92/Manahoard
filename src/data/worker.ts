@@ -2,17 +2,21 @@
 import init from '@sqlite.org/sqlite-wasm';
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { RECIPE } from '../../scanner/hash.ts';
+import type { Book } from '../domain/combos.ts';
 import type { Lookup } from '../domain/import.ts';
 import type { Precon } from '../domain/precons.ts';
 import { Catalog } from './catalog.ts';
 import type { Browse, OwnedTile, Sort } from './catalog.ts';
-import { SCHEMA, unpackScan } from './schema.ts';
+import type { CorePatch, LangPatch } from './patch.ts';
+import { SCHEMA, unpackHashes, unpackScan } from './schema.ts';
 import type { CatalogFile, Manifest } from './schema.ts';
+import { filesOf, goalOf, isNewer } from '../domain/pace.ts';
+import type { Pace } from '../domain/pace.ts';
 
 export type Status =
   | { state: 'opening' }
   | { state: 'loading'; done: number; total: number }
-  | { state: 'ready'; version: string; source: string; prices: string; langs: string[]; /** Bytes to load for each language there is. */ sizes: Record<string, number>; checking: boolean }
+  | { state: 'ready'; version: string; source: string; prices: string; langs: string[]; /** Bytes to load for each language there is. */ sizes: Record<string, number>; checking: boolean; /** Bytes of a newer catalogue that waits, because it is not time for it yet. */ waiting: number | null }
   | { state: 'failed'; reason: 'offline' | 'damaged' | 'outdated' | 'other' };
 export type Call = { id: number; fn: string; args: unknown[] };
 export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string } | { status: Status };
@@ -30,7 +34,15 @@ let current: Manifest | null = null;
 let owned: OwnedTile[] = [];
 /** Languages the user has switched on. English is part of the core, German always comes along. */
 let active: string[] = [];
-const chosen = (m: Manifest) => m.langs.filter((f) => f.lang === 'de' || active.includes(f.lang!));
+const wanted = () => ['de', ...active];
+const chosen = (m: Manifest) => m.langs.filter((f) => wanted().includes(f.lang!));
+let pace: Pace = 'now';
+/** The next round takes the newest catalogue, whatever the pace. */
+let force = false;
+/** Bytes that taking it would load; null if there is nothing newer. */
+let waits: number | null = null;
+/** Fingerprints that came with the patch, to go behind those of the scanner's file. */
+let extraLooks: Uint32Array = new Uint32Array(0);
 /** What is open right now; a language may be missing until it has arrived. */
 let used: CatalogFile[] = [];
 /** Changes whenever answers may change. */
@@ -43,19 +55,22 @@ async function unpack(gz: Blob) {
 }
 
 async function start(m: Manifest, read: (f: CatalogFile) => Promise<Blob>, langs = chosen(m)) {
-  const s = await (sqlite ??= init());
-  const next = new Catalog(s, await unpack(await read(m.core)));
-  for (const f of langs) next.addLanguage(f.lang!, await unpack(await read(f)));
-  next.setPrices(await unpack(await read(m.prices)));
+  const s = await (sqlite ??= init()), text = new TextDecoder(), codes = langs.map((f) => f.lang!);
+  const json = async <T,>(f: CatalogFile | undefined) => (f ? JSON.parse(text.decode(await unpack(await read(f)))) as T : undefined);
+  const patch = await json<CorePatch>(m.patch?.core);
+  const next = new Catalog(s, await unpack(await read(m.core)), patch);
+  for (const f of langs) next.addLanguage(f.lang!, await unpack(await read(f)), await json<LangPatch>(m.patch?.langs.find((x) => x.lang === f.lang)));
+  next.setPrices(await unpack(await read(m.prices)), m.priceIds && await unpack(await read(m.priceIds)));
   next.setOwned(owned);
   open?.close();
   open = next;
   current = m;
-  used = [m.core, ...langs, m.prices];
+  extraLooks = unpackHashes(patch?.hashes ?? '');
+  used = filesOf(m, codes);
 }
 
 const ready = (checking: boolean) => {
-  if (current) post({ status: { state: 'ready', version: names(used), source: current.source, prices: current.prices.asOf, langs: open!.langs, sizes: Object.fromEntries(current.langs.map((f) => [f.lang!, f.size])), checking } });
+  if (current) post({ status: { state: 'ready', version: names(used), source: current.patch?.built ?? current.source, prices: current.prices.asOf, langs: open!.langs, sizes: Object.fromEntries(current.langs.map((f) => [f.lang!, f.size])), checking, waiting: waits } });
 };
 
 async function download(f: CatalogFile, progress: (n: number) => void): Promise<Blob> {
@@ -83,7 +98,8 @@ async function load() {
       const m = (await (await store.match(MANIFEST))?.json()) as Manifest | undefined;
       if (m?.schema === SCHEMA) {
         const here: CatalogFile[] = [];
-        for (const f of chosen(m)) if (await store.match(base + f.name)) here.push(f);
+        const at = async (f?: CatalogFile) => !f || !!await store.match(base + f.name);
+        for (const f of chosen(m)) if (await at(f) && await at(m.patch?.langs.find((x) => x.lang === f.lang))) here.push(f);
         await start(m, async (f) => { const r = await store.match(base + f.name); if (!r) throw new Error('gone'); return r.blob(); }, here);
       }
     } catch { /* a broken copy is simply fetched again */ }
@@ -92,11 +108,14 @@ async function load() {
   try {
     const r = await fetch(`${base}manifest.json`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const m = (await r.json()) as Manifest;
-    if (m.schema !== SCHEMA) { if (!open) post({ status: { state: 'failed', reason: 'outdated' } }); return; }
-    const files = [m.core, ...chosen(m), m.prices];
+    const now = (await r.json()) as Manifest;
+    if (now.schema !== SCHEMA) { if (!open) post({ status: { state: 'failed', reason: 'outdated' } }); return; }
+    const stored = new Set((await store.keys()).map((k) => k.url)), here = (f: CatalogFile) => stored.has(base + f.name);
+    const scans = !!current?.scan && here(current.scan);
+    const m = goalOf(open && current, now, force ? 'now' : pace, wanted(), here), files = filesOf(m, wanted());
+    const settle = () => { const later = isNewer(now, m); waits = later ? [...filesOf(now, wanted()), ...(scans && now.scan ? [now.scan] : [])].reduce((n, f) => (here(f) || f.name === m.prices.name ? n : n + f.size), 0) : null; };
     // The files that are only loaded on demand may have changed all the same.
-    if (open && names(files) === names(used)) { current = m; await store.put(MANIFEST, new Response(JSON.stringify(m))).catch(() => undefined); return; }
+    if (open && names(files) === names(used)) { current = m; settle(); await store.put(MANIFEST, new Response(JSON.stringify(m))).catch(() => undefined); return; }
     const total = files.reduce((n, f) => n + f.size, 0);
     let done = 0;
     const got = new Map<string, Blob>();
@@ -106,11 +125,13 @@ async function load() {
       got.set(f.name, await download(f, (n) => { done += n; if (!open) post({ status: { state: 'loading', done, total } }); }));
     }
     // The old catalogue stays in use until the new one is complete and has opened.
-    if (open && names(files.slice(0, -1)) === names(used.slice(0, -1))) { open.setPrices(await unpack(got.get(m.prices.name)!)); current = m; used = files; } else await start(m, async (f) => got.get(f.name)!);
+    const light = new Set([current, m].flatMap((x) => [x?.prices.name, x?.priceIds?.name])), heavy = (l: CatalogFile[]) => names(l.filter((f) => !light.has(f.name)));
+    if (open && heavy(files) === heavy(used)) { open.setPrices(await unpack(got.get(m.prices.name)!), m.priceIds && await unpack(got.get(m.priceIds.name)!)); current = m; used = files; } else await start(m, async (f) => got.get(f.name)!);
+    settle();
     try {
       for (const [name, blob] of got) await store.put(base + name, new Response(blob));
       await store.put(MANIFEST, new Response(JSON.stringify(m)));
-      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : []), ...(m.decks ? [m.decks] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
+      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : []), ...(m.decks ? [m.decks] : []), ...(m.combos ? [m.combos] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
     } catch { /* storage full: works now, loads again next time */ }
   } catch (e) {
     if (!open) post({ status: { state: 'failed', reason: e instanceof Damaged ? 'damaged' : !navigator.onLine || e instanceof TypeError ? 'offline' : 'other' } });
@@ -130,12 +151,26 @@ async function extra(f: CatalogFile) {
   return unpack(blob);
 }
 
+/** Fingerprints and the cards they belong to, in the same order. */
+function withExtra(base: Uint32Array) {
+  const hashes = new Uint32Array(base.length + extraLooks.length);
+  hashes.set(base);
+  hashes.set(extraLooks, base.length);
+  return { hashes, cards: open!.lookCards() };
+}
+
 let loading: Promise<void> | null = null;
+/** A language switched on while loading, or any other wish, gets a round of its own. */
+function round(): Promise<void> {
+  const wish = () => [...active, pace].join();
+  return (loading ??= (async () => { let seen, forced; do { seen = wish(); forced = force; await load(); if (forced) force = false; } while (force || seen !== wish()); })().finally(() => { loading = null; }));
+}
 const api: Record<string, (...a: never[]) => unknown> = {
-  load: (langs: string[]) => {
+  load: (langs: string[], speed: Pace, at_once?: boolean) => {
     active = langs;
-    // A language switched on while loading gets a round of its own.
-    return (loading ??= (async () => { let seen; do { seen = active.join(); await load(); } while (seen !== active.join()); })().finally(() => { loading = null; }));
+    pace = speed;
+    if (at_once) force = true;
+    return round();
   },
   search: (text: string, prefer: string, o?: Browse) => open!.search(text, prefer, o),
   rows: (ids: number[], prints: number[], prefer: string) => open!.rows(ids, prints, prefer),
@@ -149,11 +184,16 @@ const api: Record<string, (...a: never[]) => unknown> = {
   look: (id: number, prefer: string) => open!.look(id, prefer),
   /** The scanner's file belongs to one catalogue, so both are handed out together. */
   scanIndex: async () => {
-    const f = current?.scan;
-    if (f?.recipe !== RECIPE) return null;
-    return { hashes: unpackScan(await extra(f)).hashes, cards: open!.lookCards() };
+    const get = async () => { const f = current?.scan; return f?.recipe === RECIPE ? withExtra(unpackScan(await extra(f)).hashes) : null; };
+    // An older catalogue whose file is no longer online, or was made for another way of recognising cards, has to give way.
+    const first = await get().catch((e: unknown) => { if (navigator.onLine === false) throw e; return null; });
+    if (first) return first;
+    force = true;
+    await round();
+    return get();
   },
   precons: async () => (current?.decks ? JSON.parse(new TextDecoder().decode(await extra(current.decks))) as Precon[] : null),
+  combos: async () => (current?.combos ? JSON.parse(new TextDecoder().decode(await extra(current.combos))) as Book : null),
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
   searchOwned: (text: string, place: string | null, sort: Sort, prefer: string, group: boolean) => open!.searchOwned(text, place, sort, prefer, group),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),

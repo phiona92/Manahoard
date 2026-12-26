@@ -57,6 +57,15 @@ describe('planning an import', () => {
     expect(first).toMatchObject({ plus: 4, minus: 0 });
     expect(first.locations).toMatchObject([{ kind: 'binder', name: 'Red Box' }, { kind: 'deck', name: 'Foxes', code: 'FO', color: expect.stringMatching(/^#/) }]);
   });
+  it('counts copies in a listed folder only for that folder', () => {
+    const own = read('Binder Name,Name,Set code,Collector number,Quantity\nRed Box,Fox,AAA,1,1\nUnsorted,Fox,AAA,1,1');
+    const start = plan(own, lines(own).slice(0, 1), new Map(), none, o);
+    expect(plan(own, lines(own), apply(start.moves), withPlaces(start.locations), o)).toMatchObject({ plus: 1, minus: 0, same: 1 });
+  });
+  it('leaves the language open if the file does not name one', () => {
+    expect(read('Name,Menge\nDonnerschlag,1').rows[0]!.lang).toBe('');
+    expect(read('Name,Sprache\nDonnerschlag,Deutsch').rows[0]!.lang).toBe('de');
+  });
   it('makes the same places on every device', () => {
     expect(plan(t, lines(t), new Map(), none, o).locations.map((l) => l.id)).toEqual(first.locations.map((l) => l.id));
   });

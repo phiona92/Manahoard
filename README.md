@@ -8,13 +8,14 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 
 - Card search in English and German
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
-- Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows Commander's rules
+- Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows the rules of Commander or seven other formats
+- Analysis of a deck: the lowest Commander bracket it can be in and why, combos it holds or that lack one card, and whether the lands give the right colours in time
 - Check a real deck by scanning it: what is missing, what does not belong
-- Deck doctor: suggests cards from your own folders, or fills a whole Commander deck with them; deck ideas from the commanders you own
+- Deck doctor: suggests cards from your own folders, says what can go, or fills a whole Commander deck; deck ideas from the commanders you own
 - Start a deck from any precon since the nineties: pick it from a list by year, commander and colours
-- Wish list with price limits, and trading with friends through QR codes that hold nothing but what one is looking for
+- Wish list with price limits, and trading with friends through QR codes that hold nothing but what one is looking for, at the prices of your own copies
 - Special versions (showcase, borderless, serialized and more) shown one by one or combined, sorted by price if you like
-- Overview of value over time, colours and spare copies, test hands, missing cards of a set
+- Overview of value over time, colours and spare copies, test hands with mulligans, missing cards of a set
 - Overboard, the token board, built in as a play table
 - Sort a pile: the scanner says for every card which deck lacks it or which folder holds its set
 - Browse by set, and change or move many cards at once
@@ -43,7 +44,7 @@ npm run catalog
 npm run dev
 ```
 
-`npm run catalog` downloads about 275 MB from Scryfall, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 100 MB with all languages. It is not part of the repository. For fewer card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
+`npm run catalog` downloads about 275 MB from Scryfall, 36 MB from Commander Spellbook, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 100 MB with all languages. It is not part of the repository. For fewer card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and add new cards, bans and corrections as a small patch; the whole catalogue is only replaced every four weeks. In the advanced settings, a device can choose to take these more rarely or by hand.
 
 | Command | What it does |
 | --- | --- |
@@ -87,4 +88,4 @@ In your own collection also:
 
 The code is available under the [MIT License](LICENSE). Libraries and their licences are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Manahoard is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data, pictures and Cardmarket prices come from [Scryfall](https://scryfall.com), which does not endorse Manahoard.
+Manahoard is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data, pictures and Cardmarket prices come from [Scryfall](https://scryfall.com), combos from [Commander Spellbook](https://commanderspellbook.com). Neither endorses Manahoard.

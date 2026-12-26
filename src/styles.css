@@ -123,9 +123,10 @@ h3 { font-size: 15px; font-weight: 600; }
 .seg { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
 .seg legend { padding: 0 0 7px; font-size: 15px; font-weight: 600; }
 .seg div { display: flex; flex-wrap: wrap; gap: 8px; }
-.seg label { flex: 1 1 auto; }
-.seg input { position: absolute; opacity: 0; }
-.seg span { min-height: 44px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-weight: 500; cursor: pointer; }
+/* The real button lies behind its label. Anywhere else, choosing it would make the browser scroll the dialog out of view. */
+.seg label { position: relative; flex: 1 1 auto; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.seg span { position: relative; min-height: 44px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-weight: 500; cursor: pointer; }
 .seg input:checked + span { border-color: var(--pick); background: var(--pick-bg); font-weight: 600; }
 .seg.icons span { padding: 10px 2px 8px; gap: 6px; font-size: 13px; }
 .seg.icons div { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
@@ -764,3 +765,40 @@ svg.alarm-icon { color: #c98a10; }
 @keyframes rise { from { translate: 0 100%; } }
 @keyframes veil { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .modal, .modal::backdrop { animation: none !important; } }
+
+/* The sheet keeps its height while cards come and go. */
+.modal:has(.hand) .modal-body { min-height: min(68dvh, 620px); }
+.modal-foot .foot p { flex: 1 1 150px; }
+/* Within a dialog the message stays clear of its title and its buttons. */
+.modal .toast { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+.modal:has(.modal-foot) .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+/* ---- analysis of a deck, opening hands, trading ---- */
+.alerts { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-style: normal; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.colours li > span:first-child { display: flex; align-items: center; gap: 7px; }
+.issues li > span { min-width: 0; } .issues .mana { vertical-align: middle; margin: 0 1px; }
+.doctor-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+.doctor-top .switch button { display: flex; align-items: center; justify-content: center; gap: 7px; } .doctor-top .switch svg { width: 17px; height: 17px; }
+.hand button { width: 100%; padding: 0; border-radius: 8px; transition: translate .15s, opacity .15s; }
+.hand button[aria-pressed='true'] { opacity: .45; translate: 0 10px; outline: 3px solid var(--pick); outline-offset: 2px; }
+.trade li { display: grid; padding: 4px 0; } .trade small { display: block; font-size: 13px; color: var(--soft); }
+.trade select { justify-self: start; margin: 0 0 8px 32px; max-width: calc(100% - 32px); }
+@media (max-width: 700px) {
+  .doctor-top .switch { flex: 1 0 100%; } .doctor-top .switch button { flex: 1; }
+  .deck-sides .switch button { padding: 0 6px; }
+}
+.combos li { border-top: 1px solid var(--rule); }
+.combos a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; color: inherit; text-decoration: none; }
+.combos a > span { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--soft); } .combos b { font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.combos svg { flex: none; width: 17px; height: 17px; color: var(--faint); }
+@media (hover: hover) { .combos a:hover b { text-decoration: underline; } }
+.bracket { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.bracket ul { display: grid; gap: 7px; } .bracket li { display: flex; gap: 9px; align-items: baseline; } .bracket .tag { flex: none; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+.near .tag { white-space: normal; }
+.near-text { margin-bottom: 12px; }
+.panel p a, .modal p a { color: var(--link); }
+.modal .toast { white-space: normal; } .modal .toast span { padding: 6px 0; line-height: 1.3; }
+@media (pointer: coarse) { .switch button { min-height: 44px; } }
+/* ---- advanced settings ---- */
+.advanced .seg { margin: 4px 0 10px; } .advanced p + p { margin-top: 6px; }
+.modal .panel summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 3px 10px; display: inline-block; border: solid var(--faint); border-width: 0 2px 2px 0; rotate: 45deg; }
+.modal .panel details[open] > summary::after, .modal details.panel[open] > summary::after { rotate: 225deg; margin-bottom: -2px; }

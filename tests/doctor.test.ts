@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answers, complete, count, ideas, rolesOf, suggest, themesOf } from '../src/domain/doctor.ts';
+import { answers, complete, count, gives, ideas, idle, rolesOf, suggest, themesOf } from '../src/domain/doctor.ts';
 import type { Info } from '../src/domain/doctor.ts';
 
 let n = 0;
@@ -15,6 +15,42 @@ describe('what a card does', () => {
     expect(role('Destroy all creatures.')).toEqual(['wipe']);
     expect(role('Counter target spell. Draw a card.')).toEqual(['draw', 'removal']);
     expect(role('{T}: Add {G}.', 'Land')).toEqual(['land']);
+  });
+  it('knows cheaper spells, sacrifice, digging and more lands', () => {
+    expect(role('Blue spells you cast cost {1} less to cast.', 'Artifact')).toEqual(['ramp']);
+    expect(role('You may play two additional lands on each of your turns.', 'Creature')).toEqual(['ramp']);
+    expect(role('Draw cards equal to the greatest power among creatures you control.')).toEqual(['draw']);
+    expect(role('Look at the top five cards of your library. Put two of them into your hand and the rest on the bottom.')).toEqual(['draw']);
+    expect(role('The owner of target permanent shuffles it into their library.', 'Instant')).toEqual(['removal']);
+    expect(role('Each opponent sacrifices a creature of their choice.')).toEqual(['removal']);
+  });
+  it('tells what a card does from what it reacts to, does to its own side, or gives away', () => {
+    expect(role('Whenever you draw a card, you gain 2 life.', 'Creature')).toEqual([]);
+    expect(role('Whenever a creature enters, draw a card.', 'Creature')).toEqual(['draw']);
+    expect(role('Exile target creature you control, then return it to the battlefield.', 'Instant')).toEqual([]);
+    expect(role("Destroy target creature you don't control.", 'Instant')).toEqual(['removal']);
+    expect(role('Counter target noncreature spell. Its controller creates two Treasure tokens.', 'Instant')).toEqual(['removal']);
+    expect(role('Exile all other cards revealed this way.', 'Instant')).toEqual([]);
+    expect(role('This spell costs {2} less to cast if it targets a Fox.', 'Instant')).toEqual([]);
+  });
+  it('does not take a land on the back for extra mana', () => {
+    expect(role('Destroy target creature.\n//\n{T}: Add {B}.', 'Instant // Land')).toEqual(['removal']);
+    expect(role('{T}: Add {B}.\n//\nDestroy target creature.', 'Land // Instant')).toEqual(['land']);
+  });
+  it('notices lands and rocks that do nothing in these colours', () => {
+    const c = (text: string, type = 'Land') => ({ type, text }), tower = c("{T}: Add one mana of any color in your commander's color identity."), delta = c('{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.');
+    expect([0, 16, 17].map((ci) => idle(tower, ci))).toEqual([true, true, false]);
+    expect([0, 16].map((ci) => idle({ ...tower, type: 'Artifact' }, ci))).toEqual([true, false]);
+    expect([16, 2, 6].map((ci) => idle(delta, ci))).toEqual([true, false, false]);
+    expect(idle(c('{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'), 16)).toBe(false);
+  });
+  it('counts the colours a land gives', () => {
+    const land = (text: string, type = 'Land') => gives({ type, text }, 7);
+    expect([land('{T}: Add {C}.'), land('{T}: Add {W}, {U}, or {B}.'), land('{T}: Add {W} or {R}.'), land('({T}: Add {U} or {B}.)', 'Land — Island Swamp'), land('{T}: Add one mana of any color.'), land('Search your library for an Island or Forest card, put it onto the battlefield.')]).toEqual([0, 3, 1, 2, 3, 1]);
+  });
+  it('proposes no deck led by a Background alone', () => {
+    const past = card('Past', 'Legendary Enchantment — Background', 'Commander creatures you own have flying.', { leads: true }), fox = card('Fox King', 'Legendary Creature — Fox', '', { leads: true });
+    expect(ideas([past, fox], new Set()).map((x) => x.c.name)).toEqual(['Fox King']);
   });
   it('is not fooled by reminders, graveyards or plain creatures', () => {
     expect(role('Cycling {2} ({2}, Discard this card: Draw a card.)')).toEqual([]);
