@@ -33,13 +33,15 @@ const device = async () => (await db.meta.get('device'))?.value ?? '';
 /* ---------- the letterbox ---------- */
 
 class Refused extends Error { why: LinkTrouble | 'moved' | 'none'; constructor(why: LinkTrouble | 'moved' | 'none') { super(why); this.why = why; } }
-let poll = 30;
-async function ask(k: Keys, method: 'GET' | 'PUT' | 'POST' | 'DELETE', o: { have?: string; base?: string; parts?: Uint8Array[]; me?: boolean } = {}) {
+let poll = 30, eager = false;
+/** While someone waits for the other device, it should show up at once. */
+export const waitForOther = (on: boolean) => { eager = on; if (on) void linkNow(); };
+async function ask(k: Keys, method: 'GET' | 'PUT' | 'POST' | 'DELETE', o: { have?: string; base?: string; parts?: Uint8Array[]; me?: boolean; /** Only looking: the server must not count this device yet. */ quiet?: boolean } = {}) {
   let r: Response;
   try {
     r = await fetch(`${relay.url}/v1/box/${k.box}${o.me ? '/me' : ''}`, {
       method, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60_000),
-      headers: { Authorization: `Bearer ${k.token}`, 'X-Device': k.tag, ...(o.have ? { 'X-Have': o.have } : {}), ...(o.base ? { 'X-Base': o.base } : {}) },
+      headers: { Authorization: `Bearer ${k.token}`, ...(o.quiet ? {} : { 'X-Device': k.tag }), ...(o.have ? { 'X-Have': o.have } : {}), ...(o.base ? { 'X-Base': o.base } : {}) },
       ...(o.parts ? { body: new Blob([join(o.parts) as BlobPart]) } : {}),
     });
     const n = Number(r.headers.get('X-Poll'));
@@ -68,9 +70,11 @@ async function round(answered: boolean): Promise<void> {
     if (knownAt !== row.rev) known = null;
     // Nothing changed here since we agreed, so our own content tells what lies there.
     if (!known && clean) known = learn(new Map(), before);
+    // Until it is clear that this device joins, the others must not take it for paired.
+    const quiet = !row.mark && !answered;
     let base = 'new', devices = 1;
     try {
-      const got = await ask(k, 'GET', { have: row.rev });
+      const got = await ask(k, 'GET', { have: row.rev, quiet });
       if (!got.parts) throw new Refused('failed');
       base = got.rev; count = got.count; devices = got.devices;
       if (got.parts.length) {
@@ -96,6 +100,7 @@ async function round(answered: boolean): Promise<void> {
     knownAt = rev;
     // The pairing may have been ended in another tab meanwhile.
     if ((await load())?.code !== row.code) return;
+    if (quiet && !fresh) again = true;
     await store({ ...row, rev, mark: print(now), last: Date.now(), devices });
     return void set({ trouble: null });
   }
@@ -124,7 +129,7 @@ export async function linkNow(answered = false): Promise<void> {
   set({ busy: false });
   const { trouble, on } = useLink.getState();
   if (again) { again = false; return linkNow(); }
-  if (on && trouble !== 'ended') plan(trouble ? Math.max(poll, 60) : poll);
+  if (on && trouble !== 'ended') plan(trouble ? Math.max(poll, 60) : eager && poll < 60 && useLink.getState().devices < 2 ? 4 : poll);
 }
 pairing.on = () => useLink.getState().on;
 pairing.answered = () => linkNow(true);
@@ -146,18 +151,20 @@ export async function startPairing(): Promise<boolean> {
   if (ok) plan(5);
   return ok;
 }
-/** Returns null if the text is no code at all. */
-export async function joinPairing(text: string): Promise<boolean | null> {
+/** Returns null if the text is no code at all, and 'ask' if the user first has to say what to do with two collections. */
+export async function joinPairing(text: string): Promise<boolean | 'ask' | null> {
   const secret = fromCode(text);
   if (!secret) return null;
   const ok = await enter(async () => {
-    const k = await keysOf(secret, await device()), got = await ask(k, 'GET');
+    const k = await keysOf(secret, await device()), got = await ask(k, 'GET', { quiet: true });
     if (!got.parts?.length) throw new Refused('failed');
     await unseal(got.parts[0]!, k);
     await store({ code: toCode(secret), rev: '', mark: '', last: null, devices: got.devices });
   });
-  if (ok) await linkNow();
-  return ok;
+  if (!ok) return false;
+  await linkNow();
+  if (useSync.getState().choice?.via === 'link') return 'ask';
+  return useLink.getState().on && !useLink.getState().trouble;
 }
 const forget = async () => { clearTimeout(timer); known = null; knownAt = ''; await db.meta.delete('link'); set({ ...off }); if (useSync.getState().choice?.via === 'link') useSync.setState({ choice: null }); };
 /** Only this device. The others go on, whether or not the server hears of it. */

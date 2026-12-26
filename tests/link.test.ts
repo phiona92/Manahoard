@@ -167,6 +167,25 @@ describe('paired devices', () => {
       await leavePairing();
     }
   });
+  it('do not count a device that only looked or gave up', async () => {
+    const p = await Peer.of(toCode(crypto.getRandomValues(new Uint8Array(16)))), code = toCode(new Uint8Array(16).fill(9));
+    p.k = await keysOf(fromCode(code)!, 'peer'); p.add('1');
+    await p.ask('PUT', { 'X-Base': 'new' }, join(await Promise.all(slices(p.s).map((x) => seal(x, p.k)))));
+    const seen = async () => (await p.ask('GET')).headers.get('X-Devices');
+    await add('8');
+    expect(await joinPairing(code)).toBe('ask');
+    expect(await seen()).toBe('1');
+    await linkNow(); expect(await seen()).toBe('1');
+    await leavePairing();
+    expect([await seen(), state(), useSync.getState().choice, await mine()]).toEqual(['1', [false, null], null, ['8']]);
+    expect(await joinPairing(code)).toBe('ask'); await choose('file');
+    expect(await seen()).toBe('2');
+    await leavePairing(); await clear();
+    expect(await joinPairing(code)).toBe(true);
+    await vi.waitFor(async () => expect(await seen()).toBe('2'));
+    expect(useLink.getState().devices).toBe(2);
+    await p.ask('DELETE');
+  });
   it('add up if told so', async () => {
     await add('1'); await startPairing();
     const { code } = useLink.getState();

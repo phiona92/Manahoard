@@ -534,6 +534,14 @@ details.add[open] { padding-bottom: 16px; }
 .nav-end svg { flex: none; width: 17px; height: 17px; color: var(--soft); }
 .nav svg.alarm-icon { color: #c98a10; display: block; }
 .first-panel { margin-top: 0; }
+.ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ways li { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.ways .btn { margin-top: 4px; }
+.waits { display: flex; gap: 9px; align-items: center; font-weight: 500; }
+.waits svg { animation: turn 1.6s linear infinite; }
+@keyframes turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .waits svg { animation: none; } }
+.by-hand { margin: 18px 0 8px; }
 .qr.small { width: min(240px, 100%); }
 .pair-code { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; word-spacing: .2em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }

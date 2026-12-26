@@ -8,7 +8,7 @@ import { num, t } from '../i18n.ts';
 import { close, locale, open, toast } from '../store.ts';
 import { isUninstalledIos, saveFile } from './actions.ts';
 import { Modal } from './controls.tsx';
-import { LinkPanel, needsHelp } from './Link.tsx';
+import { LinkChoice, LinkPanel, needsHelp } from './Link.tsx';
 
 export const when = (n: number) => new Date(n).toLocaleString(locale(), Date.now() - n < 72e6 ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
 /** Something was changed here that the file does not know yet. */
@@ -25,7 +25,7 @@ export function SyncItem() {
   const wrong = s.trouble || s.asleep || s.choice || needsHelp(link.trouble), last = Math.max(s.last ?? 0, link.last ?? 0);
   return (
     <button onClick={() => open({ type: 'sync' })}><FolderSync aria-hidden /><span>{t('sync')}</span>
-      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting && !link.on ? t('syncOpen') : last ? when(last) : ''}</em></button>
+      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting && !link.on ? t('syncOpen') : link.on && link.devices < 2 ? t('pairMissing') : last ? when(last) : ''}</em></button>
   );
 }
 
@@ -44,9 +44,13 @@ export function SyncDialog({ code }: { code?: string }) {
             : <><p className={s.trouble || !s.last ? 'soft' : 'fine'}>{!s.trouble && s.last && <Check aria-hidden />}{s.last ? t('syncLast', { d: when(s.last) }) : t('syncing')}</p>
               <button className="btn" disabled={s.busy} onClick={() => void syncNow()}><RefreshCw />{t('syncNow')}</button></>}
         </section>}
-        {s.mode === 'off' && folders && <section className={pair ? 'panel' : 'panel first-panel'}><h3>{t(pair ? 'syncCopyTitle' : 'syncPickTitle')}</h3><p>{t('syncPickHint')}</p><button className={pair ? 'btn' : 'btn primary'} onClick={() => void pickFolder()}>{t('syncPick')}</button></section>}
+        {s.mode === 'off' && !pair && folders && <section className="panel first-panel"><h3>{t('syncPickTitle')}</h3><p>{t('syncPickHint')}</p><button className="btn primary" onClick={() => void pickFolder()}>{t('syncPick')}</button></section>}
         {byFile && <ByFile />}
-        {s.mode === 'off' && (folders || pair) && <details className={pair ? 'panel' : ''}><summary>{t(pair ? 'syncByHand' : 'syncInstead')}</summary><ByFile /></details>}
+        {s.mode === 'off' && !pair && folders && <details><summary>{t('syncInstead')}</summary><ByFile /></details>}
+        {s.mode === 'off' && pair && <details className="panel"><summary>{t('syncMoreWays')}<span className="soft">{t('syncMoreFor')}</span></summary>
+          <p>{t('syncMoreText')}</p>
+          {folders && <section className="panel"><h3>{t('syncCopyTitle')}</h3><p>{t('syncPickHint')}</p><button className="btn" onClick={() => void pickFolder()}>{t('syncPick')}</button></section>}
+          <h3 className="by-hand">{t('syncByHand')}</h3><ByFile /></details>}
         {s.mode !== 'off' && <button className="btn full spaced" onClick={() => void disconnect()}>{t(s.mode === 'folder' ? 'syncOffFolder' : 'syncOffFile')}</button>}
       </>}
       {!pair && <p className="soft note apart">{t(folders ? 'syncOthers' : 'syncOthersPhone')}</p>}
@@ -56,11 +60,12 @@ export function SyncDialog({ code }: { code?: string }) {
 
 function Choice() {
   const c = useSync((s) => s.choice)!;
-  const [busy, setBusy] = useState(false), pair = c.via === 'link';
+  const [busy, setBusy] = useState(false);
   const go = async (how: 'both' | 'file') => { setBusy(true); await choose(how); toast(t('syncDone')); };
+  if (c.via === 'link') return <LinkChoice c={c} />;
   return (
-    <div className="hint flat"><p><b>{t(pair ? 'pairStrangers' : 'syncStrangers')}</b></p><p>{t(pair ? 'pairCounts' : 'syncCounts', { a: num(c.here), b: num(c.there) })}</p><p>{t(pair ? 'pairWhich' : 'syncWhich')}</p>
-      <div className="wrap"><button className="btn primary" disabled={busy} onClick={() => void go('file')}>{t(pair ? 'pairTake' : 'syncTakeFile', { n: num(c.there) })}</button><button className="btn" disabled={busy} onClick={() => void go('both')}>{t('syncTakeBoth', { n: num(c.both) })}</button></div></div>
+    <div className="hint flat"><p><b>{t('syncStrangers')}</b></p><p>{t('syncCounts', { a: num(c.here), b: num(c.there) })}</p><p>{t('syncWhich')}</p>
+      <div className="wrap"><button className="btn primary" disabled={busy} onClick={() => void go('file')}>{t('syncTakeFile', { n: num(c.there) })}</button><button className="btn" disabled={busy} onClick={() => void go('both')}>{t('syncTakeBoth', { n: num(c.both) })}</button></div></div>
   );
 }
 
