@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { FILE, isSyncFile, merge, newest, same, strangers } from '../domain/sync.ts';
+import { FILE, isNumbered, isSyncFile, merge, newest, print, same, strangers } from '../domain/sync.ts';
 import type { State } from '../domain/sync.ts';
 import { stockOf } from '../domain/stock.ts';
-import { absorb, adopt, db, readSnapshot, snapshot, useCollection } from './db.ts';
+import { absorb, adopt, db, readSnapshot, restore, snapshot, useCollection } from './db.ts';
 
 /**
  * Sync through one file in a folder that OneDrive, Google Drive, iCloud Drive or any other service keeps the same
@@ -18,12 +18,12 @@ const picker = () => (globalThis as { showDirectoryPicker?: Picker }).showDirect
 export const canPickFolder = () => !!picker();
 
 export type Trouble = 'badFile' | 'newFile' | 'gone' | 'failed';
-export interface Choice { file: State; here: number; there: number; both: number; via: 'folder' | 'file' }
+export interface Choice { file: State; here: number; there: number; both: number; via: 'folder' | 'file' | 'link'; /** The single files behind it, if picked by hand. */ files?: State[] }
 interface Sync {
   mode: 'off' | 'folder' | 'file'; folder: string;
   busy: boolean; /** The browser wants to be asked again before it opens the folder. */ asleep: boolean;
   trouble: Trouble | null; /** When this device last agreed with the file. */ last: number | null;
-  /** Latest change the file is known to have. */ mark: string;
+  /** What the file is known to hold, see `print`. */ mark: string;
   choice: Choice | null;
   /** The settings of the last visit have been read. */ known: boolean;
 }
@@ -35,20 +35,20 @@ let handle: Handle | null = null;
 let seen = new Map<string, string>();
 const stampOf = (f: File) => `${f.lastModified} ${f.size}`;
 const entries = (h: Handle) => h.values() as AsyncIterable<FileSystemHandle>;
-const cards = (s: State) => [...stockOf(s.moves).values()].reduce((n, x) => n + x.qty, 0);
+export const cardsIn = (s: State) => [...stockOf(s.moves).values()].reduce((n, x) => n + x.qty, 0);
 
 class Unreadable extends Error { why: Trouble; constructor(why: Trouble) { super(why); this.why = why; } }
 function parse(text: string): State {
   try { const d = readSnapshot(text); return { ...d, slots: d.slots ?? [] }; } catch (e) { throw new Unreadable((e as Error).message === 'version' ? 'newFile' : 'badFile'); }
 }
-async function local(): Promise<State> { const s = await snapshot(); return { ...s, slots: s.slots ?? [] }; }
+export async function local(): Promise<State> { const s = await snapshot(); return { ...s, slots: s.slots ?? [] }; }
 const remember = (mark: string) => { set({ mark, last: Date.now(), trouble: null }); return db.meta.bulkPut([{ key: 'syncMark', value: mark }, { key: 'syncLast', value: String(Date.now()) }]); };
 
 /* ---------- a folder ---------- */
 
-async function read(h: Handle): Promise<{ main: State | null; others: State[]; files: Map<string, string> }> {
+async function read(h: Handle): Promise<{ main: State | null; others: Map<string, State>; files: Map<string, string> }> {
   let main: State | null = null;
-  const others: State[] = [], files = new Map<string, string>();
+  const others = new Map<string, State>(), files = new Map<string, string>();
   for await (const f of entries(h)) {
     if (f.kind !== 'file' || !isSyncFile(f.name)) continue;
     const file = await (f as FileSystemFileHandle).getFile();
@@ -56,9 +56,20 @@ async function read(h: Handle): Promise<{ main: State | null; others: State[]; f
     // Empty means that another device is just creating it.
     if (!file.size) continue;
     if (f.name === FILE) main = parse(await file.text());
-    else if (seen.get(f.name) !== stampOf(file)) try { others.push(parse(await file.text())); } catch { /* not ours to judge */ }
+    else if (seen.get(f.name) !== stampOf(file)) try { others.set(f.name, parse(await file.text())); } catch { /* not ours to judge */ }
   }
   return { main, others, files };
+}
+/** Numbered copies go once the main file holds all they know. Copies with any other name may be someone's own backup. */
+async function tidy(h: Handle, now: State, others: Map<string, State>, files: Map<string, string>) {
+  for (const [name, s] of others) {
+    if (!isNumbered(name) || !same(merge(now, s), now)) continue;
+    try {
+      if (stampOf(await (await h.getFileHandle(name)).getFile()) !== files.get(name)) continue;
+      await h.removeEntry(name);
+      files.delete(name);
+    } catch { /* it stays, which does no harm */ }
+  }
 }
 const unchanged = async (h: Handle) => {
   let n = 0;
@@ -73,12 +84,12 @@ const unchanged = async (h: Handle) => {
 async function folderRound(h: Handle): Promise<void> {
   // Someone may save while we read; then the round starts over.
   for (let i = 0; i < 3; i++) {
-    if (newest(await local()) === useSync.getState().mark && await unchanged(h)) return void await remember(useSync.getState().mark);
+    if (print(await local()) === useSync.getState().mark && await unchanged(h)) return void await remember(useSync.getState().mark);
     const { main, others, files } = await read(h);
-    const there = [main, ...others].filter((x) => !!x).reduce<State | null>((a, b) => (a ? merge(a, b) : b), null);
+    const there = [main, ...others.values()].filter((x) => !!x).reduce<State | null>((a, b) => (a ? merge(a, b) : b), null);
     if (there) {
       const here = await local();
-      if (!useSync.getState().mark && strangers(here, there)) return set({ choice: { file: there, here: cards(here), there: cards(there), both: cards(merge(here, there)), via: 'folder' } });
+      if (!useSync.getState().mark && strangers(here, there)) return set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(merge(here, there)), via: 'folder' } });
       await absorb(there);
     }
     const now = await local();
@@ -90,8 +101,9 @@ async function folderRound(h: Handle): Promise<void> {
       try { await w.write(JSON.stringify(now)); await w.close(); } catch (e) { await w.abort().catch(() => undefined); throw e; }
       files.set(FILE, stampOf(await target.getFile()));
     }
+    await tidy(h, now, others, files);
     seen = files;
-    return void await remember(newest(now));
+    return void await remember(print(now));
   }
 }
 
@@ -142,18 +154,19 @@ export async function openFiles(files: File[]): Promise<'even' | 'ahead' | null>
     for (const f of files) all.push(parse(await f.text()));
     const there = all.reduce((a, b) => merge(a, b));
     const here = await local();
-    if (!useSync.getState().mark && strangers(here, there)) { set({ choice: { file: there, here: cards(here), there: cards(there), both: cards(merge(here, there)), via: 'file' } }); return null; }
-    return await take(there, files.length > 1);
+    if (!useSync.getState().mark && strangers(here, there)) { set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(merge(here, there)), via: 'file', files: all } }); return null; }
+    return await take(there, all);
   } catch (e) {
     set({ trouble: e instanceof Unreadable ? e.why : 'failed' });
     return null;
   } finally { set({ busy: false }); }
 }
-async function take(there: State, several = false): Promise<'even' | 'ahead'> {
+async function take(there: State, files: State[]): Promise<'even' | 'ahead'> {
   await absorb(there);
   await useFile();
   const now = await local();
-  if (!several && same(now, there)) { await remember(newest(now)); return 'even'; }
+  // One file that knows everything is enough, whatever lies next to it.
+  if (files.some((f) => same(now, f))) { await remember(print(now)); return 'even'; }
   // Known to the file is what it held; the rest is waiting to be saved.
   await db.meta.bulkPut([{ key: 'syncMark', value: '-' }]);
   set({ mark: '-' });
@@ -165,20 +178,25 @@ async function useFile() {
 /** What to save, prepared ahead: a share sheet only opens right after a tap. */
 export async function pack(): Promise<{ text: string; mark: string }> {
   const s = await local();
-  return { text: JSON.stringify(s), mark: newest(s) };
+  return { text: JSON.stringify(s), mark: print(s) };
 }
 export async function saved(mark: string) { await useFile(); await remember(mark); }
 
-/* ---------- both ---------- */
+/* ---------- all ways ---------- */
+
+/** Pairing, if this build has it. It registers itself, so nothing here depends on it. */
+export const pairing: { on: () => boolean; /** The user has said what to do with two different collections. */ answered: () => Promise<void> } = { on: () => false, answered: () => Promise.resolve() };
 
 export async function choose(how: 'both' | 'file'): Promise<'even' | 'ahead' | null> {
   const c = useSync.getState().choice;
   if (!c) return null;
-  if (how === 'file') await adopt(c.file); else await absorb(c.file);
-  const via = c.via;
+  const via = c.via, elsewhere = via === 'link' ? useSync.getState().mode !== 'off' : pairing.on();
+  // Another way still holds the cards given up here and would bring them back. As a restored state the new one wins there, too.
+  if (how === 'both') await absorb(c.file); else if (elsewhere) await restore({ app: 'manahoard', v: 1, at: '', ...c.file }); else await adopt(c.file);
   // Any mark but none: the question has been answered.
+  if (via === 'link') { set({ choice: null }); await pairing.answered(); return null; }
   set({ choice: null, mark: '-' });
-  if (via === 'file') return take(c.file);
+  if (via === 'file') return take(c.file, c.files ?? [c.file]);
   await syncNow();
   return null;
 }
@@ -196,11 +214,14 @@ export async function startSync() {
   started = true;
   const [mode, folder, mark, last] = await db.meta.bulkGet(['syncMode', 'syncFolder', 'syncMark', 'syncLast']);
   handle = (folder?.handle as Handle | undefined) ?? null;
+  const s = await local();
+  // Until December 2026 the mark was the time of the latest change.
+  if (mark && mark.value === newest(s)) mark.value = print(s);
   set({ mode: (mode?.value as Sync['mode'] | undefined) ?? 'off', folder: folder?.value ?? '', mark: mark?.value ?? '', last: last ? Number(last.value) : null, known: true });
   void syncNow();
   let timer: ReturnType<typeof setTimeout>;
   useCollection.subscribe((c, old) => {
-    if (c.newest === old.newest || c.newest === useSync.getState().mark) return;
+    if (c.print === old.print || c.print === useSync.getState().mark) return;
     clearTimeout(timer);
     timer = setTimeout(() => void syncNow(), 1500);
   });

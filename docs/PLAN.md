@@ -134,10 +134,12 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 
 **Preise** kommen von Cardmarket über die Scryfall-Exporte. Eine GitHub Action baut daraus täglich eine eigene Datei von rund 0,3 MB, die App lädt nur diese. Kein Nutzer fragt Scryfall einzeln ab. Einen Preisverlauf gibt es wie im Auftrag nicht.
 
-**Cloud:** OneDrive, Google Drive und iCloud Drive laufen über denselben Weg, ohne Konto in der App und ohne Registrierung.
-1. **Computer mit Chrome oder Edge, Android ab Chrome 132:** Ordner auswählen, danach gleicht die App von selbst ab, solange sie offen ist.
-2. **iPhone, iPad, Firefox, Safari:** Kein Browser darf dort Ordner öffnen. Die Datei wird über „Dateien“ geöffnet und gesichert.
-3. **Direkter Zugang** wäre der einzige Weg ohne Handgriffe am iPhone. Er ist nicht gebaut: Microsoft verlangt seit Juni 2024 ein eigenes Verzeichnis (Azure-Konto), Google gibt reinen Webseiten nur kurzlebige Zugänge, die ein Tipp erneuern muss, und Apple verlangt ein bezahltes Entwicklerkonto.
+**Synchronisation** hat drei Wege, die sich auf einem Gerät auch kombinieren lassen:
+1. **Kopplung,** der Standard für alle Geräte: einmal einen Code scannen, danach gleichen sich die Geräte über einen kleinen Server ab, solange die App offen ist. Er sieht nur verschlüsselte Teile. Aufbau, Betrieb und Abschalten stehen in `server/README.md`.
+2. **Ordner** am Computer mit Chrome oder Edge und auf Android ab Chrome 132: eine lesbare Kopie in OneDrive, Google Drive oder iCloud Drive, ohne Konto in der App.
+3. **Datei von Hand,** überall. Auf dem iPhone kann die App keine Datei überschreiben; legt iOS nummerierte Kopien an, führt der Computer sie zusammen und räumt sie weg.
+
+Direkte Anmeldungen bei OneDrive oder Google Drive gibt es nicht: In einer Web-App bräuchten auch sie den Server, weil Microsoft Browser-Apps nach 24 Stunden neu anmelden lässt und Google ihnen nur kurzlebige Zugänge gibt. Sinnvoll würden sie mit einer App aus dem Store, dort geht es ohne Server, und iCloud käme dazu.
 
 ## 8. Phasen
 
@@ -152,6 +154,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 | 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, Sammlernummer, Set, Sprache, Foil und The List liest er ab Jahrgang 2014 ✓, Deck per Scan prüfen ✓, Einsortier-Modus ✓, Nummern der Karten von 1998 bis 2014 ✓ | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
 | 7 ✓ | Analyse eines Decks: Brackets, Combos, Manafarben, was raus kann, weitere Formate. Dazu Mulligans und Tauschen mit eigenen Preisen | Erledigt: gegen 206 Precons geprüft, am iPhone noch nicht getestet |
+| 8 | Kopplung per Code über einen eigenen kleinen Server | Gebaut: zwei Browser gegeneinander, Server in Cloudflares Laufzeit. Am iPhone und online noch nicht getestet |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.
 

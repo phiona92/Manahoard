@@ -20,7 +20,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Sort a pile: the scanner says for every card which deck lacks it or which folder holds its set
 - Browse by set, and change or move many cards at once
 - Send a deck to [Overboard](https://phiona92.github.io/Overboard/), which finds every token it can make
-- Sync between devices through a file in your own OneDrive, Google Drive or iCloud Drive: by itself in Chrome and Edge on computers, by hand on iPhones
+- Sync between devices: pair them once with a code, and they keep up with each other through a small server that only sees encrypted data (see [server](server/README.md)). Or keep a copy in your own OneDrive, Google Drive or iCloud Drive: by itself in Chrome and Edge on computers, by hand elsewhere
 - Import CSV files and plain lists from other apps
 - Export as CSV (compatible with other apps) or text, and full backups
 - Current Cardmarket prices, updated daily

@@ -534,6 +534,8 @@ details.add[open] { padding-bottom: 16px; }
 .nav-end svg { flex: none; width: 17px; height: 17px; color: var(--soft); }
 .nav svg.alarm-icon { color: #c98a10; display: block; }
 .first-panel { margin-top: 0; }
+.qr.small { width: min(240px, 100%); }
+.pair-code { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; word-spacing: .2em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .steps li { display: grid; gap: 8px; justify-items: start; }
 .modal .soft.note.apart { margin: 16px 0 0; }

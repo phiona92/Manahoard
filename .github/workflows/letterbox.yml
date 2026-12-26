@@ -1,0 +1,79 @@
+name: Publish the pairing server
+
+# By hand only: the server rarely changes. What to prepare is in server/README.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: letterbox
+
+jobs:
+  # Runs foreign packages, so it gets to see no secrets.
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npx vitest run tests/hub.test.ts tests/link.test.ts
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    # Holds the secrets and only gives them to main, see server/README.md.
+    environment: letterbox
+    env:
+      WRANGLER: wrangler@4.177.0
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Is everything there?
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN: ${{ secrets.LETTERBOX_ADMIN }}
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ADMIN; do
+            [ -n "${!name}" ] || { echo "::error::A secret is missing, see server/README.md."; exit 1; }
+          done
+          [ ${#ADMIN} -ge 16 ] || { echo "::error::LETTERBOX_ADMIN needs at least 16 characters."; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # The server itself needs no packages, so only Cloudflare's own tool runs beside the secrets.
+      - name: Publish
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN: ${{ secrets.LETTERBOX_ADMIN }}
+        run: |
+          set -o pipefail
+          npx --yes "$WRANGLER" deploy | tee deploy.log
+          printf %s "$ADMIN" | npx --yes "$WRANGLER" secret put ADMIN
+      - name: Does it answer?
+        working-directory: server
+        env:
+          ADMIN: ${{ secrets.LETTERBOX_ADMIN }}
+        run: |
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          [ -n "$url" ] || { echo "::error::No address found in the output above."; exit 1; }
+          # A new address and a new password take a moment to arrive everywhere.
+          for i in $(seq 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN" "$url/v1/admin" || true)
+            [ "$code" = 200 ] && break
+            sleep 10
+          done
+          [ "$code" = 200 ] || { echo "::error::The server answers with $code. If it is 503, set PLACE in server/wrangler.jsonc to an empty text and try again."; exit 1; }
+          echo "Address for the variable RELAY_URL: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Overview: $url/admin" >> "$GITHUB_STEP_SUMMARY"
