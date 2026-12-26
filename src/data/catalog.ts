@@ -277,14 +277,26 @@ export class Catalog {
     return ids.map((id) => { const b = base.get(id); if (!b) return null; const { lang: _, ...row } = b; return { ...row, img: row.img > 0 }; });
   }
 
+  private named = new Map<string, number | null>();
+  /** Cards by their exact name; a token only if nothing else is called that. There is no index for names, so every search reads the whole catalogue: once for all names, not once for each. */
+  private exactly(names: string[]): (name: string) => number | null {
+    const open = [...new Set(names)].filter((n) => !this.named.has(n));
+    for (let i = 0; i < open.length; i += 500) {
+      const some = open.slice(i, i + 500);
+      for (const n of some) this.named.set(n, null);
+      for (const [name, o] of this.db.selectArrays(`SELECT name, id FROM main.oracle WHERE name IN (${some.map(() => '?').join()}) ORDER BY kind DESC, id DESC`, some) as [string, number][]) this.named.set(name, o);
+    }
+    return (n) => this.named.get(n) ?? null;
+  }
+
   /** What a deck needs to know about its cards. */
   facts(names: string[], prefer: string): Facts[] {
     const l = this.langs.includes(prefer) ? prefer : null;
     const st = this.db.prepare(`SELECT o.id o, o.name, o.type, o.text, o.kw, o.mana, o.mv, o.ci, o.legal, o.gc, o.commander, ${l ? 'c.name' : 'NULL'} local, ${l ? 'c.type' : 'NULL'} localType,
-      ${l ? 'ifnull(b.p, o.best)' : 'o.best'} p FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.best b ON b.o = o.id` : ''} WHERE o.name = ? AND o.kind < 2 ORDER BY o.kind LIMIT 1`);
+      ${l ? 'ifnull(b.p, o.best)' : 'o.best'} p FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.best b ON b.o = o.id` : ''} WHERE o.id = ? AND o.kind < 2`);
     try {
-      return names.flatMap((name): Facts[] => {
-        st.bind([name]);
+      const id = this.exactly(names), found = names.flatMap((name): Facts[] => {
+        st.bind([id(name)]);
         const r = st.step() ? (st.get({}) as unknown as { o: number; name: string; type: string; text: string; kw: string; mana: string; mv: number; ci: number; legal: string; gc: number; commander: number; local: string | null; localType: string | null; p: number }) : null;
         st.reset();
         if (!r) return [];
@@ -294,10 +306,13 @@ export class Catalog {
           name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal[0]!, gc: !!r.gc, leads: !!r.commander,
           partner: /Partner|Choose a background|Friends forever|Doctor's companion/i.test(r.kw) || /Background|Time Lord Doctor/.test(r.type),
           limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
-          o: r.o, p: r.p, sid: this.rows([r.o], [r.p], prefer)[0]?.sid ?? '', eur: eur.length ? Math.min(...eur) : null,
+          o: r.o, p: r.p, sid: '', eur: eur.length ? Math.min(...eur) : null,
           tokens: this.all('SELECT t.name, t.pt FROM main.makes m JOIN main.oracle t ON t.id = m.token WHERE m.o = ? ORDER BY t.name', [r.o]),
         }];
       });
+      // All pictures with one statement instead of preparing one for each card.
+      const sids = new Map(this.rows(found.map((x) => x.o), found.map((x) => x.p), prefer).map((r) => [r.o, r.sid]));
+      return found.map((x) => ({ ...x, sid: sids.get(x.o) ?? '' }));
     } finally { st.finalize(); }
   }
 
@@ -408,13 +423,16 @@ export class Catalog {
     const free = `SELECT x.o, min(x.p) p, sum(CASE WHEN y.kind IN ('deck','lent') OR y.traits LIKE '%proxy%' THEN 0 ELSE max(0, y.qty - y.planned) END) free FROM own.tile x JOIN own.stack y ON y.i = x.i WHERE x.o IS NOT NULL GROUP BY x.o`;
     const sql = `SELECT o.id o, ifnull(f.p, o.best) p, o.name, ${l ? 'c.name' : 'NULL'} local, o.type, ${l ? 'c.type' : 'NULL'} "localType", o.text, o.kw, o.mana, o.mv, o.ci, substr(o.legal,1,1) legal, o.gc, o.commander leads, o.rank, ifnull(f.free,0) free
       FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id` : ''} ${names ? 'LEFT ' : ''}JOIN (${free}) f ON f.o = o.id WHERE o.kind < 2`;
-    const rows = names ? names.flatMap((n) => this.all<Info>(`${sql} AND o.name = ? ORDER BY o.kind LIMIT 1`, [n])) : this.all<Info>(sql);
+    const id = names && this.exactly(names), ids = names?.flatMap((n) => id!(n) ?? []);
+    let rows = this.all<Info>(ids ? `${sql} AND o.id IN (${ids.join(',')})` : sql);
+    if (ids) { const at = new Map(rows.map((r) => [r.o, r])); rows = ids.flatMap((o) => at.get(o) ?? []); }
     return rows.map((r) => ({ ...r, gc: !!r.gc, leads: !!r.leads }));
   }
   /** For the wish list: the printing asked for, or else the cheapest one of the card. */
   offers(list: { name: string; set?: string; cn?: string }[], prefer: string): (Row & { owned: number })[] {
+    const id = this.exactly(list.map((x) => x.name));
     return list.flatMap((x) => {
-      const o = this.db.selectValue('SELECT id FROM main.oracle WHERE name = ? ORDER BY kind LIMIT 1', [x.name]) as number | undefined;
+      const o = id(x.name);
       if (!o) return [];
       const exact = x.set && x.cn ? this.print(x.set, x.cn) : null;
       const p = exact?.o === o ? exact.p : (this.db.selectValue('SELECT p.id FROM main.print p WHERE p.o = ? ORDER BY eur(p.id, NULL) NULLS LAST, p.ord LIMIT 1', [o]) as number);

@@ -183,6 +183,8 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Sprache beim Deckimport:** Wer „Ich habe die Karten“ wählt, bestimmt auch ihre Sprache. Vorgeschlagen wird die zuletzt gescannte, bei Precons nur, wenn es das Deck in ihr gab, sonst Englisch. Andere Sprachen bleiben mit Hinweis wählbar. Die Angaben stammen aus der Precon-Quelle und passen zu Scryfall: Von 626 Decks mit Angabe „Deutsch“ haben 560 zu über 90 % deutsche Auflagen. Abweichungen sind etwa Challenger Decks, die nur englisch erschienen. Nennt eine eingefügte Liste die Sprache einer Karte, gilt diese.
 - **Precons werden beim Bauen geprüft:** Kennt Scryfall eine Karte nicht oder hat ein Commander-Deck nicht genau 100 Karten samt Commander, fällt das Deck weg. Am 25.12.2026 fiel keines weg. Fällt die Quelle aus, bleiben die Decks vom Vortag, und die Preise erscheinen trotzdem.
 - **Ein Precon ist eine Textliste** mit Auflage und Foil und nimmt denselben Weg wie eine eingefügte. Nicht dabei sind Jumpstart, Secret Lair Drops ohne Deck, Landpakete, Willkommensdecks und rein digitale Decks.
+- **Kartennamen sucht der Katalog gesammelt.** Einen Index für Namen gibt es nicht, jede Suche liest alle 38.500 Karten. Ein Commander-Deck fragte bisher jeden Namen einzeln ab. Das kostete hier rund 1,2 s, am Handy ein Mehrfaches, und so lange wartete auch die nächste Seite. Mit einer Abfrage für alle Namen sind es unter 0,1 s.
+- **Ergebnisse der letzten zwölf Ansichten** behält die App, bis sich Karten, Decks oder Preise ändern. Zurück und Wischen zeigen sie sofort, auch wenn der Worker noch rechnet.
 
 ## Noch zu prüfen
 
