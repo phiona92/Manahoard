@@ -122,6 +122,13 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
   return { decks: states, planned, short };
 }
 
+/** The printing to show for a line of a list: one that lies in the deck, else one from elsewhere in the collection, else the one the list names. */
+export function printOf(s: Pick<Slot, 'deck' | 'name' | 'pin'>, stock: Iterable<Stack>): { set: string; cn: string } | undefined {
+  const rank = (x: Stack) => (x.loc === s.deck ? 0 : 2) + (s.pin && x.set === s.pin.set && x.cn === s.pin.cn ? 0 : 1);
+  const [best] = [...stock].filter((x) => x.qty > 0 && x.name === s.name).sort((a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1));
+  return best ? { set: best.set, cn: best.cn } : s.pin;
+}
+
 /* ---------- what the rules say ---------- */
 
 /** What the catalogue knows about a card that matters for a deck. */

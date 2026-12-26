@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allocate, canShare, checkCommander, checkFormat, curve, deckText, formatOf, groupOf, isBasic, sharing, slot } from '../src/domain/decks.ts';
+import { allocate, canShare, checkCommander, checkFormat, curve, deckText, formatOf, groupOf, isBasic, printOf, sharing, slot } from '../src/domain/decks.ts';
 import type { Board, Facts, Format, Slot } from '../src/domain/decks.ts';
 import { deckSlots, readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
@@ -40,6 +40,14 @@ describe('who gets which card', () => {
   it('does not call a copy busy that it already offers', () => {
     const a = run([...list('A', ['Ring', 2]), ...list('B', ['Bolt'])], own(['Ring', 'B'], ['Bolt', 'B']), places(deck('A'), deck('B')));
     expect(row(a, 'A', 'Ring')).toEqual([0, ['1 B'], [], 1]);
+  });
+  it('shows the printing that is in the deck, then one owned elsewhere, then the one the list names', () => {
+    const s = { deck: 'A', name: 'Ring', pin: { set: 'aaa', cn: '3' } };
+    expect(printOf(s, own(['Ring', 'box', 1, '', '3'], ['Ring', 'A', 1, '', '9']).values())).toEqual({ set: 'aaa', cn: '9' });
+    expect(printOf(s, own(['Ring', 'A', 1, '', '1'], ['Ring', 'A', 1, '', '3']).values())).toEqual(s.pin);
+    expect(printOf(s, own(['Ring', 'box', 1, '', '9'], ['Bolt', 'A', 1, '', '1']).values())).toEqual({ set: 'aaa', cn: '9' });
+    expect(printOf(s, [])).toEqual(s.pin);
+    expect(printOf({ deck: 'A', name: 'Ring' }, [])).toBeUndefined();
   });
   it('leaves decks without a list alone', () => {
     const a = run(list('A', ['Ring']), own(['Ring', 'B']), places(deck('A'), deck('B')));

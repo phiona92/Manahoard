@@ -431,6 +431,9 @@ details.add[open] { padding-bottom: 16px; }
   .detail.adding .detail-art { text-align: left; justify-items: start; align-content: start; grid-column: 1 / -1; grid-template-columns: 104px 1fr; }
   .detail.adding .detail-art .art { width: 104px; }
   .detail.adding .detail-text { grid-column: 1 / -1; }
+  /* What the deck has of the card should be in view without scrolling. */
+  .detail.decked .detail-art { text-align: left; justify-items: start; grid-template-columns: 132px minmax(0, 1fr); gap: 8px 14px; }
+  .detail.decked .detail-art .art { width: 132px; grid-row: 1 / span 4; }
   .foot.sticky { margin-inline: -16px; padding-inline: 16px; }
   .top { gap: 8px; }
 }
@@ -498,6 +501,11 @@ details.add[open] { padding-bottom: 16px; }
 .where-list span { flex: 1; display: grid; font-weight: 500; }
 .where-list em { font-style: normal; font-size: 13px; font-weight: 400; color: var(--soft); }
 .where-list .miss { color: var(--bad); }
+.in-deck.panel { margin: 0; padding: 12px 16px 16px; }
+.in-deck-head { display: flex; align-items: center; gap: 10px; }
+.in-deck-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-deck .where-list li { min-height: 44px; border-bottom: 0; border-top: 1px solid var(--rule); }
+.in-deck .fields { margin: 0; padding-top: 12px; border-top: 1px solid var(--rule); }
 .menu-list { display: grid; gap: 8px; }
 .menu-list > .btn { justify-content: flex-start; }
 .order { list-style: none; margin: 12px 0 0; padding: 0; }

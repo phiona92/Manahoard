@@ -1,5 +1,6 @@
 import { Check, ChevronUp, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCollection } from '../data/db.ts';
 import { UNSORTED } from '../domain/stock.ts';
@@ -19,7 +20,7 @@ import { Mana, Modal } from './controls.tsx';
 
 const SHOWN = 24;
 
-export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: number; p: number; prefer: string; adding?: boolean; /** Where added cards go, if that is already known. */ place?: string; onOpen: (o: number, p: number) => void; onClose: () => void }) {
+export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, onOpen, onClose }: { o: number; p: number; prefer: string; adding?: boolean; /** Where added cards go, if that is already known. */ place?: string; /** Printing to begin with; goes before `p`. */ seen?: { set: string; cn: string }; /** What a deck has to say about the card. */ deck?: ReactNode; back?: () => void; onOpen: (o: number, p: number) => void; onClose: () => void }) {
   const [c, setCard] = useState<Card | null>(null);
   const [back, setBack] = useState(false);
   const [all, setAll] = useState(false);
@@ -30,7 +31,7 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
   if (!c) return null;
   const local = c.local.find((x) => x.lang === prefer);
   const name = local?.name ?? c.name;
-  const print = c.prints.find((x) => x.p === p) ?? c.prints[0]!;
+  const print = (seen && c.prints.find((x) => x.set === seen.set && x.cn === seen.cn)) ?? c.prints.find((x) => x.p === p) ?? c.prints[0]!;
   const inLang = (x: PrintRow) => x.langs.find((l) => l.lang === prefer && l.img > 0);
   const own = inLang(print);
   const translated = print.langs.some((l) => l.lang === prefer);
@@ -39,8 +40,8 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
   // The versions of the set at hand come first; they are what one wants to compare.
   const sorted = [...c.prints].sort((a, b) => Number(b.set === print.set) - Number(a.set === print.set)), list = all ? sorted : sorted.slice(0, SHOWN);
   return (
-    <Modal wide foot={<div className="add-bar" ref={setFoot} />} back={adding ? () => open({ type: 'add', text: useUi.getState().addText, place, from: 'new' }) : undefined} title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
-      <div className={adding ? 'detail adding' : 'detail'}>
+    <Modal wide foot={<div className="add-bar" ref={setFoot} />} back={adding ? () => open({ type: 'add', text: useUi.getState().addText, place, from: 'new' }) : goBack} title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
+      <div className={adding ? 'detail adding' : deck ? 'detail decked' : 'detail'}>
         <div className="detail-art">
           <CardArt sid={own?.sid ?? print.sid} name={name} type={local?.type || c.type} size="display" back={back && !!(print.flags & FLAG.backFace)} img={!!own || print.img > 0} />
           {(print.flags & FLAG.backFace) !== 0 && <button className="btn" onClick={() => setBack(!back)}><RotateCw />{t('turn')}</button>}
@@ -49,13 +50,14 @@ export function Detail({ o, p, prefer, adding, place, onOpen, onClose }: { o: nu
           {!own && translated && print.img > 0 && <p className="soft">{t('pictureIn', { l: langName(prefer) })}</p>}
         </div>
         <div className="detail-text">
+          {deck}
           <p className="type">{local?.type || c.type}{c.pt && <b>{c.pt}</b>}<span className="cost"><Mana text={c.mana} /></span></p>
           {texts.map((x, i) => <p key={i} className="rules"><Mana text={x} /></p>)}
           <p className="tags">
             {c.gc && <span className="tag warn">{t('gameChanger')}</span>}
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
-          <AddBox key={print.p} foot={foot} into={place} adding={adding} print={print} name={c.name} label={name} lang={own ? prefer : 'en'} />
+          <AddBox key={print.p} foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">
@@ -79,7 +81,7 @@ function Price({ x }: { x: PrintRow }) {
 }
 
 /** Puts copies of the shown print into the collection. The button lives in the foot of the dialog, always in reach. */
-function AddBox({ print, name, label, lang, adding, foot, into }: { into?: string; adding?: boolean; foot: HTMLElement | null; print: PrintRow; name: string; label: string; lang: string }) {
+function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: string; adding?: boolean; foot: HTMLElement | null; print: PrintRow; /** Every printing of the card. */ all: PrintRow[]; name: string; label: string; lang: string }) {
   const { places, tiles } = useCollection();
   const target = usePrefs((s) => s.target);
   const finishes = (['nonfoil', 'foil', 'etched'] as Finish[]).filter((f) => print.flags & FLAG[f]);
@@ -87,16 +89,18 @@ function AddBox({ print, name, label, lang, adding, foot, into }: { into?: strin
   const [done, setDone] = useState(false);
   const [v, set] = useState<{ lang: string; finish: Finish; cond: Condition; traits: Trait[] }>({ lang, finish: finishes[0] ?? 'nonfoil', cond: 'NM', traits: [] });
   const [more, setMore] = useState(false);
-  const [to, setTo] = useState(into);
+  const [chosen, setTo] = useState<string>(), to = chosen ?? into;
   const loc = to && places.has(to) ? to : places.has(target) ? target : UNSORTED.id;
-  const have = tiles.filter((x) => x.set === print.set && x.cn === print.cn).reduce((k, x) => k + x.qty, 0);
+  const count = (of: PrintRow[]) => { const keys = new Set(of.map((x) => `${x.set}/${x.cn}`)); return tiles.reduce((k, x) => k + (keys.has(`${x.set}/${x.cn}`) ? x.qty : 0), 0); };
+  // Whoever owns the card in another printing does own it.
+  const have = count([print]), total = count(all);
   useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1600); return () => clearTimeout(id); }, [done, have]);
   const go = async () => { await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
   return <>
     {foot && createPortal(<>
       {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
         <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div></div>}
-      <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{have ? t('owned', { n: num(have) }) : t('notOwned')}</em></button>
+      <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{!total ? t('notOwned') : have === total ? t('owned', { n: num(have) }) : have ? t('ownedSome', { n: num(total), m: num(have) }) : t('ownedOther', { n: num(total) })}</em></button>
       <span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output aria-label={t('copies')}>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span>
       <button className="btn primary" onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
     </>, foot)}
