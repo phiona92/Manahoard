@@ -128,7 +128,7 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
 export interface Facts {
   name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number;
   /** One letter per format, in the order of FORMATS: l legal, b banned, n not legal, r restricted. */ legal: string;
-  gc: boolean; leads: boolean; /** With whom it may share the command zone, see `sharing`; empty if with nobody. */ partner: string; /** Has every creature type. */ changeling: boolean; /** Copies a deck may hold. */ limit: number;
+  gc: boolean; leads: boolean; /** With whom it may share the command zone, see `sharing`; empty if with nobody. */ partner: string; /** Has every creature type. */ changeling: boolean; /** Locks everybody out of their lands; gives extra turns. For the brackets. */ denies: boolean; turns: boolean; /** Copies a deck may hold. */ limit: number;
   o: number; p: number; sid: string; eur: number | null; tokens: { name: string; pt: string }[];
 }
 /** What a commander says about a second one: "partner", "with <name>", "choose", "background", "companion", "doctor", or its own kind of partner such as "Friends forever". */

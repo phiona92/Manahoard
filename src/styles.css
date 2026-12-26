@@ -785,3 +785,15 @@ svg.alarm-icon { color: #c98a10; }
   .doctor-top .switch { flex: 1 0 100%; } .doctor-top .switch button { flex: 1; }
   .deck-sides .switch button { padding: 0 6px; }
 }
+.combos li { border-top: 1px solid var(--rule); }
+.combos a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; color: inherit; text-decoration: none; }
+.combos a > span { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--soft); } .combos b { font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.combos svg { flex: none; width: 17px; height: 17px; color: var(--faint); }
+@media (hover: hover) { .combos a:hover b { text-decoration: underline; } }
+.bracket { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.bracket ul { display: grid; gap: 7px; } .bracket li { display: flex; gap: 9px; align-items: baseline; } .bracket .tag { flex: none; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+.near .tag { white-space: normal; }
+.near-text { margin-bottom: 12px; }
+.panel p a, .modal p a { color: var(--link); }
+.modal .toast { white-space: normal; } .modal .toast span { padding: 6px 0; line-height: 1.3; }
+@media (pointer: coarse) { .switch button { min-height: 44px; } }

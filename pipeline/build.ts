@@ -18,6 +18,7 @@ import { SCHEMA, packPrices, packScan, unpackScan } from '../src/data/schema.ts'
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
 import { RECIPE, WORDS } from '../scanner/hash.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
+import { fetchCombos } from './combos.ts';
 import { fingerprints } from './scan.ts';
 import type { SfCard } from './convert.ts';
 import { PRECONS_URL, lookup, precons } from './precons.ts';
@@ -99,6 +100,39 @@ async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
   return out;
 }
 
+/** A file of the copy that is online, by its place in the manifest. */
+async function online(key: 'decks' | 'combos'): Promise<CatalogFile | undefined> {
+  if (!reuse) return undefined;
+  try {
+    const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
+    const f = ((await (await fetch(new URL('manifest.json', base), { headers })).json()) as Manifest)[key];
+    if (!f) return undefined;
+    const b = new Uint8Array(await (await fetch(new URL(f.name, base), { headers })).arrayBuffer());
+    if (createHash('sha256').update(b).digest('hex') !== f.sha256) return undefined;
+    writeFileSync(`${OUT}/${f.name}`, b);
+    return f;
+  } catch { return undefined; }
+}
+
+/** Combos are fetched as rarely as the catalogue is built: the file is large, and its owners pay for it. */
+async function comboBook(core: DatabaseSync): Promise<CatalogFile | undefined> {
+  const kept = old && await online('combos');
+  if (kept) return kept;
+  try {
+    const path = `${TMP}/combos.json`;
+    if (!existsSync(path) || Date.now() - statSync(path).mtimeMs > 72e6) {
+      const book = await fetchCombos(core, headers);
+      if (book.combos.length < 5000) throw new Error(`only ${book.combos.length} combos are usable`);
+      writeFileSync(path, JSON.stringify(book));
+      console.log(`${book.combos.length} combos of ${book.cards.length} cards`);
+    }
+    return publish('combos', readFileSync(path));
+  } catch (e) {
+    console.warn(`::warning::No new combos: ${e instanceof Error ? e.message : e}`);
+    return online('combos');
+  }
+}
+
 /** Decks as they are sold. They are an extra: if the source is down, yesterday's stay, and prices still go out. */
 async function sold(core: DatabaseSync): Promise<CatalogFile | undefined> {
   try {
@@ -115,16 +149,7 @@ async function sold(core: DatabaseSync): Promise<CatalogFile | undefined> {
   } catch (e) {
     console.warn(`::warning::No new list of decks: ${e instanceof Error ? e.message : e}`);
   }
-  if (!reuse) return undefined;
-  try {
-    const base = new URL('data/', reuse.endsWith('/') ? reuse : `${reuse}/`);
-    const f = ((await (await fetch(new URL('manifest.json', base), { headers })).json()) as Manifest).decks;
-    if (!f) return undefined;
-    const b = new Uint8Array(await (await fetch(new URL(f.name, base), { headers })).arrayBuffer());
-    if (createHash('sha256').update(b).digest('hex') !== f.sha256) return undefined;
-    writeFileSync(`${OUT}/${f.name}`, b);
-    return f;
-  } catch { return undefined; }
+  return online('decks');
 }
 
 mkdirSync(TMP, { recursive: true });
@@ -159,7 +184,7 @@ if (old) {
 const file = new DatabaseSync(`${TMP}/core.sqlite`, { readOnly: true });
 const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; sid: string }[];
 const looks = (file.prepare('SELECT sid FROM look ORDER BY id').all() as { sid: string }[]).map((r) => r.sid);
-const decks = await sold(file);
+const decks = await sold(file), combos = await comboBook(file);
 file.close();
 const at = new Map(rows.map((r) => [r.sid, r.id]));
 const regular = new Uint32Array(rows.length + 1), foil = new Uint32Array(rows.length + 1);
@@ -176,7 +201,7 @@ if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a pric
 const hashes = await fingerprints(looks, known, headers);
 const scan = packScan(looks, hashes);
 writeFileSync(SCAN_CACHE, scan);
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}) };
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!, ...(decks ? [decks] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

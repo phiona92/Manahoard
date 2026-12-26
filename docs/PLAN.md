@@ -151,6 +151,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 | 4 ✓ | Synchronisation über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
 | 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, Sammlernummer, Set, Sprache, Foil und The List liest er ab Jahrgang 2014 ✓, Deck per Scan prüfen ✓, Einsortier-Modus ✓, Nummern der Karten von 1998 bis 2014 ✓ | Ziele erreicht oder bewusst angepasst |
 | 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
+| 7 ✓ | Analyse eines Decks: Brackets, Combos, Manafarben, was raus kann, weitere Formate. Dazu Mulligans und Tauschen mit eigenen Preisen | Erledigt: gegen 206 Precons geprüft, am iPhone noch nicht getestet |
 
 Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.
 

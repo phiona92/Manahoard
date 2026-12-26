@@ -79,7 +79,7 @@ describe('who gets which card', () => {
 });
 
 describe('commander rules', () => {
-  const fact = (name: string, x: Partial<Facts> = {}): Facts => ({ name, local: null, type: 'Creature', localType: null, mana: '', mv: 2, ci: 0, legal: 'l', gc: false, leads: false, partner: '', changeling: false, limit: 1, o: 1, p: 1, sid: '', eur: null, tokens: [], ...x });
+  const fact = (name: string, x: Partial<Facts> = {}): Facts => ({ name, local: null, type: 'Creature', localType: null, mana: '', mv: 2, ci: 0, legal: 'l', gc: false, leads: false, partner: '', changeling: false, denies: false, turns: false, limit: 1, o: 1, p: 1, sid: '', eur: null, tokens: [], ...x });
   const facts = new Map([fact('Boss', { leads: true, ci: 1 }), fact('Pal', { leads: true, partner: 'partner' }), fact('Red', { ci: 8 }), fact('Bad', { legal: 'b' }), fact('Rat', { limit: Infinity }), fact('Plain'), fact('Forest', { type: 'Basic Land — Forest', mv: 0 })].map((f) => [f.name, f]));
   const kinds = (...c: [string, number?, Board?][]) => checkCommander(list('A', ...c), facts).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : i.kind === 'count' ? `count ${i.n}` : i.kind));
   it('accepts a proper deck', () => { expect(kinds(['Boss', 1, 'commander'], ['Rat', 30], ['Forest', 68], ['Plain'])).toEqual([]); });

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Book } from '../domain/combos.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Info } from '../domain/doctor.ts';
@@ -56,6 +57,14 @@ export const versions = (set: string, cn: string, prefer: string) => call<Versio
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
 /** Decks as they are sold; null if the published catalogue has none yet. */
 export const precons = () => call<Precon[] | null>('precons');
+let book: { version: string; at: Promise<Book | null> } | null = null;
+/** All combos worth knowing; null if the published catalogue has none yet. Asked for once per catalogue. */
+export function combos(version: string): Promise<Book | null> {
+  if (book?.version === version) return book.at;
+  const mine = book = { version, at: call<Book | null>('combos') };
+  mine.at.catch(() => { if (book === mine) book = null; });
+  return mine.at;
+}
 export const forgetCatalog = () => call<boolean>('forget');
 export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
 export type Offer = Row & { owned: number };

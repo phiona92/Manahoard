@@ -1,12 +1,15 @@
 import { AlertTriangle, Check, Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { commit, saveLocation, useCollection } from '../data/db.ts';
+import { bracketOf } from '../domain/bracket.ts';
+import type { Combo } from '../domain/combos.ts';
 import { PLAYED, checkCommander, checkFormat, curve, formatOf, groupOf, slot } from '../domain/decks.ts';
 import type { Facts, Format, Issue } from '../domain/decks.ts';
 import { BASIC_OF, COLORS, manaOf } from '../domain/mana.ts';
 import type { Location } from '../domain/stock.ts';
 import { euro, many, num, t } from '../i18n.ts';
 import { locale, open, toast, usePrefs } from '../store.ts';
+import { CombosPanel, useCombos } from './Combos.tsx';
 import { DoctorPanel, useDeck } from './Doctor.tsx';
 import { Page } from './Pages.tsx';
 import { Mana } from './controls.tsx';
@@ -22,7 +25,7 @@ export function useRules(l: Location): { format: Format | null; issues: Issue[] 
 /** Everything the app can say about how a deck is built. */
 export function DeckCheck({ l }: { l: Location }) {
   const list = useCollection((s) => s.slots).filter((s) => s.deck === l.id), { prices } = usePrefs();
-  const { format, issues, facts } = useRules(l);
+  const { format, issues, facts } = useRules(l), found = useCombos(l.id);
   const bars = curve(list, facts), top = Math.max(1, ...bars), counted = list.filter((s) => s.board !== 'maybe');
   const value = counted.reduce((n, s) => n + s.qty * (facts.get(s.name)?.eur ?? 0), 0);
   const tokens = [...new Map(counted.flatMap((s) => facts.get(s.name)?.tokens ?? []).map((x) => [`${x.name} ${x.pt}`, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -32,13 +35,24 @@ export function DeckCheck({ l }: { l: Location }) {
       <section className="panel"><div className="pull-head"><h3>{t('deckRules')}</h3><FormatSelect l={l} auto={format} /></div>
         {!format ? <p className="soft">{t('noRules')}</p> : !issues ? <p className="soft">{t('opening')}</p>
           : issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts, format)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}
-        {format === 'commander' && issues && <p className="soft">{t('changers', { n: num(counted.filter((s) => s.board !== 'side' && facts.get(s.name)?.gc).length) })}</p>}</section>
+        {format === 'commander' && issues && found.state !== 'loading' && <Bracket deck={counted.filter((s) => s.board !== 'side').flatMap((s) => facts.get(s.name) ?? [])} combos={found.whole} unsure={found.state !== 'ready'} facts={facts} />}</section>
       {format === 'commander' && <DoctorPanel id={l.id} />}
       <ManaPanel l={l} />
+      {format === 'commander' && <CombosPanel id={l.id} found={found} />}
       <section className="panel"><h3>{t('manaCurve')}</h3><div className="curve" role="img" aria-label={`${t('manaCurve')}: ${bars.map((n, i) => `${LABELS[i]}: ${n}`).join(', ')}`}>{bars.map((n, i) => <div key={i}><span>{n}</span><i style={{ height: `${Math.round((n / top) * 72)}px`, background: l.color }} /><em>{LABELS[i]}</em></div>)}</div>{prices && value > 0 && <p className="soft">{t('cheapest', { p: euro(value) })}</p>}
         <button className="btn" disabled={main < 7} onClick={() => open({ type: 'hand', id: l.id })}><Hand />{t('testHand')}</button></section>
       {tokens.length > 0 && <section className="panel"><h3>{t('tokensOf')}</h3><div className="wrap">{tokens.map((x) => <span key={x.name + x.pt} className="tag">{x.name}{x.pt && ` ${x.pt}`}</span>)}</div></section>}
     </div></Page>
+  );
+}
+const RULES = 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026';
+/** The lowest bracket the cards allow, and which of them say so. */
+function Bracket({ deck, combos, unsure, facts }: { deck: Facts[]; combos: Combo[]; unsure: boolean; facts: Map<string, Facts> }) {
+  const { least, hints } = bracketOf(deck, combos), say = (n: string) => n.split(' + ').map((x) => facts.get(x)?.local ?? x).join(' + ');
+  return (
+    <div className="bracket"><p><b>{least === 1 ? t('bracketAny') : t('bracketLeast', { n: num(least), b: t(`b_${least}`) })}</b></p>
+      {hints.length > 0 && <ul>{hints.map((h) => <li key={h.kind}><span className="tag" role="img" aria-label={`Bracket ${h.bracket}`} title={`Bracket ${h.bracket}`}>{h.bracket}</span><span>{many(`h_${h.kind}`, h.names.length)}: {h.names.slice(0, 5).map(say).join(', ')}{h.names.length > 5 && ` +${h.names.length - 5}`}</span></li>)}</ul>}
+      <p className="soft">{unsure && `${t('combosOff')} `}{t('bracketNote')} <a href={RULES} target="_blank" rel="noreferrer">{t('bracketRules')}</a></p></div>
   );
 }
 const LABELS = ['0–1', '2', '3', '4', '5', '6+'];

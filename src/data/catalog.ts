@@ -2,6 +2,7 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
+import { deniesLands, givesTurns } from '../domain/bracket.ts';
 import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Info } from '../domain/doctor.ts';
@@ -305,7 +306,7 @@ export class Catalog {
         const some = /A deck can have up to (\w+) cards named/.exec(r.text)?.[1];
         return [{
           name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal, gc: !!r.gc, leads: !!r.commander,
-          partner: sharing(r.type, r.text), changeling: /\bchangeling\b/i.test(r.kw),
+          partner: sharing(r.type, r.text), changeling: /\bchangeling\b/i.test(r.kw), denies: deniesLands(r.text), turns: givesTurns(r.text),
           limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
           o: r.o, p: r.p, sid: '', eur: eur.length ? Math.min(...eur) : null,
           tokens: this.all('SELECT t.name, t.pt FROM main.makes m JOIN main.oracle t ON t.id = m.token WHERE m.o = ? ORDER BY t.name', [r.o]),

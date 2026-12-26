@@ -22,6 +22,7 @@ import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
 import { Modal, Toast, useDebounced } from './controls.tsx';
 import { Detail } from './Detail.tsx';
 import { DeckImport, DeckMenu, DeckOrder, SlotDialog } from './DeckDialogs.tsx';
+import { CombosDialog } from './Combos.tsx';
 import { DeckCheck } from './DeckCheck.tsx';
 import { DeckHead, DeckView } from './DeckView.tsx';
 import { EditDialog, EditMany, LocationDialog, MoveDialog, RemoveMany } from './Dialogs.tsx';
@@ -323,6 +324,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'sort' && <SortUnsorted />}
       {d?.type === 'trade' && <TradeDialog key={d.code} code={d.code} />}
       {d?.type === 'doctor' && <DoctorDialog id={d.id} out={d.out} />}
+      {d?.type === 'combos' && <CombosDialog id={d.id} />}
       {d?.type === 'hand' && <HandDialog id={d.id} />}
       {d?.type === 'edit' && <EditDialog />}
       {d?.type === 'slot' && <SlotDialog id={d.id} />}

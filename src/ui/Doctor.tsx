@@ -12,6 +12,7 @@ import { many, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { close, open, toast, usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
+import { useCombos } from './Combos.tsx';
 import { Modal } from './controls.tsx';
 import { addToList, setBoard, setQty } from './deckActions.ts';
 import { useInfos, usePool } from './usePool.ts';
@@ -90,15 +91,17 @@ function In({ id, deck: { leaders, main, size }, pool, name, onFull }: { id: str
       : <div className="hint flat fill"><p>{t('deckFull')}</p><button className="btn" onClick={onFull}><Scissors />{t('cutCards')}</button></div>}
     <div className="wrap spaced">{([null, 'theme', ...ROLES] as const).map((r) => <button key={r ?? 'all'} className="btn chip" aria-pressed={only === r} onClick={() => { setOnly(r); setShown(24); }}>{r === null ? t('all') : r === 'theme' ? t('byTheme') : `${t(`role_${r}`)} ${have[r]}/${TARGET[r]}`}</button>)}</div>
     {!hits.length ? <p className="soft">{t('noTips')}</p> : <ul className="hits own">{page.map((x) => <Entry key={x.c.o} c={x.c} art={art.get(x.c.o)} tags={[...x.themes.map(themeName), ...x.roles.map((y) => t(`role_${y}`))]}
-      act={{ label: t('addToList'), icon: <Plus />, go: (n) => void addToList(id, x.c.name, n) }} />)}</ul>}
+      act={{ label: t('addToList'), icon: <Plus />, go: (n) => void addToList(id, x.c.name, n).then(() => toast(t('onListNow', { c: n }), true)) }} />)}</ul>}
     {hits.length > shown && <button className="btn full spaced" onClick={() => setShown(shown + 24)}>{t('moreCards', { n: num(hits.length - shown) })}</button>}
   </>;
 }
 
 const because = (r: Reason) => ('role' in r ? t('r_much', { r: t(`role_${r.role}`) }) : t(`r_${r.why}` as Key));
+/** Taking apart a combo is a decision of its own, so its cards are never proposed. */
 function Out({ id, deck: { leaders, main }, pool }: { id: string; deck: Deck; pool: Info[] }) {
   const [shown, setShown] = useState(24);
-  const list = useMemo(() => cuts(main, leaders, pool), [main, leaders, pool]), page = list.slice(0, shown), art = useRows(page.map((x) => x.c));
+  const { whole } = useCombos(id), keep = useMemo(() => new Set(whole.flatMap((c) => c.cards)), [whole]);
+  const list = useMemo(() => cuts(main, leaders, pool, keep), [main, leaders, pool, keep]), page = list.slice(0, shown), art = useRows(page.map((x) => x.c));
   const take = async (c: Info, name: string) => {
     const s = useCollection.getState().slots.find((x) => x.deck === id && x.board === 'main' && x.name === c.name);
     if (!s) return;
@@ -115,10 +118,10 @@ function Out({ id, deck: { leaders, main }, pool }: { id: string; deck: Deck; po
 }
 
 /** A card, why it is here, and one thing to do with it. */
-export function Entry({ c, art, tags, act }: { c: Info; art?: Row; tags: string[]; act?: { label: string; icon: ReactNode; go: (name: string) => void } }) {
+export function Entry({ c, art, tags, all, act }: { c: Info; art?: Row; tags: string[]; /** Not just the first three. */ all?: boolean; act?: { label: string; icon: ReactNode; go: (name: string) => void } }) {
   const name = c.local ?? c.name;
   return (
     <li><div><button className="pic" onClick={() => open({ type: 'card', o: c.o, p: c.p })} aria-label={name}><CardArt sid={art?.sid ?? ''} name={name} type="" size="thumb" img={art?.img ?? false} /></button>
-      <span><b>{name}</b><span>{c.localType ?? c.type}</span><span className="wrap why">{tags.slice(0, 3).map((y) => <span key={y} className="tag">{y}</span>)}</span></span>
+      <span><b>{name}</b><span>{c.localType ?? c.type}</span><span className="wrap why">{(all ? tags : tags.slice(0, 3)).map((y) => <span key={y} className="tag">{y}</span>)}</span></span>
       {act && <span className="pair"><button className="btn icon" onClick={() => act.go(name)} aria-label={`${name}: ${act.label}`} title={act.label}>{act.icon}</button></span>}</div></li>);
 }
