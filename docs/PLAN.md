@@ -136,7 +136,7 @@ Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist f
 
 **Cloud:** OneDrive, Google Drive und iCloud Drive laufen über denselben Weg, ohne Konto in der App und ohne Registrierung.
 1. **Computer mit Chrome oder Edge, Android ab Chrome 132:** Ordner auswählen, danach gleicht die App von selbst ab, solange sie offen ist.
-2. **iPhone, iPad, Firefox, Safari:** Kein Browser darf dort Ordner öffnen. Die Datei wird über „Dateien“ geöffnet und gesichert.
+2. **iPhone, iPad, Firefox, Safari:** Kein Browser darf dort Ordner öffnen. Die Datei wird über „Dateien“ geöffnet und gesichert. Überschreiben kann die App sie nicht; legt iOS nummerierte Kopien an, führt der Computer sie zusammen und räumt sie weg.
 3. **Direkter Zugang** wäre der einzige Weg ohne Handgriffe am iPhone. Er ist nicht gebaut: Microsoft verlangt seit Juni 2024 ein eigenes Verzeichnis (Azure-Konto), Google gibt reinen Webseiten nur kurzlebige Zugänge, die ein Tipp erneuern muss, und Apple verlangt ein bezahltes Entwicklerkonto.
 
 ## 8. Phasen

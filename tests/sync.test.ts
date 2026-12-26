@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Clock } from '../src/domain/clock.ts';
-import { isSyncFile, merge, newest, same, strangers } from '../src/domain/sync.ts';
+import { isNumbered, isSyncFile, merge, newest, same, strangers } from '../src/domain/sync.ts';
 import type { State } from '../src/domain/sync.ts';
 import { stockOf } from '../src/domain/stock.ts';
 
@@ -106,4 +106,7 @@ describe('merging two devices', () => {
 
 it('knows its file and the copies cloud services make of it', () => {
   expect(['Manahoard.json', 'Manahoard (1).json', 'Manahoard 2.json', 'Manahoard-LAPTOP.json', 'manahoard-2026-12-24.json', 'Manahoard.json.tmp', 'Other.json', 'Manahoards.json'].map(isSyncFile)).toEqual([true, true, true, true, false, false, false, false]);
+});
+it('tells numbered copies from those someone may have named', () => {
+  expect(['Manahoard 2.json', 'Manahoard (1).json', 'Manahoard(3).json', 'Manahoard.json', 'Manahoard-LAPTOP.json', 'Manahoard alt.json', 'Manahoard 2026.json', 'manahoard-2026-12-24.json'].map(isNumbered)).toEqual([true, true, true, false, false, false, false, false]);
 });

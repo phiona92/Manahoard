@@ -60,3 +60,5 @@ export function strangers(a: State, b: State): boolean {
  */
 export const FILE = 'Manahoard.json';
 export const isSyncFile = (name: string) => /^manahoard([ (_-].*)?\.json$/i.test(name) && !/^manahoard-\d{4}-\d\d-\d\d/i.test(name);
+/** A copy that only a machine names like this: iPhones cannot replace the file and put "Manahoard 2.json" next to it. */
+export const isNumbered = (name: string) => /^manahoard( \d{1,3}| ?\(\d{1,3}\))\.json$/i.test(name);
