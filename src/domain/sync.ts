@@ -47,6 +47,22 @@ export const newest = (s: State): string => {
   return at;
 };
 
+/**
+ * A short mark for exactly this content, whatever its order. The time of the latest change would not do: with several
+ * ways to sync, one may bring something older that the others have not seen.
+ */
+export function print(s: State): string {
+  let a = 0, b = 0, n = 0;
+  const add = (t: string) => {
+    let x = 0xdeadbeef, y = 0x41c6ce57;
+    for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); x = Math.imul(x ^ c, 2654435761); y = Math.imul(y ^ c, 1597334677); }
+    a = (a + (x ^ (x >>> 15))) >>> 0; b = (b + (y ^ (y >>> 13))) >>> 0; n++;
+  };
+  for (const k of PARTS) for (const x of s[k] as Entry[]) add(`${x.id} ${x.at}`);
+  if (s.resetAt) add(s.resetAt);
+  return n ? `${n.toString(36)}.${a.toString(36)}.${b.toString(36)}` : '';
+}
+
 /** Both hold cards and have nothing in common: perhaps the same cards entered twice, which only the user can tell. */
 export function strangers(a: State, b: State): boolean {
   if (!a.moves.length || !b.moves.length) return false;

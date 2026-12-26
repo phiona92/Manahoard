@@ -5,3 +5,8 @@ public/data
 # Personal exports and photos never belong in this repository.
 *.csv
 photos
+# Pairing server, when run locally.
+server/.wrangler
+server/.dev.vars
+server/deploy.log
+*.sqlite*

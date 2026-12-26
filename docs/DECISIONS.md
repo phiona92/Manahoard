@@ -149,6 +149,13 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Layout zusätzlich in WebKit prüfen.** Auf dem iPhone ist jeder Browser WebKit. Es misst Auswahlfelder an ihrem längsten Eintrag, dadurch waren Dialoge dort breiter als der Bildschirm. In Chromium fiel das nie auf. Unter Ubuntu reicht `webkit2gtk-driver`.
 - **Hauptknopf einer Karte steht im Fuß des Dialogs,** nicht im scrollenden Inhalt.
 - **Synchronisation über eine Datei im Cloud-Ordner statt über Anmeldungen.** Ein Weg deckt alle Dienste ab, die App braucht keine Zugangsdaten. Chromium nimmt die Ordner von iCloud und anderen Diensten auf dem Mac ausdrücklich von seiner Sperrliste aus.
+- **Kopplung als weiterer Weg** (Freigabe vom 26.12.2026), weil eine Webseite auf dem iPhone weder Dateien überschreiben noch sich dauerhaft bei Cloud-Diensten anmelden kann. Der Server ist nur ein Briefkasten für verschlüsselte Teile. Registrierung gibt es keine, gesteuert wird über Grenzen je Kopplung und den Abfragetakt.
+- **Nur Änderungen übertragen:** 10.000 einzeln hinzugefügte Karten sind gepackt rund 1 MB. Beim ersten Mal geht alles zum Server, danach nur Neues, und nach 40 Teilen schreibt ein Gerät wieder alles in einem.
+- **Ein Code für alles:** Er koppelt, stellt wieder her und ist der Schlüssel. Im QR-Code steckt er hinter `#` in einem Link, damit die Kamera des Handys Manahoard öffnet, statt nach dem Geheimnis zu suchen. Gekoppelt wird erst nach einer Bestätigung.
+- **Fingerabdruck statt „neueste Änderung“** als Merkmal für den Stand: Bei mehreren Wegen kann einer etwas Älteres mitbringen, das die anderen noch nicht kennen.
+- **Fremde Sammlung bei mehreren Wegen:** Wer die Karten der anderen nimmt, bekommt sie wie eine wiederhergestellte Sicherung. Sonst brächte der Ordner die aufgegebenen Karten zurück und alles wäre doppelt.
+- **Ein einziges Durable Object** für alle Kopplungen: einfach, und derselbe Code läuft mit SQLite auf jedem Server. Der kostenlose Tarif ist lange vorher ausgereizt.
+- **Kopplung nur, wenn `RELAY_URL` gesetzt ist.** Ohne die Variable enthält die App keine Spur davon.
 - **Eine gemeinsame Datei statt einer je Gerät,** abweichend vom ersten Plan. Am Handy muss man die Datei von Hand auswählen, und eine ist leichter zu finden als die richtige von dreien. Kopien, die ein Dienst bei Konflikten anlegt („Manahoard (1).json“), liest die App mit.
 - **Nummerierte Kopien räumt der Computer weg,** abweichend von der ersten Fassung, die sie liegen ließ. Auf dem iPhone kann eine Webseite keine Datei überschreiben, dort entsteht je nach Cloud-Dienst bei jedem Sichern „Manahoard 2.json“, „Manahoard 3.json“ und so weiter. Gelöscht wird nur, was genau so heißt, lesbar ist und vollständig in `Manahoard.json` steht. Kopien mit anderem Namen können eigene Sicherungen sein und bleiben.
 - **Unlesbare Datei:** Die App ändert dann nichts, auch nicht die Datei.
@@ -230,6 +237,8 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - Zuverlässigkeit des Foil-Sterns in der Sammlerzeile (Phase 0b)
 - Ordnerauswahl auf Android mit Cloud-Ordnern
 - Synchronisation mit den echten Programmen von OneDrive, Google Drive und iCloud. Getestet ist sie bisher mit einem simulierten Ordner
+- Kopplung auf echten Geräten: Code mit der installierten iPhone-App scannen, sofortiges Übertragen beim Wechsel in eine andere App
+- Kopplungsserver online: Nimmt der kostenlose Tarif die Festlegung auf die EU an (`PLACE`)? Lokal lässt sich das nicht prüfen, der Workflow meldet es
 - Bilderkennung mit echten Fotos (Phase 0b)
 - Standby auf dem iPhone: Fragt Safari beim Weiterscannen erneut nach der Kamera?
 - Akkuverbrauch auf dem iPhone: vorher und nachher je 20 Minuten scannen. Gemessen ist bisher nur die Rechenzeit

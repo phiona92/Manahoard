@@ -4,9 +4,11 @@ import { defineConfig } from 'vitest/config';
 import { ICONS, manifestName } from './src/icons.ts';
 import type { Icon } from './src/icons.ts';
 
+// Where paired devices meet. Without it the app has no pairing, see server/README.md.
+const RELAY = process.env.VITE_RELAY ? new URL(process.env.VITE_RELAY).origin : '';
 const CSP = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
-  "img-src 'self' data: https://cards.scryfall.io", "media-src 'self' blob:", "connect-src 'self' https://cards.scryfall.io", "manifest-src 'self'", "frame-src 'self'", "base-uri 'none'", "form-action 'none'",
+  "img-src 'self' data: https://cards.scryfall.io", "media-src 'self' blob:", `connect-src 'self' https://cards.scryfall.io ${RELAY}`.trim(), "manifest-src 'self'", "frame-src 'self'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
 // The same app with another icon. There must be no `id`: it would be read from the root of the address, which is shared

@@ -1,63 +1,72 @@
 import { Check, CircleAlert, FolderSync, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useCollection } from '../data/db.ts';
+import { canPair, useLink } from '../data/link.ts';
 import { canPickFolder, choose, disconnect, openFiles, pack, pickFolder, saved, syncNow, useSync, wake } from '../data/sync.ts';
 import { FILE } from '../domain/sync.ts';
 import { num, t } from '../i18n.ts';
 import { close, locale, open, toast } from '../store.ts';
 import { isUninstalledIos, saveFile } from './actions.ts';
 import { Modal } from './controls.tsx';
+import { LinkPanel, needsHelp } from './Link.tsx';
 
-const when = (n: number) => new Date(n).toLocaleString(locale(), Date.now() - n < 72e6 ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
+export const when = (n: number) => new Date(n).toLocaleString(locale(), Date.now() - n < 72e6 ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
 /** Something was changed here that the file does not know yet. */
-export const useWaiting = () => { const at = useCollection((s) => s.newest), s = useSync(); return s.mode !== 'off' && at !== '' && at !== s.mark; };
+export const useWaiting = () => { const at = useCollection((s) => s.print), s = useSync(); return s.mode !== 'off' && at !== '' && at !== s.mark; };
+
+/** Whether this device shares its cards with others in any way; null while unknown. */
+export function useShared(): boolean | null {
+  const file = useSync((s) => (s.known ? s.mode !== 'off' : null)), link = useLink((s) => (s.known ? s.on : null));
+  return file || link || (file === null || link === null ? null : false);
+}
 
 export function SyncItem() {
-  const s = useSync(), waiting = useWaiting();
-  const wrong = s.trouble || s.asleep || s.choice;
+  const s = useSync(), link = useLink(), waiting = useWaiting();
+  const wrong = s.trouble || s.asleep || s.choice || needsHelp(link.trouble), last = Math.max(s.last ?? 0, link.last ?? 0);
   return (
     <button onClick={() => open({ type: 'sync' })}><FolderSync aria-hidden /><span>{t('sync')}</span>
-      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting ? t('syncOpen') : s.last ? when(s.last) : ''}</em></button>
+      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting && !link.on ? t('syncOpen') : last ? when(last) : ''}</em></button>
   );
 }
 
-export function SyncDialog() {
-  const s = useSync();
+export function SyncDialog({ code }: { code?: string }) {
+  const s = useSync(), pair = canPair();
   const folders = canPickFolder();
-  const byFile = s.mode === 'file' || (s.mode === 'off' && !folders);
+  const byFile = s.mode === 'file' || (s.mode === 'off' && !folders && !pair);
   return (
     <Modal title={t('syncTitle')} onClose={close}>
       {s.trouble && <p className="hint warn flat" role="alert">{t(`sync_${s.trouble}`)}</p>}
       {s.choice ? <Choice /> : <>
-        {s.mode === 'folder' && <section className="panel first-panel">
+        {pair && <LinkPanel key={code} code={code} />}
+        {s.mode === 'folder' && <section className={pair ? 'panel' : 'panel first-panel'}>
           <h3>{t('syncFolder', { f: s.folder })}</h3>
           {s.asleep ? <><p>{t('syncAsleep')}</p><button className="btn primary" onClick={() => void wake()}>{t('syncWake')}</button><p className="soft">{t('syncAlways')}</p></>
             : <><p className={s.trouble || !s.last ? 'soft' : 'fine'}>{!s.trouble && s.last && <Check aria-hidden />}{s.last ? t('syncLast', { d: when(s.last) }) : t('syncing')}</p>
               <button className="btn" disabled={s.busy} onClick={() => void syncNow()}><RefreshCw />{t('syncNow')}</button></>}
         </section>}
-        {s.mode === 'off' && folders && <section className="panel first-panel"><h3>{t('syncPickTitle')}</h3><p>{t('syncPickHint')}</p><button className="btn primary" onClick={() => void pickFolder()}>{t('syncPick')}</button></section>}
+        {s.mode === 'off' && folders && <section className={pair ? 'panel' : 'panel first-panel'}><h3>{t(pair ? 'syncCopyTitle' : 'syncPickTitle')}</h3><p>{t('syncPickHint')}</p><button className={pair ? 'btn' : 'btn primary'} onClick={() => void pickFolder()}>{t('syncPick')}</button></section>}
         {byFile && <ByFile />}
-        {s.mode === 'off' && folders && <details><summary>{t('syncInstead')}</summary><ByFile /></details>}
-        {s.mode !== 'off' && <button className="btn full spaced" onClick={() => void disconnect()}>{t('syncOff')}</button>}
+        {s.mode === 'off' && (folders || pair) && <details className={pair ? 'panel' : ''}><summary>{t(pair ? 'syncByHand' : 'syncInstead')}</summary><ByFile /></details>}
+        {s.mode !== 'off' && <button className="btn full spaced" onClick={() => void disconnect()}>{t(s.mode === 'folder' ? 'syncOffFolder' : 'syncOffFile')}</button>}
       </>}
-      <p className="soft note apart">{t(folders ? 'syncOthers' : 'syncOthersPhone')}</p>
+      {!pair && <p className="soft note apart">{t(folders ? 'syncOthers' : 'syncOthersPhone')}</p>}
     </Modal>
   );
 }
 
 function Choice() {
   const c = useSync((s) => s.choice)!;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), pair = c.via === 'link';
   const go = async (how: 'both' | 'file') => { setBusy(true); await choose(how); toast(t('syncDone')); };
   return (
-    <div className="hint flat"><p><b>{t('syncStrangers')}</b></p><p>{t('syncCounts', { a: num(c.here), b: num(c.there) })}</p><p>{t('syncWhich')}</p>
-      <div className="wrap"><button className="btn primary" disabled={busy} onClick={() => void go('file')}>{t('syncTakeFile', { n: num(c.there) })}</button><button className="btn" disabled={busy} onClick={() => void go('both')}>{t('syncTakeBoth', { n: num(c.both) })}</button></div></div>
+    <div className="hint flat"><p><b>{t(pair ? 'pairStrangers' : 'syncStrangers')}</b></p><p>{t(pair ? 'pairCounts' : 'syncCounts', { a: num(c.here), b: num(c.there) })}</p><p>{t(pair ? 'pairWhich' : 'syncWhich')}</p>
+      <div className="wrap"><button className="btn primary" disabled={busy} onClick={() => void go('file')}>{t(pair ? 'pairTake' : 'syncTakeFile', { n: num(c.there) })}</button><button className="btn" disabled={busy} onClick={() => void go('both')}>{t('syncTakeBoth', { n: num(c.both) })}</button></div></div>
   );
 }
 
 /** Two steps, because a web page on a phone may neither open nor write a file on its own. */
 function ByFile() {
-  const s = useSync(), waiting = useWaiting(), newest = useCollection((x) => x.newest);
+  const s = useSync(), waiting = useWaiting(), newest = useCollection((x) => x.print);
   const [even, setEven] = useState(false);
   const ready = useRef<{ text: string; mark: string } | null>(null);
   useEffect(() => { ready.current = null; void pack().then((p) => { ready.current = p; }); }, [newest]);
@@ -81,7 +90,7 @@ function ByFile() {
           <button className={waiting || fresh ? 'btn primary' : 'btn'} disabled={!newest || (!waiting && !fresh)} onClick={() => void save()}>{t(!waiting && !fresh ? 'syncNothing' : 'syncSave')}</button></li>
       </ol>
       {(even || (!waiting && s.last)) && !fresh && <p className="fine"><Check aria-hidden />{t('syncLast', { d: when(s.last ?? Date.now()) })}</p>}
-      {isUninstalledIos() && <p className="soft">{t('iosHint')}</p>}
+      {!canPair() && isUninstalledIos() && <p className="soft">{t('iosHint')}</p>}
     </section>
   );
 }

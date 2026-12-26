@@ -60,6 +60,9 @@ jobs:
       # Fails on purpose if Scryfall is unreachable: the last good version stays online.
       - if: steps.pages.outputs.enabled == 'true'
         run: npm ci && npm run catalog -- --reuse "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" && npm run build
+        env:
+          # Pairing is only part of the app if this variable is set, see server/README.md.
+          VITE_RELAY: ${{ vars.RELAY_URL }}
       - if: steps.pages.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v4
         with:

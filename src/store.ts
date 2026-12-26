@@ -44,7 +44,7 @@ export type View = { kind: 'all' } | /** The list of folders and decks, a page o
 /** Combos to leaf through, seen from one deck. */
 export interface ComboView { deck: string; combos: Combo[]; at?: number }
 export type Dialog =
-  | { type: 'settings' } | { type: 'sync' } | { type: 'import'; file?: File } | { type: 'view' }
+  | { type: 'settings' } | { type: 'sync'; /** Pairing code from a link. */ code?: string } | { type: 'import'; file?: File } | { type: 'view' }
   | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { forgetCatalog, loadCatalog, printInfo, useCatalog } from '../data/client.ts';
+import { canPair, useLink } from '../data/link.ts';
 import { useSync } from '../data/sync.ts';
 import { db, deleteCollection, deleteEverything, readSnapshot, restore, snapshot, useCollection } from '../data/db.ts';
 import type { Backup, Snapshot } from '../data/db.ts';
@@ -12,6 +13,7 @@ import { PACES } from '../domain/pace.ts';
 import type { Pace } from '../domain/pace.ts';
 import { iconNote, isUninstalledIos, saveFile, stamp } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
+import { useShared } from './Sync.tsx';
 import { MORE_LANGUAGES, langName, languages } from './Dialogs.tsx';
 
 export function Settings() {
@@ -43,8 +45,8 @@ export function Settings() {
         <p className="soft">{t(`paceText_${p.pace}`)}</p>
         <p className="soft">{t('pacePrices')}</p></details>
       <Danger />
-      <section className="panel"><h3>{t('about')}</h3><p>{t('local')}</p><p className="soft">{t('legalText')}</p>
-        <details><summary>{t('privacy')}</summary><p>{t('privacyText1')}</p><p>{t('privacyText2')}</p><p>{t('privacyText3')}</p></details>
+      <section className="panel"><h3>{t('about')}</h3><p>{t(canPair() ? 'localPair' : 'local')}</p><p className="soft">{t('legalText')}</p>
+        <details><summary>{t('privacy')}</summary><p>{t('privacyText1')}</p><p>{t('privacyText2')}</p><p>{t('privacyText3')}</p>{canPair() && <p>{t('privacyPair')}</p>}</details>
         <p><a href="licenses.txt" target="_blank" rel="noreferrer">{t('licenses')}</a></p></section>
     </Modal>
   );
@@ -80,7 +82,7 @@ function MoreLanguages() {
 
 function Data() {
   const { stock, places, slots } = useCollection();
-  const linked = useSync((s) => s.mode !== 'off');
+  const linked = useShared();
   const [safe, setSafe] = useState<boolean | null>(null);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [ask, setAsk] = useState<{ d: Snapshot; label: string } | null>(null);
@@ -126,7 +128,7 @@ function Data() {
 
 function Danger() {
   const { stock, slots, places } = useCollection();
-  const linked = useSync((s) => s.mode !== 'off');
+  const linked = useShared(), filed = useSync((s) => s.mode !== 'off'), paired = useLink((s) => s.on);
   const [ask, setAsk] = useState<'cards' | 'all' | null>(null);
   const n = [...stock.values()].reduce((a, s) => a + s.qty, 0);
   const go = async () => {
@@ -141,7 +143,7 @@ function Danger() {
         <button className="btn danger" disabled={!stock.size && !slots.length && places.size < 2} aria-pressed={ask === 'cards'} onClick={() => setAsk('cards')}>{t('delCollection')}</button>
         <button className="btn danger" aria-pressed={ask === 'all'} onClick={() => setAsk('all')}>{t('delAll')}</button>
       </div>
-      {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')} {linked && t(ask === 'cards' ? 'delSynced' : 'delAllSynced')}</p>
+      {ask && <div className="hint bad flat"><p>{t(ask === 'cards' ? 'delCollectionText' : 'delAllText')} {ask === 'cards' ? linked && t('delSynced') : <>{filed && t('delAllSynced')} {paired && t('delAllPaired')}</>}</p>
         <div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button><button className="btn solid-danger" onClick={() => void go()}>{ask === 'cards' ? t('sure', { n: num(n) }) : t('sureAll')}</button></div></div>}
     </section>
   );

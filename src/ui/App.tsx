@@ -4,7 +4,9 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
 import type { Found, OwnedFound } from '../data/catalog.ts';
 import { openCollection, useCollection } from '../data/db.ts';
+import { canPair, startLink } from '../data/link.ts';
 import { startSync } from '../data/sync.ts';
+import { linkIn } from '../domain/link.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { ICONS, manifestName } from '../icons.ts';
 import { PHONE, close, layer, locale, open, peek, show, toast as toastNow, unpeek, up, usePrefs, useUi } from '../store.ts';
@@ -137,15 +139,15 @@ export function App() {
   const place = view.kind === 'place' ? view.id : null;
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  // A friend's code opened as a link. It leaves the address, so reloading does not bring it back.
-  useEffect(() => { const hear = () => { const code = wantsIn(location.hash); if (!code) return; history.replaceState(history.state, '', location.pathname + location.search); open({ type: 'trade', code }); }; hear(); addEventListener('hashchange', hear); return () => removeEventListener('hashchange', hear); }, []);
+  // A friend's or an own device's code opened as a link. It leaves the address, so reloading does not bring it back.
+  useEffect(() => { const hear = () => { const code = wantsIn(location.hash), pair = canPair() ? linkIn(location.hash) : null; if (!code && !pair) return; history.replaceState(history.state, '', location.pathname + location.search); open(pair ? { type: 'sync', code: pair } : { type: 'trade', code: code! }); }; hear(); addEventListener('hashchange', hear); return () => removeEventListener('hashchange', hear); }, []);
   const priced = status.state === 'ready' ? status.prices : null, cheap = useWishes().filter((x) => x.cheap);
   useEffect(() => { if (priced && mine.ready) recordValue(); }, [priced, mine.ready, mine.tiles]);
   // Said once per day of prices; the number stays in the navigation.
   useEffect(() => { if (!priced || !cheap.length || localStorage.getItem('manahoard.told') === priced) return; localStorage.setItem('manahoard.told', priced); toastNow(t(cheap.length === 1 ? 'cheap1' : 'cheapN', { n: num(cheap.length) })); }, [priced, cheap.length]);
   // An installed app is rarely started anew, so it also looks when somebody comes back to it after some hours.
   useEffect(() => { let last = Date.now(); const back = () => { if (document.visibilityState !== 'visible' || Date.now() - last < 6 * 36e5) return; last = Date.now(); void loadCatalog(); }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, []);
-  useEffect(() => { void loadCatalog(); void openCollection().then(startSync).catch(() => undefined); }, []);
+  useEffect(() => { void loadCatalog(); void openCollection().then(startSync).then(startLink).catch(() => undefined); }, []);
 
   useEffect(() => {
     if (!version || !catalog || shelf) return;
@@ -329,7 +331,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
       {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
-      {d?.type === 'sync' && <SyncDialog />}
+      {d?.type === 'sync' && <SyncDialog code={d.code} />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
       {d?.type === 'view' && (catalog ? <CatalogMenu title={title} order={catSort} sorts={catSorts} setOrder={setCatSort} one={!alone} setOne={setOne} /> : <ViewMenu title={title} order={sort} sorts={sorts} setOrder={setSort} place={place_} />)}
       {d?.type === 'location' && <LocationDialog id={d.id} kind={d.kind} />}

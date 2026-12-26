@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import qrcode from 'qrcode-generator';
+import { useEffect, useMemo, useState } from 'react';
 import { ownedRows } from '../data/client.ts';
 import type { OwnedRow } from '../data/catalog.ts';
 import { commit, useCollection } from '../data/db.ts';
@@ -12,6 +11,7 @@ import type { Stack } from '../domain/stock.ts';
 import { placeName } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { copyText, toBuy } from './deckActions.ts';
+import { Reader, qrOf } from './Reader.tsx';
 
 /** Two people compare: each shows a code with what they look for, the other sees what they could give. */
 export function TradeDialog({ code }: { code?: string }) {
@@ -24,7 +24,7 @@ export function TradeDialog({ code }: { code?: string }) {
   return (
     <Modal title={t('tradeTitle')} onClose={close}>
       <Seg<'show' | 'scan'> label={t('tradeWhat')} value={tab} options={[['show', t('tradeShow')], ['scan', t('tradeScan')]]} onChange={(v) => { setTab(v); setBad(false); }} />
-      {tab === 'show' ? <Show /> : <Reader onText={(s) => void take(s)} />}
+      {tab === 'show' ? <Show /> : <Reader hint={t('tradeScanText')} paste={t('tradePaste')} go={t('readIt')} known={(s) => !!wantsIn(s)} onText={(s) => void take(s)} />}
       {bad && <p className="hint warn flat" role="alert">{t('tradeBad')}</p>}
     </Modal>
   );
@@ -37,7 +37,7 @@ function Show() {
   const want = useMemo(() => [...new Set([...wishes, ...(lack ? missing : [])])], [wishes, missing, lack]);
   const [url, setUrl] = useState('');
   useEffect(() => { let live = true; setUrl(''); if (want.length) void encodeWants({ name: me.trim(), want }).then((c) => { if (live) setUrl(`${new URL('.', document.baseURI).href}#trade=${c}`); }); return () => { live = false; }; }, [want, me]);
-  const svg = useMemo(() => { if (!url) return null; try { const q = qrcode(0, 'L'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); } catch { return ''; } }, [url]);
+  const svg = useMemo(() => qrOf(url), [url]);
   return <>
     <p>{t('tradeShowText')}</p>
     <div className="fields"><label className="wide">{t('yourName')}<input className="text" value={me} maxLength={40} onChange={(e) => usePrefs.setState({ me: e.target.value })} /></label></div>
@@ -45,49 +45,6 @@ function Show() {
     {!want.length ? <p className="soft">{t('tradeNothing')}</p> : <><p className="soft">{t('tradeCount', { n: num(want.length) })}</p>
       {svg ? <div className="qr centre" role="img" aria-label="QR" dangerouslySetInnerHTML={{ __html: svg }} /> : svg === '' && <p className="soft">{t('tradeBig')}</p>}
       <button className="btn full spaced" disabled={!url} onClick={() => void copyText(url, t('copied'))}>{t('copyLink')}</button></>}
-  </>;
-}
-
-/** Reads a code with the camera. The library for it is only loaded here. */
-function Reader({ onText }: { onText: (s: string) => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [state, setState] = useState<'on' | 'off'>('on');
-  const [text, setText] = useState('');
-  const told = useRef(onText);
-  told.current = onText;
-  useEffect(() => {
-    let live = true, stream: MediaStream | null = null, timer: ReturnType<typeof setTimeout>;
-    void (async () => {
-      try {
-        const [{ default: read }, s] = await Promise.all([import('jsqr'), navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } } })]);
-        stream = s;
-        if (!live) return s.getTracks().forEach((x) => x.stop());
-        const v = video.current!, c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true })!;
-        v.srcObject = s;
-        await v.play().catch(() => undefined);
-        // Whether a dense code is read depends on how its dots meet the pixels, so each look uses another size.
-        const sizes = [1440, 900, 1200, 700];
-        let turn = 0;
-        const look = () => {
-          if (!live) return;
-          if (v.videoWidth) {
-            const k = Math.min(1, sizes[turn++ % sizes.length]! / Math.max(v.videoWidth, v.videoHeight));
-            c.width = v.videoWidth * k; c.height = v.videoHeight * k;
-            ctx.drawImage(v, 0, 0, c.width, c.height);
-            const hit = read(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
-            if (hit?.data && wantsIn(hit.data)) return told.current(hit.data);
-          }
-          timer = setTimeout(look, 80);
-        };
-        look();
-      } catch { if (live) setState('off'); }
-    })();
-    return () => { live = false; clearTimeout(timer); stream?.getTracks().forEach((x) => x.stop()); };
-  }, []);
-  return <>
-    <p>{t('tradeScanText')}</p>
-    {state === 'on' ? <video ref={video} className="reader" playsInline muted /> : <p className="hint warn flat">{t('camDenied')}</p>}
-    <form className="inline" onSubmit={(e) => { e.preventDefault(); onText(text); }}><input className="text" value={text} placeholder={t('tradePaste')} aria-label={t('tradePaste')} onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={!text.trim()}>{t('readIt')}</button></form>
   </>;
 }
 

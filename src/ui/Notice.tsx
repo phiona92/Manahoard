@@ -2,11 +2,13 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { protect, snapshot, useCollection } from '../data/db.ts';
-import { canPickFolder, useSync } from '../data/sync.ts';
+import { canPair } from '../data/link.ts';
+import { canPickFolder } from '../data/sync.ts';
 import { noticeFor, runsOn } from '../domain/notice.ts';
 import { t } from '../i18n.ts';
 import { open, usePrefs } from '../store.ts';
 import { saveFile, stamp, standalone } from './actions.ts';
+import { useShared } from './Sync.tsx';
 
 const runs = runsOn({ ua: navigator.userAgent, touch: navigator.maxTouchPoints, folders: canPickFolder() });
 
@@ -22,7 +24,7 @@ if (runs === 'android') {
 export function SafetyNotice() {
   const { tiles, newest, ready } = useCollection();
   const closed = usePrefs((s) => s.closed);
-  const synced = useSync((s) => (s.known ? s.mode !== 'off' : null));
+  const synced = useShared();
   const { offer, done } = useOffer();
   const [kept, setKept] = useState<boolean | null>(null);
   const [how, setHow] = useState(false);
@@ -64,7 +66,7 @@ export function SafetyNotice() {
       {kind === 'install' && <><p>{t('installText')}</p>
         <div className="wrap">{offer ? <button className="btn primary" onClick={() => { useOffer.setState({ offer: null }); void offer.prompt(); }}>{t('installIt')}</button> : howButton}</div>
         {how && !offer && <p>{t('howMenu')}</p>}</>}
-      {kind === 'sync' && <><p>{t('keepText')}</p><div className="wrap"><button className="btn primary" onClick={() => open({ type: 'sync' })}>{t('keepIt')}</button></div></>}
+      {kind === 'sync' && <><p>{t(canPair() ? 'keepPair' : 'keepText')}</p><div className="wrap"><button className="btn primary" onClick={() => open({ type: 'sync' })}>{t('keepIt')}</button></div></>}
     </section>
   );
 }

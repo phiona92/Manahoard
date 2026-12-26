@@ -5,7 +5,7 @@ import { usePrefs } from '../store.ts';
 import { Clock, hash } from '../domain/clock.ts';
 import { allocate } from '../domain/decks.ts';
 import type { Allocation, Slot, SlotDraft } from '../domain/decks.ts';
-import { PARTS, merge, newest, same } from '../domain/sync.ts';
+import { PARTS, merge, newest, print, same } from '../domain/sync.ts';
 import type { State } from '../domain/sync.ts';
 import { deckCode, deckColor } from '../domain/import.ts';
 import type { Plan } from '../domain/import.ts';
@@ -47,8 +47,9 @@ export interface Collection {
   undo: Batch | null; redo: Batch | null;
   slots: Slot[]; decks: Allocation;
   /** Time of the latest change, here or on another device. */ newest: string;
+  /** Mark of the whole content, see `print`. */ print: string;
 }
-const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '' });
+const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '', print: '' });
 export const useCollection = create<Collection>(() => ({ ready: false, failed: false, ...nothing() }));
 
 export function derive({ moves, batches, locations, slots: all, resetAt }: State, device: string): Omit<Collection, 'ready' | 'failed'> {
@@ -57,7 +58,7 @@ export function derive({ moves, batches, locations, slots: all, resetAt }: State
   const used = new Set([...stock.values()].map((s) => s.loc));
   const places = new Map([[UNSORTED.id, UNSORTED], ...locations.filter((l) => !l.deleted || used.has(l.id)).map((l) => [l.id, l] as const)]);
   const slots = all.filter((s) => !s.deleted && s.qty > 0).map((s) => { const name = plainName(s.name); return name === s.name ? s : { ...s, name }; });
-  return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), newest: newest({ moves, batches, locations, slots: all, resetAt }),
+  return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), newest: newest({ moves, batches, locations, slots: all, resetAt }), print: print({ moves, batches, locations, slots: all, resetAt }),
     // Undo takes back what was done on this device, not what someone else just did on another.
     ...history(batches.filter((b) => b.at.endsWith(`-${device}`))) };
 }
