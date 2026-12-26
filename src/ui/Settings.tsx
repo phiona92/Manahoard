@@ -8,6 +8,8 @@ import { close, locale, open, show, toast, usePrefs } from '../store.ts';
 import type { Lang, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { ICONS } from '../icons.ts';
+import { PACES } from '../domain/pace.ts';
+import type { Pace } from '../domain/pace.ts';
 import { iconNote, isUninstalledIos, saveFile, stamp } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
 import { MORE_LANGUAGES, langName, languages } from './Dialogs.tsx';
@@ -33,8 +35,13 @@ export function Settings() {
         <h3>{t('catalogue')}</h3>
         <dl><div><dt>{t('asOf')}</dt><dd>{day(c.source)}</dd></div>
           <div><dt>{t('languages')}</dt><dd>{['en', ...c.langs].map((l) => names.of(l)).join(', ')}</dd></div></dl>
-        <button className="btn" disabled={c.checking} onClick={() => void loadCatalog()}>{t(c.checking ? 'checking' : 'check')}</button>
+        {c.waiting !== null && !c.checking && <p>{t('newerWaits')}</p>}
+        <button className="btn" disabled={c.checking} onClick={() => void loadCatalog(c.waiting !== null)}>{c.checking ? t('checking') : c.waiting !== null ? t('updateNow', { n: num(Math.round(c.waiting / 1e6)) }) : t('check')}</button>
       </section>}
+      <details className="panel advanced"><summary>{t('advanced')}</summary>
+        <Seg<Pace> label={t('paceLabel')} value={p.pace} options={PACES.map((x) => [x, t(`pace_${x}`)])} onChange={(pace) => { usePrefs.setState({ pace }); void loadCatalog(); }} />
+        <p className="soft">{t(`paceText_${p.pace}`)}</p>
+        <p className="soft">{t('pacePrices')}</p></details>
       <Danger />
       <section className="panel"><h3>{t('about')}</h3><p>{t('local')}</p><p className="soft">{t('legalText')}</p>
         <details><summary>{t('privacy')}</summary><p>{t('privacyText1')}</p><p>{t('privacyText2')}</p><p>{t('privacyText3')}</p></details>

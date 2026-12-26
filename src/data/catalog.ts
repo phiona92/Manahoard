@@ -7,7 +7,7 @@ import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
-import { FLAG, RARITIES, unpackPrices } from './schema.ts';
+import { FLAG, RARITIES, idKey, unpackIds, unpackPrices } from './schema.ts';
 
 export interface Row {
   o: number; name: string; local: string | null; type: string; localType: string | null; mana: string;
@@ -67,7 +67,15 @@ export class Catalog {
       CREATE INDEX own.stack_i ON stack(i);`);
   }
 
-  setPrices(bytes: Uint8Array) { this.prices = unpackPrices(bytes); }
+  /** With `ids`, the prices were sorted for another catalogue, see `packIds`. Prints that one no longer has are without a price. */
+  setPrices(bytes: Uint8Array, ids?: Uint8Array) {
+    const all = unpackPrices(bytes);
+    if (!ids) { this.prices = all; return; }
+    const at = unpackIds(ids), own = this.db.selectArrays('SELECT id, sid FROM main.print') as [number, string][], size = own.reduce((n, [p]) => Math.max(n, p), 0) + 1;
+    const regular = new Uint32Array(size), foil = new Uint32Array(size);
+    for (const [p, sid] of own) { const i = at.get(idKey(sid)); if (i !== undefined) { regular[p] = all.regular[i] ?? 0; foil[p] = all.foil[i] ?? 0; } }
+    this.prices = { regular, foil };
+  }
 
   /** Euro; null if Cardmarket has no price for this print in this finish. */
   price(p: number, finish: string | null): number | null {

@@ -7,7 +7,7 @@ import { CoreBuilder, LangBuilder, kindOf } from '../pipeline/convert.ts';
 import type { SfCard } from '../pipeline/convert.ts';
 import { Catalog } from '../src/data/catalog.ts';
 import type { OwnedTile } from '../src/data/catalog.ts';
-import { packPrices } from '../src/data/schema.ts';
+import { packIds, packPrices } from '../src/data/schema.ts';
 import type { Lookup } from '../src/domain/import.ts';
 
 let n = 0;
@@ -145,6 +145,12 @@ describe('prices', () => {
     c.setPrices(packPrices(regular, foil));
     expect([c.price(aaa.p, 'nonfoil'), c.price(aaa.p, 'foil'), c.price(aaa.p, null), c.price(bbb.p, 'nonfoil'), c.price(bbb.p, null), c.price(aaa.p, 'etched')]).toEqual([2.5, 9, 2.5, null, 12.5, null]);
     expect(names('eur>10')).toEqual(['Thunder Bolt']);
+    // The same prices sorted for another catalogue, in which the prints stand elsewhere.
+    const sids = Array.from({ length: 20 }, () => ''), other = new Uint32Array(20), shiny = new Uint32Array(20);
+    sids[13] = aaa.sid; sids[4] = bbb.sid; other[13] = 300; shiny[4] = 1300;
+    c.setPrices(packPrices(other, shiny), packIds(sids));
+    expect([c.price(aaa.p, 'nonfoil'), c.price(bbb.p, 'foil'), c.price(aaa.p, 'foil')]).toEqual([3, 13, null]);
+    c.setPrices(packPrices(regular, foil));
     expect(names('eur>100')).toEqual([]);
   });
 });

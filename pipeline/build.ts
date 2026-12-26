@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
-import { SCHEMA, packPrices, packScan, unpackScan } from '../src/data/schema.ts';
+import { SCHEMA, packIds, packPrices, packScan, unpackScan } from '../src/data/schema.ts';
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
 import { RECIPE, WORDS } from '../scanner/hash.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
@@ -186,7 +186,8 @@ const rows = file.prepare('SELECT id, sid FROM print').all() as { id: number; si
 const looks = (file.prepare('SELECT sid FROM look ORDER BY id').all() as { sid: string }[]).map((r) => r.sid);
 const decks = await sold(file), combos = await comboBook(file);
 file.close();
-const at = new Map(rows.map((r) => [r.sid, r.id]));
+const at = new Map(rows.map((r) => [r.sid, r.id])), sids = Array.from({ length: rows.length + 1 }, () => '');
+for (const r of rows) sids[r.id] = r.sid;
 const regular = new Uint32Array(rows.length + 1), foil = new Uint32Array(rows.length + 1);
 const cents = (s?: string | null) => (s ? Math.round(Number(s) * 100) : 0);
 let priced = 0;
@@ -201,7 +202,7 @@ if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a pric
 const hashes = await fingerprints(looks, known, headers);
 const scan = packScan(looks, hashes);
 writeFileSync(SCAN_CACHE, scan);
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}) };
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, ids: publish('ids', packIds(sids)), scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, manifest.prices, manifest.ids!, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

@@ -179,6 +179,8 @@ Anlass: etwa 4 % Akku in 5 Minuten mit 30 Karten. Der Scanner hat ohne Pause erk
 - **Tauschen** zeigt den Preis des eigenen Exemplars, die günstigste Fassung zuerst. Abgegebenes lässt sich in einem Schritt austragen.
 - **Probehand** nach London-Mulligan. In Commander ist der erste frei, weil mehrere mitspielen.
 - **Meldungen erscheinen auch in Dialogen,** denn ein offener Dialog sperrt alles dahinter, auch „Rückgängig“.
+- **Katalog seltener erneuern** (Wunsch vom 26.12.2026): in den erweiterten Einstellungen wöchentlich, alle vier Wochen oder nur von Hand. Gebaut wird er weiter wöchentlich, das Gerät entscheidet, ob es ihn nimmt. Eine neue Katalogversion der App, eine neue Kartensprache oder ein fehlender Scanner-Index erzwingen ihn, weil alte Dateien nicht mehr online liegen.
+- **Preise trotz altem Katalog:** Die Preisdatei ist nach den Auflagen ihres Katalogs sortiert. Wer einen älteren behält, lädt deshalb einmal je neuem Katalog 0,56 MB Kennungen dazu und ordnet die Preise darüber zu. Geprüft mit einem Katalog in umgekehrter Reihenfolge: 0,8 statt 30 MB, Preise richtig.
 - **Kacheln werden über ihre Kennung angesprochen,** nie über die Position. Positionen verschieben sich bei jeder Änderung, und eine späte Antwort hätte dann die falsche Karte beschrieben.
 - **Import „Bestand abgleichen“:** Ein Ordner aus der Datei enthält danach genau deren Karten. Ohne Ordner in der Datei zählt ein Exemplar überall, und es kommt nur die Differenz dazu.
 - **Filter stehen in einem eigenen Bereich,** nicht im Suchtext. Das Suchfeld ist für Namen da, getippte Befehle funktionieren weiter, werden aber nicht beworben. Ersetzt die frühere Entscheidung, dass Knöpfe in den Suchtext schreiben.

@@ -44,7 +44,7 @@ npm run catalog
 npm run dev
 ```
 
-`npm run catalog` downloads about 275 MB from Scryfall, 36 MB from Commander Spellbook, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 100 MB with all languages. It is not part of the repository. For fewer card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week.
+`npm run catalog` downloads about 275 MB from Scryfall, 36 MB from Commander Spellbook, plus some 600 MB of small pictures the first time, and builds the card catalogue, about 100 MB with all languages. It is not part of the repository. For fewer card languages, name them: `npm run catalog -- de fr`. Published copies refresh the prices every day and the catalogue once a week; in the advanced settings, a device can choose to take it only every four weeks or by hand.
 
 | Command | What it does |
 | --- | --- |

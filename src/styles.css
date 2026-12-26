@@ -797,3 +797,7 @@ svg.alarm-icon { color: #c98a10; }
 .panel p a, .modal p a { color: var(--link); }
 .modal .toast { white-space: normal; } .modal .toast span { padding: 6px 0; line-height: 1.3; }
 @media (pointer: coarse) { .switch button { min-height: 44px; } }
+/* ---- advanced settings ---- */
+.advanced .seg { margin: 4px 0 10px; } .advanced p + p { margin-top: 6px; }
+.modal .panel summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 3px 10px; display: inline-block; border: solid var(--faint); border-width: 0 2px 2px 0; rotate: 45deg; }
+.modal .panel details[open] > summary::after, .modal details.panel[open] > summary::after { rotate: 225deg; margin-bottom: -2px; }

@@ -31,7 +31,8 @@ function call<T>(fn: string, ...args: unknown[]): Promise<T> {
   });
 }
 
-export const loadCatalog = () => call<void>('load', usePrefs.getState().langs);
+/** `now` takes the newest catalogue, even if the chosen pace would wait. */
+export const loadCatalog = (now = false) => { const { langs, pace } = usePrefs.getState(); return call<void>('load', langs, pace, now); };
 /** Waits for the catalogue; if fetching it has failed, tries once more. */
 export function catalogReady(): Promise<void> {
   if (useCatalog.getState().state === 'failed') { useCatalog.setState({ state: 'opening' }, true); void loadCatalog(); }
