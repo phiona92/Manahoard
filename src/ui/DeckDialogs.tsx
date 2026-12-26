@@ -5,7 +5,7 @@ import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
 import { byRank } from '../domain/decks.ts';
 import type { Board } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
-import { isFirstHand } from '../domain/precons.ts';
+import { cameIn, isFirstHand } from '../domain/precons.ts';
 import type { Precon } from '../domain/precons.ts';
 import type { Match, Resolved, Table, Wanted } from '../domain/import.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
@@ -16,6 +16,7 @@ import { Modal, Seg } from './controls.tsx';
 import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
 import { DeckMark } from './Nav.tsx';
+import { langName, languages } from './Dialogs.tsx';
 import { PreconList } from './Precons.tsx';
 import { useFacts } from './useFacts.ts';
 
@@ -93,7 +94,10 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   const [picking, setPicking] = useState(!!sold);
   const [find, setFind] = useState('');
   const [precon, setPrecon] = useState<Precon | null>(null);
+  const [picked, setPicked] = useState('');
   const { scan } = usePrefs.getState();
+  // The language last scanned, unless the deck never came out in it.
+  const lang = picked || (cameIn(precon, scan.lang) ? scan.lang : 'en');
   const load = async (s: string, file?: string) => {
     setState('busy');
     const table = read(s);
@@ -129,7 +133,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
     const deckId = deck?.id ?? await saveLocation({ kind: 'deck', name: name.trim() || t('newDeck') });
     const fixed = lines.map((l) => (!leads && lead && l.match.name === lead ? { ...l, row: { ...l.row, board: 'commander' as const } } : l));
     const next = deckSlots(deckId, fixed), kept = new Set(next.map((s) => s.id));
-    const drafts = have === 'cards' ? fixed.filter((l) => l.row.board !== 'maybe').map(({ row, match }) => ({ qty: row.qty, from: null, to: keyOf({ set: match.set, cn: match.cn, lang: row.lang || scan.lang, finish: row.finish, cond: row.cond, traits: row.traits, loc: deckId }), name: match.name })) : [];
+    const drafts = have === 'cards' ? fixed.filter((l) => l.row.board !== 'maybe').map(({ row, match }) => ({ qty: row.qty, from: null, to: keyOf({ set: match.set, cn: match.cn, lang: row.lang || lang, finish: row.finish, cond: row.cond, traits: row.traits, loc: deckId }), name: match.name })) : [];
     // A new list takes the place of the old one.
     await commit(drafts.length ? 'add' : 'edit', name.trim() || deck?.name || t('newDeck'), drafts, { slots: [...next, ...old.filter((s) => !kept.has(s.id)).map((s) => ({ ...s, deleted: true }))] });
     useUi.setState({ deckTab: 'list' });
@@ -137,7 +141,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
     toast(t('listRead', { n: num(total) }), true);
   };
   return (
-    <Modal title={deck?.name ?? t('deckImportTitle')} back={() => { setGot(null); if (precon) { setPrecon(null); if (!deck) setName(''); } }} onClose={close}>
+    <Modal title={deck?.name ?? t('deckImportTitle')} back={() => { setGot(null); setPicked(''); if (precon) { setPrecon(null); if (!deck) setName(''); } }} onClose={close}>
       {!deck && <div className="fields"><label className="wide">{t('name')}<input className="text" value={name} maxLength={60} placeholder={t('newDeck')} onChange={(e) => setName(e.target.value)} /></label></div>}
       <p className="tags"><span className="tag good">{t('nCards', { n: num(total) })}</span>{guessed.length > 0 && <span className="tag warn">{t('check2', { n: num(guessed.length) })}</span>}{lost.length > 0 && <span className="tag bad">{t('missing2', { n: num(lost.length) })}</span>}</p>
       {precon && <p className="soft">{[precon.type, precon.set, precon.released.slice(0, 4)].join(' · ')}{precon.source && <><br /><a href={precon.source} target="_blank" rel="noreferrer">{t(isFirstHand(precon.source) ? 'listByWizards' : 'listFrom', { h: new URL(precon.source).hostname })}</a></>}</p>}
@@ -145,6 +149,8 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
       {lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{lost.map((r) => r.name).join(', ')}</b></span></p>}
       {!leads && <div className="fields spaced"><label className="wide">{t('whoLeads')}<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">{t('nobody')}</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label></div>}
       <div className="spaced"><Seg<'list' | 'cards'> label={t('haveDeck')} value={have} options={[['list', t('listOnly')], ['cards', t('withCards')]]} onChange={setHave} /><p className="soft">{t(have === 'list' ? 'listOnlyHint' : 'withCardsHint')}</p></div>
+      {have === 'cards' && lines.some((l) => !l.row.lang) && <><div className="fields spaced"><label className="wide">{t('cardsIn')}<select value={lang} onChange={(e) => setPicked(e.target.value)}>{[...new Set([...languages(), lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label></div>
+        {!cameIn(precon, lang) && <p className="hint warn flat">{t('notSoldIn', { l: langName(lang) })}</p>}</>}
       {old.length > 0 && <p className="soft">{t('replacesList')}</p>}
       <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" disabled={!lines.length} onClick={() => void go()}>{t(deck ? 'takeList' : 'createDeck')}</button></div>
     </Modal>
