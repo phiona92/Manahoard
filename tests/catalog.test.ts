@@ -199,6 +199,11 @@ describe('facts for decks', () => {
     const [m, b] = c.facts(['Den Mother', 'Thunder Bolt', 'Nobody'], 'de');
     expect(m).toMatchObject({ name: 'Den Mother', local: 'Höhlenmutter', leads: true, partner: false, ci: 16, legal: 'l', limit: 1, tokens: [{ name: 'Moss Fox', pt: '1/1' }] });
     expect(b).toMatchObject({ mv: 1, eur: 2.5, localType: 'Spontanzauber' });
+    // Asked in any order, twice, or for something that is only a token.
+    const list = ['Thunder Bolt', 'Nobody', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt'];
+    expect(c.facts(list, 'en').map((x) => x.name)).toEqual(['Thunder Bolt', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt']);
+    expect(c.infos(list, 'en').map((x) => x.name)).toEqual(['Thunder Bolt', 'Moss Fox', 'Hidden Ace', 'Thunder Bolt']);
+    expect(c.infos([], 'en')).toEqual([]);
     expect(c.facts(['Hidden Ace', 'Paper Crane'], 'en').map((x) => [x.legal, x.gc])).toEqual([['b', false], ['l', true]]);
   });
   it('lists all versions, those with the same picture first', () => {

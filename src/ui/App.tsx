@@ -89,6 +89,9 @@ const Scan = lazy(() => import('./Scan.tsx'));
 const CAT_SORTS: CatalogSort[] = ['popular', 'name', 'price', 'cheap', 'mv', 'rarity', 'new', 'number'];
 const SORTS: [Sort, 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sQty'][] = [['added', 'sAdded'], ['name', 'sName'], ['value', 'sValue'], ['set', 'sSet'], ['qty', 'sQty']];
 
+/** The user's own cards as one view shows them. */
+interface Own { f: OwnedFound; tiles: Map<string, Tile>; place: string | null; asked: string; here: string }
+
 export function App() {
   useTheme();
   useIcon();
@@ -100,7 +103,7 @@ export function App() {
   // Turned on its side, a phone shows the folders beside the cards.
   const view: View = at.kind === 'places' && !phone ? { kind: 'all' } : at, here = viewKey(view);
   const [found, setFound] = useState<Found | null>(null);
-  const [own, setOwn] = useState<{ f: OwnedFound; tiles: Map<string, Tile>; place: string | null; asked: string; here: string } | null>(null);
+  const [own, setOwn] = useState<Own | null>(null);
   const [sortOf, setSortOf] = useState<{ all: Sort; set: Sort }>({ all: 'added', set: 'set' });
   const input = useRef<HTMLInputElement>(null);
   const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
@@ -145,20 +148,28 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   useEffect(() => {
     void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty, planned: (planned.get(s.key) ?? []).reduce((n, x) => n + x.qty, 0) }; }) })));
   }, [tiles, places, planned, lang]);
+  // Answers stay good until cards or prices change. Going back shows them at once, however busy the worker is with a deck.
+  const answers = useMemo(() => new Map<string, Own>(), [version, tiles, places, planned, lang]);
+  const asked = JSON.stringify([here, query, place, sort, cards, grouped]);
+  const groupsOf = (f: OwnedFound) => Object.fromEntries(Object.entries(f.groups ?? {}).map(([id, g]) => [id, g.tiles]));
   useEffect(() => {
     if (!version || !cardsShown || !mine.ready) return;
+    const hit = answers.get(asked);
+    if (hit) { useUi.setState({ groups: groupsOf(hit.f) }); setOwn(hit); return; }
     let live = true;
-    const asked = JSON.stringify([query, place, sort, cards, grouped]);
     void searchOwned(query, place, sort, cards, grouped).then((f) => {
       if (!live) return;
       // While a tile is chosen, a changed number must not move it away under the finger.
       const all = new Map(tiles.map((x) => [x.id, x]));
       if (f.groups) for (const [id, g] of Object.entries(f.groups)) { const m = mergeTiles(id, g.tiles.flatMap((x) => all.get(x) ?? []), places); if (m) all.set(id, m); }
-      useUi.setState({ groups: Object.fromEntries(Object.entries(f.groups ?? {}).map(([id, g]) => [id, g.tiles])) });
-      setOwn((old) => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked, here }));
+      useUi.setState({ groups: groupsOf(f) });
+      const next = (old: Own | null): Own => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked, here });
+      if (answers.size > 11) answers.delete(answers.keys().next().value!);
+      answers.set(asked, next(null));
+      setOwn(next);
     });
     return () => { live = false; };
-  }, [query, cards, version, cardsShown, here, place, sort, grouped, tiles, places, planned, mine.ready, lang]);
+  }, [asked, answers, version, cardsShown, mine.ready]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -185,9 +196,11 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const shown = useDeferredValue(wanted);
   const setTitle = (c: string) => `${c.toUpperCase()} – ${setNames.get(c)?.name ?? ''}`;
   const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t(phone ? 'catalogTab' : 'catalog') : place ? placeName(places.get(place)) : t('collection');
-  const unknown = catalog ? shown?.unknown : cardsShown && own?.here === here ? own.f.unknown : undefined;
+  // What was found for the page before must not appear under the name of this one.
+  const mineHere = own?.here === here ? own : cardsShown ? answers.get(asked) ?? null : null;
+  const unknown = catalog ? shown?.unknown : mineHere?.f.unknown;
   const count = shelf ? '' : catalog ? (shown ? (shown.ids.length === 1 ? t('hit') : t('hits', { n: num(shown.ids.length) })) : '')
-    : own?.here === here ? [cardsText(own.f.cards), prices && own.f.value > 0 && t('worth', { v: euro(own.f.value) })].filter(Boolean).join(', ') : '';
+    : mineHere ? [cardsText(mineHere.f.cards), prices && mineHere.f.value > 0 && t('worth', { v: euro(mineHere.f.value) })].filter(Boolean).join(', ') : '';
   const place_ = place ? places.get(place) : undefined;
   const deck = place_?.kind === 'deck' ? place_ : undefined;
   const deckTab = useUi((s) => s.deckTab);
@@ -200,8 +213,6 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   // Someone may own nothing of a set but its tokens.
   useEffect(() => { if (ownSet && ownTokens && !tiles.some((x) => x.set === ownSet)) setTokens(true); }, [ownSet, ownTokens, tiles]);
   const listing = view.kind === 'places' || view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || view.kind === 'wishes' || (!!deck && deckTab === 'list');
-  // What was found for the page before must not appear under the name of this one.
-  const mineHere = own?.here === here ? own : null;
   const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
   const filterButtons = <>
