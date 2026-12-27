@@ -377,9 +377,15 @@ details.add[open] { padding-bottom: 16px; }
 /* With light, sound and options next to it, the name of the place needs all the room there is. */
 @container (max-width: 200px) { .goal span { display: none; } }
 .goal select { flex: 1; min-width: 0; min-height: 42px; border: 0; padding-left: 0; background-color: transparent; font-size: 16px; font-weight: 600; }
-.locks { position: relative; z-index: 1; display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
+.locks { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 10px; }
 .locks button { min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; background: rgb(16 18 21 / .78); color: #fff; font-weight: 600; }
 .locks svg { width: 14px; height: 14px; }
+.locks .turbo-row { min-height: 44px; border-radius: 22px; padding: 0 16px; }
+.locks .turbo-row[aria-pressed='true'] { background: #ffc93c; color: #14161a; }
+.turbo-bar[aria-pressed='true'] { background: #ffc93c; border-color: #ffc93c; color: #14161a; }
+.locks .turbo-row[aria-pressed='true'] svg, .turbo-bar[aria-pressed='true'] svg { fill: currentColor; }
+@media (min-width: 600px) { .locks .turbo-row { display: none; } }
+@media (max-width: 599.98px) { .scan-top .turbo-bar { display: none; } }
 .scan-mid { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; justify-items: center; align-content: start; padding: 12px 16px 0; pointer-events: none; }
 .scan-hint { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 12px; max-width: 100%; padding: 9px 16px; border-radius: 20px; background: rgb(16 18 21 / .78); color: #fff; font-weight: 500; text-align: center; }
 .scan-hint.good { background: #1d6b45; }

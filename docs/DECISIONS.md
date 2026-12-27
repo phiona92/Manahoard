@@ -101,7 +101,7 @@ Occasion: about 4% of battery in 5 minutes with 30 cards. The scanner recognised
 
 ## Turbo scanner: many cards at once
 
-Requested on 27 December 2026 as a second mode; the scanner for single cards stays as it is. The switch is under “Advanced” in the scan options.
+Requested on 27 December 2026 as a second mode; the scanner for single cards stays as it is. The switch is right in the scanner, in the bar at the top or, below 600 pixels, in a row of its own underneath. The one under “Advanced” in the scan options, with the explanation, stays.
 
 **How it works** (`scanner/turbo`)
 

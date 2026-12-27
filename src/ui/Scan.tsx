@@ -245,10 +245,11 @@ export default function Scan({ check }: { check?: string }) {
         <button className="btn icon" onClick={up} aria-label={t('close')}><X /></button>
         {check ? <p className="goal"><span>{t('checkingDeck')}</span><b>{placeName(places.get(check))}</b></p> : <label className="goal"><span>{t('goalTo')}</span><select value={auto ? '*' : goal} aria-label={t('goalTo')} onChange={(e) => { if (e.target.value === '*') return setScan({ auto: true }); setScan({ auto: false }); usePrefs.setState({ target: e.target.value }); }}><option value="*">{t('sortAuto')}</option>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>}
         {c.cam?.torch && c.state === 'on' && <button className="btn icon" aria-pressed={c.light} onClick={() => void c.torch()} aria-label={t('torch')}><Flashlight /></button>}
+        <TurboSwitch on={turbo} bar />
         <button className="btn icon" onClick={() => setScan({ sound: !scan.sound })} aria-label={t(scan.sound ? 'soundOff' : 'soundOn')}>{scan.sound ? <Volume2 /> : <VolumeX />}</button>
         <button className="btn icon" onClick={() => setMenu(true)} aria-label={t('scanOptions')}><Settings2 /></button>
       </header>
-      {(turbo || scan.set || scan.foil) && <p className="locks">{turbo && <button onClick={() => setScan({ turbo: false })} aria-label={t('turboOff')}><Zap />Turbo<X /></button>}{scan.set && <button onClick={() => setScan({ set: null })}>{t('onlySet', { s: scan.set.toUpperCase() })}<X /></button>}{scan.foil && <button onClick={() => setScan({ foil: false })}>{t('allFoil')}<X /></button>}</p>}
+      <p className="locks"><TurboSwitch on={turbo} />{scan.set && <button onClick={() => setScan({ set: null })}>{t('onlySet', { s: scan.set.toUpperCase() })}<X /></button>}{scan.foil && <button onClick={() => setScan({ foil: false })}>{t('allFoil')}<X /></button>}</p>
       <div className="scan-mid">
         {note ? <p className="scan-hint good" role="status">{note}</p> : hint && <div className="scan-hint" role="status"><span>{t(hint)}</span>{hint === 'hFlat' && scan.photos && <button onClick={() => void missed()}>{t('helpImprove')}</button>}</div>}
         {turbo && c.state === 'on' && (tb.state === 'on' ? !note && !list && count1 > 0 && <p className="scan-count" role="status"><b>{num(count1)}</b><span>{t(count1 === 1 ? 'onTable1' : 'onTable')}</span></p> : <p className={tb.state === 'loading' ? 'scan-hint' : 'scan-hint big'} role="status">{t(tb.state === 'loading' ? 'turboLoad' : tb.state === 'none' ? 'turboNone' : 'turboFailed')}</p>)}
@@ -280,6 +281,11 @@ export default function Scan({ check }: { check?: string }) {
       {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await db.scans.bulkDelete((pile ?? []).map((x) => x.id!)); forget(); setMenu(false); }} count={pile?.length ?? 0} />}
     </div>
   );
+}
+
+/** One card or many at once. Stands in the bar if there is room, otherwise in the row below; the styles show one of the two. */
+function TurboSwitch({ on, bar }: { on: boolean; bar?: boolean }) {
+  return <button className={bar ? 'btn turbo-bar' : 'turbo-row'} aria-pressed={on} onClick={() => setScan({ turbo: !on })}><Zap aria-hidden />Turbo</button>;
 }
 
 /** The photo of a card nobody has named yet. */
