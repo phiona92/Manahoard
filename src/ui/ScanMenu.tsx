@@ -24,6 +24,9 @@ export function ScanMenu({ cam, onCamera, onClose, onClear, count }: { cam: { li
       {scan.auto && <Seg<'n' | 'y'> label={t('fillDecks')} value={scan.fill ? 'y' : 'n'} options={[['y', t('yes')], ['n', t('no')]]} onChange={(v) => setScan({ fill: v === 'y' })} />}
       {count > 0 && <section className="panel"><h3>{t('thisPile')}</h3><button className="btn danger" onBlur={() => setSure(false)} onClick={() => (sure ? onClear() : setSure(true))}>{sure ? t('reallyDelete') : t('clearPile')}</button></section>}
       <Photos />
+      <details className="panel advanced" open={scan.turbo || undefined}><summary>{t('advanced')}</summary>
+        <Seg<'n' | 'y'> label={t('turboMode')} value={scan.turbo ? 'y' : 'n'} options={[['n', t('turboOne')], ['y', 'Turbo']]} onChange={(v) => setScan({ turbo: v === 'y' })} />
+        <p className="soft">{t('turboText')}</p><p className="soft">{t('turboCost')}</p></details>
     </Modal>
   );
 }

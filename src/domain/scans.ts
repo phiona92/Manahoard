@@ -10,8 +10,11 @@ export interface ScanItem {
   /** The bottom line of the photo, to compare the number. */ line?: ArrayBuffer;
   /** Place chosen by hand while sorting. */ to?: string;
   /** Belongs to the check of this deck, not to the pile of new cards. */ check?: string;
+  /** Seen, but not recognised: the likeliest cards. Such an entry counts for nothing until somebody names it, and `line` shows the whole card. */ doubt?: Guess[];
   /** Kept test photo, whose answer follows from what becomes of this entry. */ shot?: number;
 }
+/** A card somebody may choose for a place nobody could name. */
+export interface Guess { name: string; local: string | null; set: string; cn: string; sid: string }
 export interface Candidate { set: string; cn: string; sid: string; eur: number | null; eurFoil: number | null; flags: number }
 
 /**
@@ -45,6 +48,8 @@ export function startFinish(flags: number, wantFoil: boolean): Finish {
   const has = { nonfoil: !!(flags & 1), foil: !!(flags & 2), etched: !!(flags & 4) };
   return wantFoil && has.foil ? 'foil' : has.nonfoil ? 'nonfoil' : has.foil ? 'foil' : has.etched ? 'etched' : 'nonfoil';
 }
+/** What still needs a person, cards without a name first. */
+export const unsettled = <T extends Pick<ScanItem, 'open' | 'doubt'>>(pile: T[]): T[] => [...pile.filter((x) => x.doubt), ...pile.filter((x) => !x.doubt && x.open)];
 export const priceOf = (x: Pick<ScanItem, 'finish' | 'eur' | 'eurFoil'>) => (x.finish === 'nonfoil' ? x.eur : x.finish === 'foil' ? x.eurFoil : null);
 /** How much fuss a card deserves when it is scanned: more than one euro, more than ten. */
 export const tierOf = (x: Parameters<typeof priceOf>[0]) => { const eur = priceOf(x) ?? 0; return eur > 10 ? 3 : eur > 1 ? 2 : 1; };

@@ -422,6 +422,16 @@ export class Catalog {
   /** Card of every look, in the order of the scanner's file. */
   lookCards(): Int32Array { return Int32Array.from(this.db.selectValues('SELECT o FROM main.look ORDER BY id') as number[]); }
 
+  /** The same with one number per name. An art card shows the picture of the card it is named after, and the two must not stand in each other's way. */
+  lookNames(): Int32Array {
+    const ids = new Map<string, number>();
+    return Int32Array.from(this.db.selectValues('SELECT c.name FROM main.look l JOIN main.oracle c ON c.id = l.o ORDER BY l.id') as string[], (n) => {
+      const [a, b] = n.split(' // '), name = a === b ? a! : n;
+      if (!ids.has(name)) ids.set(name, ids.size + 1);
+      return ids.get(name)!;
+    });
+  }
+
   /** The prints that look alike, most ordinary first. The camera cannot decide between them. */
   look(id: number, prefer: string): { o: number; name: string; type: string; local: string | null; prints: PrintRow[]; others: number } | null {
     const o = this.db.selectValue('SELECT o FROM main.look WHERE id = ?', [id]) as number | undefined;

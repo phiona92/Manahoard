@@ -99,6 +99,34 @@ Occasion: about 4% of battery in 5 minutes with 30 cards. The scanner recognised
 - **Standby:** After 60 s without a new card and without a touch, camera and light go off, and the display may dim again. A tap starts the same camera, including the light. A card that is still there does not count again afterwards.
 - **What remains:** camera in 4K and the screen. Less resolution would make reading the number worse.
 
+## Turbo scanner: many cards at once
+
+Requested on 27 December 2026 as a second mode; the scanner for single cards stays as it is. The switch is under “Advanced” in the scan options.
+
+**How it works** (`scanner/turbo`)
+
+- **Tiles instead of one fingerprint.** Every look has 32 small fingerprints of 32 bits each, 20 of them in the illustration. It does not matter which ones are covered. All looks together take 9.1 MB in a file of their own (`turbo` in the manifest), which is loaded only when the mode is on.
+- **The first card gives away the table.** Once one card is recognised, the plane of the table and the size of all cards are known. From then on, a single corner is enough to know where a card must be (`find.ts`). What a recognised card shows is not searched again.
+- **A map of the table** in millimetres (`table.ts`). Every place counts once, whatever the camera does. A card counts from its second sighting. A card that turns up elsewhere while its old place is empty was moved. If nothing fits any more, a new table begins; if it has mostly the same cards, they were only laid out anew. Whoever moves too fast also gets a new table. As soon as a picture shows three cards of both, the two become one and double entries go; what a person has changed stays.
+- **Between two recognitions,** a small picture of 160 pixels tells how the camera has moved (`follow.ts`), so the outlines stick to the cards.
+- The core is C compiled to WebAssembly with SIMD (`kernel.c`, `build.sh`). The compiled file is in the repository.
+
+**Colours.** Green with a tick: card and printing are certain. Yellow: the card counts, its printing is open. Red and dashed: not recognised, does not count until somebody names it. Tapping an outline corrects it; the list shows the same marks, and one button goes through everything unclear.
+
+**Measured** in 160 made-up photos (32 tables from 5 viewpoints, made of real card pictures with perspective, blur, noise and reflections), on one core of a server:
+
+| | |
+| --- | --- |
+| Single photo | 1721 cards recognised, no wrong name, none twice, about 0.5 s |
+| Five viewpoints of a table together | 290 of 293 cards that are at least 70% visible, none twice |
+| Moving camera | first result after 0.4 to 1.7 s, then 0.1 to 0.4 s per picture |
+| Unknown cards that nothing covers | 99 of 109 marked red |
+
+- **The picture alone does not settle the printing.** Among those 1721 cards, 238 had a similar printing closer than the right one, usually with the same illustration in another frame. If another printing comes within 45% of the best one, the printing therefore stays open until the number at the bottom has been read. That leaves 29 wrong ones marked green, and about 40% of the right ones start out yellow.
+- **Drawings with a few smooth shapes** attract wrong names. In 60 made-up scenes with cards that are not from Magic, 31 of 301 got one, all with a poor fit. What fits that poorly on average (`SOLID`) is now marked red instead of counted. 41 pictures, mostly blank and joke cards, are left out of the search for the same reason.
+
+**Limits.** Cards of which only the title line is visible are not found. An almost completely covered card can go unnoticed. A card laid exactly on top of an identical one does not count again. How fast it runs on a real phone has not been measured.
+
 ## Decisions
 
 - **Design:** The mockups in `design/` apply. An interim decision in favour of Overboard's look has been reversed; Overboard will follow later.
@@ -248,6 +276,7 @@ Occasion: about 4% of battery in 5 minutes with 30 cards. The scanner recognised
 - Pairing on real devices: scanning the code with the installed iPhone app, immediate transfer when switching to another app
 - Pairing server online: does the free plan accept being fixed to the EU (`PLACE`)? This cannot be checked locally; the workflow reports it
 - Picture recognition with real photos (phase 0b)
+- Turbo scanner on real devices: time per picture, heat, reflections on sleeves and foils
 - Panel in the scanner on the real iPhone: does swiping up get in the way of the system gesture at the bottom edge?
 - Standby on the iPhone: does Safari ask for the camera again when scanning continues?
 - Battery use on the iPhone: scan for 20 minutes each, before and after. So far only the computing time has been measured

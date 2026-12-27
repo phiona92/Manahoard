@@ -17,6 +17,7 @@ import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { SCHEMA, packHashes, packIds, packPrices, packScan, unpackHashes, unpackScan } from '../src/data/schema.ts';
 import type { CatalogFile, Manifest } from '../src/data/schema.ts';
 import { RECIPE, WORDS } from '../scanner/hash.ts';
+import { TILE_BYTES, TILE_RECIPE } from '../scanner/turbo/kernel.ts';
 import { applyCore } from '../src/data/patch.ts';
 import type { CorePatch } from '../src/data/patch.ts';
 import { CoreBuilder, LangBuilder } from './convert.ts';
@@ -30,7 +31,7 @@ import type { RawDeck } from './precons.ts';
 const headers = { 'User-Agent': 'manahoard-catalog/1.0', Accept: 'application/json;q=0.9,*/*;q=0.8' };
 const OUT = 'public/data';
 const TMP = '.cache';
-const SCAN_CACHE = `${TMP}/scan-${RECIPE}.bin`;
+const SCAN_CACHE = `${TMP}/scan-${RECIPE}.bin`, TURBO_CACHE = `${TMP}/turbo-${TILE_RECIPE}.bin`;
 const argv = process.argv.slice(2);
 const reuse = argv.includes('--reuse') ? argv[argv.indexOf('--reuse') + 1] : undefined;
 const langs = argv.filter((a) => /^[a-z]{2,3}$/.test(a));
@@ -94,9 +95,11 @@ async function published(site: string): Promise<Manifest | null> {
 }
 
 /** Fingerprints made earlier, here or for the published copy, so only new pictures have to be loaded. */
-async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
-  const out = new Map<string, Uint32Array>();
+async function knownFingerprints(): Promise<{ hash: Map<string, Uint32Array>; tiles: Map<string, Uint8Array> }> {
+  const out = new Map<string, Uint32Array>(), tiles = new Map<string, Uint8Array>();
   const take = (b: Uint8Array) => { const { sids, hashes } = unpackScan(b); sids().forEach((s, i) => out.set(s, hashes.subarray(i * WORDS, (i + 1) * WORDS))); };
+  const takeTiles = (sids: string[], b: Uint8Array) => sids.forEach((s, i) => { if ((i + 1) * TILE_BYTES <= b.length) tiles.set(s, b.subarray(i * TILE_BYTES, (i + 1) * TILE_BYTES)); });
+  if (existsSync(TURBO_CACHE)) { const x = unpackScan(readFileSync(TURBO_CACHE)); takeTiles(x.sids(), new Uint8Array(x.hashes.buffer)); }
   if (existsSync(SCAN_CACHE)) take(readFileSync(SCAN_CACHE));
   else if (reuse) {
     try {
@@ -105,11 +108,13 @@ async function knownFingerprints(): Promise<Map<string, Uint32Array>> {
       if (m.scan?.recipe === RECIPE) {
         const get = async (f: CatalogFile) => gunzipSync(Buffer.from(await (await fetch(new URL(f.name, base), { headers })).arrayBuffer()));
         take(await get(m.scan));
-        if (m.patch) { const p = JSON.parse((await get(m.patch.core)).toString()) as CorePatch, h = unpackHashes(p.hashes); p.look.forEach((r, i) => out.set(r[1] as string, h.subarray(i * WORDS, (i + 1) * WORDS))); }
+        // The tiles stand in the same order, so they do not repeat which picture they belong to.
+        if (m.turbo?.recipe === TILE_RECIPE) takeTiles(unpackScan(await get(m.scan)).sids(), await get(m.turbo));
+        if (m.patch) { const p = JSON.parse((await get(m.patch.core)).toString()) as CorePatch, h = unpackHashes(p.hashes); p.look.forEach((r, i) => out.set(r[1] as string, h.subarray(i * WORDS, (i + 1) * WORDS))); if (m.turbo?.recipe === TILE_RECIPE && m.turboNew) takeTiles(p.look.map((r) => r[1] as string), await get(m.turboNew)); }
       }
     } catch { /* first build, or an older format */ }
   }
-  return out;
+  return { hash: out, tiles };
 }
 
 /** A file of the copy that is online, by its place in the manifest. */
@@ -243,12 +248,13 @@ for await (const c of lines(cards.path)) {
   if (regular[p] || foil[p]) priced++;
 }
 if (priced < rows.length / 2) throw new Error(`Only ${priced} prints have a price; something is wrong with the source`);
-const hashes = await fingerprints(looks, known, headers);
+const { hashes, tiles } = await fingerprints(looks, known, headers);
 writeFileSync(SCAN_CACHE, packScan(looks, hashes));
+writeFileSync(TURBO_CACHE, packScan(looks, new Uint32Array(tiles.buffer)));
 // The scanner's file stays that of the catalogue; the new looks travel with the patch.
 const settled = looks.length - lookSids.length, scan = packScan(looks.slice(0, settled), hashes.subarray(0, settled * WORDS));
 if (patch && base.patch) base.patch.core = publish('patch-core', json({ ...patch, hashes: packHashes(hashes.subarray(settled * WORDS)) }));
-const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs, ...(base.patch ? { patch: base.patch } : {}) }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, ids: publish('ids', packIds(sids)), scan: { ...publish('scan', scan), recipe: RECIPE }, ...(decks ? { decks } : {}), ...(combos ? { combos } : {}), ...(steps ? { steps } : {}) };
+const manifest: Manifest = { schema: SCHEMA, ...{ built: base.built, source: base.source, core: base.core, langs: base.langs, ...(base.patch ? { patch: base.patch } : {}) }, prices: { ...publish('prices', packPrices(regular, foil)), asOf: cards.updated }, ids: publish('ids', packIds(sids)), scan: { ...publish('scan', scan), recipe: RECIPE }, turbo: { ...publish('turbo', tiles.subarray(0, settled * TILE_BYTES)), recipe: TILE_RECIPE }, ...(lookSids.length ? { turboNew: publish('turbo-new', tiles.subarray(settled * TILE_BYTES)) } : {}), ...(decks ? { decks } : {}), ...(combos ? { combos } : {}), ...(steps ? { steps } : {}) };
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-for (const f of [manifest.core, ...manifest.langs, ...(manifest.patch ? [manifest.patch.core, ...manifest.patch.langs] : []), manifest.prices, manifest.ids!, manifest.scan!, ...(decks ? [decks] : []), ...(combos ? [combos] : []), ...(steps ? [steps] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
+for (const f of [manifest.core, ...manifest.langs, ...(manifest.patch ? [manifest.patch.core, ...manifest.patch.langs] : []), manifest.prices, manifest.ids!, manifest.scan!, manifest.turbo!, ...(manifest.turboNew ? [manifest.turboNew] : []), ...(decks ? [decks] : []), ...(combos ? [combos] : []), ...(steps ? [steps] : [])]) console.log(`${f.name} ${(f.size / 1e6).toFixed(2)} MB`);
 console.log(`${rows.length} prints, ${priced} with a price`);

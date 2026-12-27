@@ -1,14 +1,14 @@
 import { useLiveQuery } from './live.ts';
-import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Quad } from '../../scanner/image.ts';
 import { look as lookUp, versions } from '../data/client.ts';
-import type { Versions } from '../data/client.ts';
+import type { Look, Versions } from '../data/client.ts';
 import { commit, db, openCollection, useCollection } from '../data/db.ts';
 import { imprint, oldImprint } from '../../scanner/imprint.ts';
 import { isBasic } from '../domain/decks.ts';
-import { choose, priceOf, settle, startFinish, sumUp, tierOf } from '../domain/scans.ts';
+import { choose, priceOf, settle, startFinish, sumUp, tierOf, unsettled } from '../domain/scans.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
@@ -23,9 +23,13 @@ import { DeckMark } from './Nav.tsx';
 import { SortDialog, useShares } from './Sorting.tsx';
 import type { Share } from '../domain/sorting.ts';
 import type { Photo, Read } from './camera.ts';
+import { Marks } from './Marks.tsx';
+import { useTurbo } from './turbo.ts';
+import type { News, Small } from './turbo.ts';
+import type { Strip } from '../data/scanWorker.ts';
 import { CardArt } from './CardArt.tsx';
 import { languages } from './Dialogs.tsx';
-import { ScanEdit } from './ScanEdit.tsx';
+import { ScanDoubt, ScanEdit } from './ScanEdit.tsx';
 import { ScanMenu } from './ScanMenu.tsx';
 import { beep, chime, hush, wake } from './sound.ts';
 
@@ -34,6 +38,29 @@ const KEPT_PHOTOS = 100;
 const NONE: ScanItem[] = [];
 
 export const patch = (x: ScanItem, p: Partial<ScanItem>) => db.scans.update(x.id!, p);
+
+/** An entry in the pile that belongs to a mark of the turbo scanner, and what was written there without a person. */
+interface Marked { id: number; look?: Look; wrote?: Pick<ScanItem, 'set' | 'cn' | 'lang' | 'finish'> }
+type Guessed = { print: Look['prints'][number]; open: boolean; lang: string; foil: boolean };
+/** The picture tells the card, the line at the bottom which printing it is. Glare can mislead the picture, so all printings are asked. */
+async function refine(found: Pick<Look, 'name' | 'type'>, g: Guessed, strip: Strip, read: Read) {
+  let { print, open, lang, foil } = g;
+  const all = (await versions(print.set, print.cn, usePrefs.getState().cards))?.prints ?? [];
+  const { read: r, tongue } = await read(strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : [], found.type, languages());
+  // Several languages can say the same, such as Land; then the setting stays if it is one of them.
+  if (tongue && !tongue.includes(lang)) lang = tongue.length === 1 || tongue.includes('en') ? tongue.find((x) => x === 'en') ?? tongue[0]! : lang;
+  if (r?.sure) {
+    const s = settle(all, r);
+    if (s) ({ print, open } = s);
+    if (r.lang) lang = r.lang;
+    if (r.foil) foil = true;
+  } else if (r && !r.lang && open) {
+    // An old line that is hard to read still guesses better than the picture.
+    const s = settle(all, r);
+    if (s) print = s.print;
+  }
+  return { print, open, lang, foil, r, tongue };
+}
 
 export default function Scan({ check }: { check?: string }) {
   const { cards: prefer, prices, target, scan } = usePrefs();
@@ -63,22 +90,7 @@ export default function Scan({ check }: { check?: string }) {
     // The same card again is either a second copy or just a hand that passed by. Only its owner knows.
     if (repeat && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(); return; }
     setAgain(null);
-    let { print, open } = choose(found.prints, o.set, now), lang = o.lang, foil = o.foil;
-    // The picture tells the card, the line at the bottom which printing it is. Glare can mislead the picture, so all printings are asked.
-    const all = (await versions(print.set, print.cn, usePrefs.getState().cards))?.prints ?? [];
-    const { read: r, tongue } = await read(p.strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : [], found.type, languages());
-    // Several languages can say the same, such as Land; then the setting stays if it is one of them.
-    if (tongue && !tongue.includes(lang)) lang = tongue.length === 1 || tongue.includes('en') ? tongue.find((x) => x === 'en') ?? tongue[0]! : lang;
-    if (r?.sure) {
-      const s = settle(all, r);
-      if (s) ({ print, open } = s);
-      if (r.lang) lang = r.lang;
-      if (r.foil) foil = true;
-    } else if (r && !r.lang && open) {
-      // An old line that is hard to read still guesses better than the picture.
-      const s = settle(all, r);
-      if (s) print = s.print;
-    }
+    const { print, open, lang, foil, r, tongue } = await refine(found, { ...choose(found.prints, o.set, now), lang: o.lang, foil: o.foil }, p.strip, read);
     const finish = startFinish(print.flags, foil);
     let shot: number | undefined;
     if (o.photos && p.card && p.frame) {
@@ -92,18 +104,83 @@ export default function Scan({ check }: { check?: string }) {
     if (o.sound) chime(usePrefs.getState().prices ? tierOf({ finish, eur: print.eur, eurFoil: print.eurFoil }) : 1);
     navigator.vibrate?.(35);
   }, [check]);
-  const c = useScanner({ camera: scan.camera, paused: list || menu || edit !== null || ask || result || sorting, photos: scan.photos, onCard });
+  const turbo = scan.turbo, halt = list || menu || edit !== null || ask || result || sorting;
+  const c = useScanner({ camera: scan.camera, paused: turbo || list || menu || edit !== null || ask || result || sorting, photos: scan.photos, onCard });
+
+  /** What the marks of the turbo scanner stand for. */
+  const marks = useRef(new Map<number, Marked>());
+  const onNews = useCallback(async (n: News) => {
+    const { scan: o, cards: prefer, prices } = usePrefs.getState();
+    // Something had no name yet, and now the scanner knows it. If a person was faster, their answer stays.
+    for (const s of n.solved) {
+      const m = marks.current.get(s.doubt), x = m && await db.scans.get(m.id);
+      if (x?.doubt) await db.scans.delete(x.id!); else if (x) marks.current.set(s.item, m!);
+    }
+    // The camera went too fast, so the same card was written down twice. What a person has said about either of them stays.
+    for (const { gone, kept } of n.twins) {
+      const a = marks.current.get(gone), b = marks.current.get(kept);
+      marks.current.delete(gone);
+      if (!a || !b) { if (a) marks.current.set(kept, a); continue; }
+      const worth = async (m: Marked) => { const x = await db.scans.get(m.id), w = m.wrote; return !x ? 0 : (w ? x.set !== w.set || x.cn !== w.cn || x.lang !== w.lang || x.finish !== w.finish || x.qty !== 1 || x.cond !== 'NM' || !!x.to : !x.doubt) ? 3 : x.open || x.doubt ? 1 : 2; };
+      const [p, q] = [await worth(a), await worth(b)], [stays, goes, least] = p > q ? [a, b, q] : [b, a, p];
+      if (least === 3) continue;
+      marks.current.set(kept, stays);
+      await db.scans.delete(goes.id);
+    }
+    const base = { at: Date.now(), lang: o.lang, cond: 'NM' as const, ...(check ? { check } : {}) }, now = [...pileRef.current ?? []];
+    let tier: 0 | 1 | 2 | 3 = 0;
+    for (const f of n.fresh) {
+      const look = marks.current.has(f.key) ? null : await lookUp(f.look, prefer);
+      if (!look) continue;
+      const { print, open: some } = choose(look.prints, o.set, now), finish = startFinish(print.flags, o.foil), open = some || (f.rival && print.set !== o.set);
+      const x: ScanItem = { ...base, name: look.name, local: look.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, finish, qty: 1, open: open && !check };
+      marks.current.set(f.key, { id: await db.scans.add(x), look, wrote: { set: x.set, cn: x.cn, lang: x.lang, finish } });
+      now.unshift(x);
+      tier = Math.max(tier, prices ? tierOf(x) : 1) as typeof tier;
+    }
+    for (const u of n.unnamed) {
+      const doubt = (await Promise.all(u.looks.map((l) => lookUp(l, prefer)))).flatMap((l) => { const p = l?.prints[0]; return l && p ? [{ name: l.name, local: l.local, set: p.set, cn: p.cn, sid: p.sid }] : []; });
+      marks.current.set(u.key, { id: await db.scans.add({ ...base, name: '', local: null, set: '', cn: '', sid: '', eur: null, eurFoil: null, finish: 'nonfoil', qty: 1, open: false, doubt, line: u.photo }) });
+    }
+    if (o.sound && tier) chime(tier);
+    if (tier) navigator.vibrate?.(35);
+  }, [check]);
+  const onSmall = useCallback(async ({ key, line, strip }: Small) => {
+    const m = marks.current.get(key);
+    if (!m?.look || !m.wrote) return false;
+    const print = (await versions(m.wrote.set, m.wrote.cn, usePrefs.getState().cards))?.prints.find((p) => p.set === m.wrote!.set && p.cn === m.wrote!.cn), before = await db.scans.get(m.id);
+    if (!print || !before) return true;
+    const g = await refine(m.look, { print, open: before.open, lang: before.lang, foil: before.finish === 'foil' }, strip, c.read), done = !!g.r?.sure;
+    const finish = startFinish(g.print.flags, g.foil), wrote = { set: g.print.set, cn: g.print.cn, lang: g.lang, finish };
+    // Reading takes a moment. Whatever a person has changed by then stays as it is.
+    await db.transaction('rw', db.scans, async () => {
+      const x = await db.scans.get(m.id), old = m.wrote!;
+      if (!x || x.open !== before.open || x.set !== old.set || x.cn !== old.cn || x.lang !== old.lang || x.finish !== old.finish) return;
+      await db.scans.update(m.id, { ...wrote, sid: g.print.sid, eur: g.print.eur, eurFoil: g.print.eurFoil, open: g.open && !check, line });
+      m.wrote = wrote;
+    });
+    return done;
+  }, [check, c.read]);
+  const layer = useRef<SVGSVGElement>(null);
+  const tb = useTurbo({ on: turbo && c.state === 'on', paused: halt, video: c.video, layer, onNews, onSmall, wanted: (key) => !!marks.current.get(key)?.look, touch: c.touch });
+  const forget = () => { c.forget(); tb.forget(); marks.current.clear(); };
 
   useEffect(() => { if (c.state === 'asleep') hush(); }, [c.state]);
 
-  const items = pile ?? [];
+  const doubts = useMemo(() => (pile ?? NONE).filter((x) => x.doubt), [pile]), named = useMemo(() => (pile ?? NONE).filter((x) => !x.doubt), [pile]);
+  const items = named, unclear = unsettled(pile ?? NONE);
   const last = items[0];
-  const total = sumUp(items), verdict = useVerdict(check, pile ?? NONE);
+  const total = sumUp(items), verdict = useVerdict(check, named);
   const odd = verdict && last && verdict.extra.some((x) => x.name === last.name);
-  const editing = items.find((x) => x.id === edit);
+  const editing = pile?.find((x) => x.id === edit);
+  /** Going through everything unclear, one after the other. Holds what has been shown already. */
+  const walk = useRef<Set<number> | null>(null);
+  const step = () => { const x = unclear.find((y) => y.id !== edit && !walk.current?.has(y.id!)); if (x) walk.current?.add(x.id!); else walk.current = null; setEdit(x?.id ?? null); };
+  const through = () => { walk.current = new Set(); setAsk(false); step(); };
+  const shut = () => { walk.current = null; setEdit(null); };
   const goal = places.has(target) ? target : UNSORTED.id, auto = scan.auto && !check;
   // Oldest first: whoever was scanned first chose first.
-  const queue = useMemo(() => (auto ? [...items].reverse() : NONE), [auto, pile]);
+  const queue = useMemo(() => (auto ? [...named].reverse() : NONE), [auto, named]);
   const shares = useShares(queue), shareOf = (x: ScanItem) => shares[queue.findIndex((y) => y.id === x.id)] ?? [];
   const take = () => (auto ? (setAsk(false), setSorting(true)) : void finish());
 
@@ -139,19 +216,21 @@ export default function Scan({ check }: { check?: string }) {
     return () => o.disconnect();
   }, [list]);
   const count = verdict ? t('checkCount', { a: num(verdict.found), b: num(verdict.want) }) : total.cards === 1 ? t('oneCard') : t('nCards', { n: num(total.cards) });
-  const about = verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), total.open > 0 && t('nOpen', { n: num(total.open) })].filter(Boolean).join(', ');
+  const about = verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), unclear.length > 0 && t(doubts.length ? 'nUnclear' : 'nOpen', { n: num(unclear.length) })].filter(Boolean).join(', ');
   const goesTo = (x: ScanItem) => shareOf(x).map((s) => `${shareOf(x).length > 1 ? `${s.qty}× ` : ''}${placeName(places.get(s.to))}`).join(', ');
   const question = last && again === last.id && <Again onAnswer={(yes) => { if (yes) void patch(last, { qty: last.qty + 1 }); setAgain(null); }} />;
   const wrong = odd && <span className="meta wrong">{t('notInDeck')}</span>;
 
   const q = c.seen?.quad;
   const height = q ? Math.hypot(q[0].y - q[3].y, q[0].x - q[3].x) / Math.max(1, c.tall) : 0;
-  const hint = c.state !== 'on' || list ? '' : c.seen?.sure ? '' : c.idle >= 7 && q ? 'hFlat' : c.idle >= 3 && q && height < 0.36 ? 'hCloser' : !q && c.idle >= 2 ? 'hLook' : '';
+  const count1 = tb.seen?.count ?? 0;
+  const hint = c.state !== 'on' || list ? '' : turbo ? (tb.state !== 'on' ? '' : tb.idle >= 3 ? 'turboLook' : tb.far ? 'turboCloser' : '') : c.seen?.sure ? '' : c.idle >= 7 && q ? 'hFlat' : c.idle >= 3 && q && height < 0.36 ? 'hCloser' : !q && c.idle >= 2 ? 'hLook' : '';
   return (
     <div className="app scan" ref={app}>
       <div className="stage">
         <video ref={c.video} playsInline muted />
-        {c.state === 'on' && !list && <svg viewBox={`0 0 ${c.size[0]} ${c.size[1]}`} preserveAspectRatio="xMidYMid slice" aria-hidden>{q && <path d={brackets(q, 1 / c.scale)} data-sure={c.seen?.sure || undefined} />}</svg>}
+        {c.state === 'on' && turbo && !list && tb.seen && <Marks ref={layer} seen={tb.seen} size={tb.size} of={(key) => pile?.find((x) => x.id === marks.current.get(key)?.id)} onPick={(x) => setEdit(x.id!)} />}
+        {c.state === 'on' && !turbo && !list && <svg viewBox={`0 0 ${c.size[0]} ${c.size[1]}`} preserveAspectRatio="xMidYMid slice" aria-hidden>{q && <path d={brackets(q, 1 / c.scale)} data-sure={c.seen?.sure || undefined} />}</svg>}
         {c.state === 'asleep' && <button className="asleep" onClick={() => { wake(); void c.resume(); }}><CameraOff aria-hidden /><b>{t('camAsleep')}</b><span>{t('camWake')}</span></button>}
         {flash > 0 && <span key={flash} className="flash" aria-hidden />}
       </div>
@@ -162,9 +241,10 @@ export default function Scan({ check }: { check?: string }) {
         <button className="btn icon" onClick={() => setScan({ sound: !scan.sound })} aria-label={t(scan.sound ? 'soundOff' : 'soundOn')}>{scan.sound ? <Volume2 /> : <VolumeX />}</button>
         <button className="btn icon" onClick={() => setMenu(true)} aria-label={t('scanOptions')}><Settings2 /></button>
       </header>
-      {(scan.set || scan.foil) && <p className="locks">{scan.set && <button onClick={() => setScan({ set: null })}>{t('onlySet', { s: scan.set.toUpperCase() })}<X /></button>}{scan.foil && <button onClick={() => setScan({ foil: false })}>{t('allFoil')}<X /></button>}</p>}
+      {(turbo || scan.set || scan.foil) && <p className="locks">{turbo && <button onClick={() => setScan({ turbo: false })} aria-label={t('turboOff')}><Zap />Turbo<X /></button>}{scan.set && <button onClick={() => setScan({ set: null })}>{t('onlySet', { s: scan.set.toUpperCase() })}<X /></button>}{scan.foil && <button onClick={() => setScan({ foil: false })}>{t('allFoil')}<X /></button>}</p>}
       <div className="scan-mid">
         {note ? <p className="scan-hint good" role="status">{note}</p> : hint && <div className="scan-hint" role="status"><span>{t(hint)}</span>{hint === 'hFlat' && scan.photos && <button onClick={() => void missed()}>{t('helpImprove')}</button>}</div>}
+        {turbo && c.state === 'on' && (tb.state === 'on' ? !note && !list && count1 > 0 && <p className="scan-count" role="status"><b>{num(count1)}</b><span>{t(count1 === 1 ? 'onTable1' : 'onTable')}</span></p> : <p className={tb.state === 'loading' ? 'scan-hint' : 'scan-hint big'} role="status">{t(tb.state === 'loading' ? 'turboLoad' : tb.state === 'none' ? 'turboNone' : 'turboFailed')}</p>)}
         {(c.state === 'starting' || c.state === 'loading') && <p className="scan-hint">{t(c.state === 'loading' ? 'scanLoad' : 'camStart')}</p>}
         {c.trouble && <div className="scan-hint big" role="alert"><p>{t(c.trouble)}</p><button className="btn primary" onClick={() => void c.start(null)}>{t('retry')}</button></div>}
       </div>
@@ -174,24 +254,32 @@ export default function Scan({ check }: { check?: string }) {
           <span>{auto ? <><b>→ {goesTo(last)}</b><span className="meta">{last.local ?? last.name}</span></> : <><b>{last.local ?? last.name}</b>{wrong || (last.open ? <span className="meta wrong">{t('whichOne')}</span> : <Meta x={last} prices={prices} />)}</>}</span>
           <span><b>{count}</b><span className="meta">{about}</span></span><ChevronUp aria-hidden /></button>
           : <>
-            {list ? <ul className="scan-list">{items.map((x) => <li key={x.id}><button onClick={() => setEdit(x.id!)}>
+            {list ? <ul className="scan-list">{doubts.map((x) => <li key={x.id}><button onClick={() => setEdit(x.id!)}><Shot of={x} /><span><b>{t('unknownCard')}</b><span className="meta">{x.doubt!.length ? t('maybe', { n: x.doubt!.slice(0, 2).map((g) => g.local ?? g.name).join(', ') }) : t('unknownText')}</span></span><span className="tag bad">{t('notCounted')}</span></button></li>)}{(turbo ? [...items.filter((x) => x.open), ...items.filter((x) => !x.open)] : items).map((x) => <li key={x.id}><button onClick={() => setEdit(x.id!)}>
               <CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" />
               <span><b>{x.local ?? x.name}</b><Meta x={x} prices={prices} />{auto && <span className="meta to">→ {goesTo(x)}</span>}</span>
               {x.open && <span className="tag warn">{t('whichOne')}</span>}<b className="times">×{x.qty}</b></button></li>)}</ul>
               : last ? <>{auto && <Destination x={last} shares={shareOf(last)} />}<Last key={last.id} x={last} prefer={prefer} info={wrong || <Meta x={last} prices={prices} />} question={question} onEdit={() => setEdit(last.id!)} /></>
-                : c.state === 'on' && <p className="start-hint">{t(check ? 'checkStart' : 'scanStart')}</p>}
-            {ask && <div className="hint warn flat"><p>{t('openLeft', { n: num(total.open) })}</p><div className="wrap"><button className="btn" onClick={() => go(toList)}>{t('checkThem')}</button><button className="btn" onClick={take}>{t('takeAnyway')}</button></div></div>}
-            {items.length > 0 && <div className="dock-foot">
+                : c.state === 'on' && <p className="start-hint">{t(check ? 'checkStart' : turbo ? 'turboStart' : 'scanStart')}</p>}
+            {turbo && !ask && unclear.length > 0 && <button className="btn full" onClick={through}>{t(unclear.length === 1 ? 'goThrough1' : 'goThrough', { n: num(unclear.length) })}</button>}
+            {ask && <div className="hint warn flat">{total.open > 0 && <p>{t('openLeft', { n: num(total.open) })}</p>}{doubts.length > 0 && <p>{t(doubts.length === 1 ? 'unknownStay1' : 'unknownStay', { n: num(doubts.length) })}</p>}<div className="wrap"><button className="btn" onClick={() => (turbo ? through() : go(toList))}>{t('checkThem')}</button><button className="btn" onClick={take}>{t('takeAnyway')}</button></div></div>}
+            {(items.length > 0 || doubts.length > 0) && <div className="dock-foot">
               <button className="btn sum" aria-expanded={list} onClick={() => go(list ? () => setList(false) : toList)}><ChevronUp /><span><b>{count}</b><span>{about}</span></span></button>
-              {check ? <button className="btn primary" onClick={() => setResult(true)}>{t('checkResult')}</button> : <button className="btn primary" onClick={() => (total.open && !ask ? setAsk(true) : take())}>{t(auto ? 'sortIt' : 'takePile')}</button>}</div>}
+              {check ? <button className="btn primary" onClick={() => setResult(true)}>{t('checkResult')}</button> : <button className="btn primary" disabled={!items.length} onClick={() => (unclear.length && !ask ? setAsk(true) : take())}>{t(auto ? 'sortIt' : 'takePile')}</button>}</div>}
           </>}
       </section>
       {sorting && <SortDialog items={queue} scanned={queue.map((x) => x.id!)} onClose={() => setSorting(false)} onDone={async () => { await labelShots(items); show({ kind: 'all' }); }} />}
       {result && check && <CheckResult deck={check} items={items} onClose={() => setResult(false)} />}
-      {editing && <ScanEdit x={editing} prefer={prefer} onClose={() => { setEdit(null); }} />}
-      {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await db.scans.bulkDelete(items.map((x) => x.id!)); c.forget(); setMenu(false); }} count={items.length} />}
+      {editing && (editing.doubt ? <ScanDoubt key={editing.id} x={editing} prefer={prefer} onClose={shut} onNext={walk.current ? step : undefined} /> : <ScanEdit key={editing.id} x={editing} prefer={prefer} onClose={shut} onNext={walk.current ? step : undefined} />)}
+      {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await db.scans.bulkDelete((pile ?? []).map((x) => x.id!)); forget(); setMenu(false); }} count={pile?.length ?? 0} />}
     </div>
   );
+}
+
+/** The photo of a card nobody has named yet. */
+export function Shot({ of: x }: { of: ScanItem }) {
+  const c = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { if (x.line) void createImageBitmap(new Blob([x.line], { type: 'image/jpeg' })).then((b) => { const e = c.current; if (!e) return; e.width = b.width; e.height = b.height; e.getContext('2d')!.drawImage(b, 0, 0); }, () => undefined); }, [x.line]);
+  return <canvas className="art" ref={c} role="img" aria-label={t('yourPhoto')} />;
 }
 
 /** Corner marks instead of a full frame, so the card itself stays visible. */

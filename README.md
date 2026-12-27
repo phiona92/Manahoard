@@ -25,6 +25,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Export as CSV (compatible with other apps) or text, and full backups
 - Current Cardmarket prices, updated daily
 - A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It reads collector number, set and language from the bottom line of cards since 2014, and the number in the copyright line of cards since 1998, whose language shows in their type line; for older ones, some printings have to be picked by hand
+- Turbo mode for the scanner: a whole table of cards at once, also partly covered ones, each counted once while the camera moves over them. Green, yellow and red outlines show what is certain and what needs a look. Switched on under “Advanced” in the scan options
 
 The plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -79,7 +80,7 @@ In your own collection also:
 ## How the code is organised
 
 - `pipeline` turns Scryfall's bulk files into the catalogue.
-- `scanner` finds a card in a camera picture and recognises it. It knows nothing of the app and can be tested on its own.
+- `scanner` finds a card in a camera picture and recognises it. It knows nothing of the app and can be tested on its own. `scanner/turbo` does the same for many cards at once; its core is written in C, and `build.sh` there compiles it to WebAssembly.
 - `src/domain` holds logic without interface or storage. The collection is a journal of moves (`stock.ts`); what lies where is the sum of it.
 - `src/data` runs the catalogue as SQLite in a worker (`catalog.ts`) and keeps the user's data in IndexedDB (`db.ts`).
 - `src/ui` contains the React components.

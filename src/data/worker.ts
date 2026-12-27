@@ -2,6 +2,7 @@
 import init from '@sqlite.org/sqlite-wasm';
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { RECIPE } from '../../scanner/hash.ts';
+import { TILE_BYTES, TILE_RECIPE } from '../../scanner/turbo/kernel.ts';
 import type { Book, Guide, How } from '../domain/combos.ts';
 import type { Lookup } from '../domain/import.ts';
 import type { Precon } from '../domain/precons.ts';
@@ -112,9 +113,9 @@ async function load() {
     const now = (await r.json()) as Manifest;
     if (now.schema !== SCHEMA) { if (!open) post({ status: { state: 'failed', reason: 'outdated' } }); return; }
     const stored = new Set((await store.keys()).map((k) => k.url)), here = (f: CatalogFile) => stored.has(base + f.name);
-    const scans = !!current?.scan && here(current.scan);
+    const scans = !!current?.scan && here(current.scan), turbo = !!current?.turbo && here(current.turbo);
     const m = goalOf(open && current, now, force ? 'now' : pace, wanted(), here), files = filesOf(m, wanted());
-    const settle = () => { const later = isNewer(now, m); waits = later ? [...filesOf(now, wanted()), ...(scans && now.scan ? [now.scan] : [])].reduce((n, f) => (here(f) || f.name === m.prices.name ? n : n + f.size), 0) : null; };
+    const settle = () => { const later = isNewer(now, m); waits = later ? [...filesOf(now, wanted()), ...(scans && now.scan ? [now.scan] : []), ...(turbo && now.turbo ? [now.turbo] : [])].reduce((n, f) => (here(f) || f.name === m.prices.name ? n : n + f.size), 0) : null; };
     // The files that are only loaded on demand may have changed all the same.
     if (open && names(files) === names(used)) { current = m; settle(); await store.put(MANIFEST, new Response(JSON.stringify(m))).catch(() => undefined); return; }
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -132,7 +133,7 @@ async function load() {
     try {
       for (const [name, blob] of got) await store.put(base + name, new Response(blob));
       await store.put(MANIFEST, new Response(JSON.stringify(m)));
-      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : []), ...(m.decks ? [m.decks] : []), ...(m.combos ? [m.combos] : []), ...(m.steps ? [m.steps] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
+      for (const k of await store.keys()) if (k.url !== MANIFEST && ![...files, ...(m.scan ? [m.scan] : []), ...(m.turbo ? [m.turbo] : []), ...(m.turboNew ? [m.turboNew] : []), ...(m.decks ? [m.decks] : []), ...(m.combos ? [m.combos] : []), ...(m.steps ? [m.steps] : [])].some((f) => k.url === base + f.name)) await store.delete(k);
     } catch { /* storage full: works now, loads again next time */ }
   } catch (e) {
     if (!open) post({ status: { state: 'failed', reason: e instanceof Damaged ? 'damaged' : !navigator.onLine || e instanceof TypeError ? 'offline' : 'other' } });
@@ -169,6 +170,15 @@ function withExtra(base: Uint32Array) {
   return { hashes, cards: open!.lookCards() };
 }
 
+/** An older catalogue whose file is no longer online, or was made for another way of recognising cards, has to give way. */
+async function belonging<T>(get: () => Promise<T | null>): Promise<T | null> {
+  const first = await get().catch((e: unknown) => { if (navigator.onLine === false) throw e; return null; });
+  if (first) return first;
+  force = true;
+  await round();
+  return get();
+}
+
 let loading: Promise<void> | null = null;
 /** A language switched on while loading, or any other wish, gets a round of its own. */
 function round(): Promise<void> {
@@ -193,15 +203,16 @@ const api: Record<string, (...a: never[]) => unknown> = {
   versions: (set: string, cn: string, prefer: string) => open!.versions(set, cn, prefer),
   look: (id: number, prefer: string) => open!.look(id, prefer),
   /** The scanner's file belongs to one catalogue, so both are handed out together. */
-  scanIndex: async () => {
-    const get = async () => { const f = current?.scan; return f?.recipe === RECIPE ? withExtra(unpackScan(await extra(f)).hashes) : null; };
-    // An older catalogue whose file is no longer online, or was made for another way of recognising cards, has to give way.
-    const first = await get().catch((e: unknown) => { if (navigator.onLine === false) throw e; return null; });
-    if (first) return first;
-    force = true;
-    await round();
-    return get();
-  },
+  scanIndex: () => belonging(async () => { const f = current?.scan; return f?.recipe === RECIPE ? withExtra(unpackScan(await extra(f)).hashes) : null; }),
+  turboIndex: () => belonging(async () => {
+    const f = current?.turbo, late = current?.turboNew;
+    if (f?.recipe !== TILE_RECIPE) return null;
+    const old = await extra(f), fresh = late ? await extra(late) : new Uint8Array(0), cards = open!.lookNames(), tiles = new Uint8Array(cards.length * TILE_BYTES);
+    // Whoever waits with new cards has fewer looks than the newest file. What is added always stands at the end.
+    tiles.set(old.subarray(0, tiles.length));
+    tiles.set(fresh.subarray(0, Math.max(0, tiles.length - old.length)), Math.min(old.length, tiles.length));
+    return { tiles, cards };
+  }),
   precons: async () => (current?.decks ? JSON.parse(new TextDecoder().decode(await extra(current.decks))) as Precon[] : null),
   combos: async () => (current?.combos ? JSON.parse(new TextDecoder().decode(await extra(current.combos))) as Book : null),
   how: async (id: string): Promise<How | null> => { const x = current?.steps && (await guideOf(current.steps))[id]; return x ? { steps: x[0], before: x[1], mana: x[2], zones: x[3] } : null; },
