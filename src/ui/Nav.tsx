@@ -1,4 +1,4 @@
-import { ChevronDown, Pencil, Plus } from 'lucide-react';
+import { ChevronDown, Layers, Pencil, Plus, Search } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useCollection } from '../data/db.ts';
@@ -53,7 +53,8 @@ export function Nav() {
   const tool = (kind: string, label: string, go: () => void, n?: number) => <li key={kind}><button aria-current={view.kind === kind ? 'page' : undefined} onClick={go}><span>{label}</span>{n ? <em>{num(n)}</em> : null}</button></li>;
   return (
     <nav className="nav" aria-label={t('folders')}>
-      <ul><li><button aria-current={view.kind === 'all' || view.kind === 'places' ? 'page' : undefined} onClick={() => show({ kind: 'all' })}><span>{t('collection')}</span><em>{num(p.total)}</em></button></li></ul>
+      <ul className="nav-top"><li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><Search aria-hidden /><span>{t('catalog')}</span></button></li></ul>
+      <ul><li><button aria-current={view.kind === 'all' || view.kind === 'places' ? 'page' : undefined} onClick={() => show({ kind: 'all' })}><Layers aria-hidden /><span>{t('collection')}</span><em>{num(p.total)}</em></button></li></ul>
       <Part id="folders" label={t('folders')} add={() => open({ type: 'location', kind: 'box' })} addLabel={t('newFolder')}>{p.folders.map(item)}</Part>
       <Part id="decks" label={t('decks')} add={() => open({ type: 'location', kind: 'deck' })} addLabel={t('newDeck')}>{p.decks.map(item)}</Part>
       <Part id="lists" label={t('tools')}>
@@ -67,7 +68,7 @@ export function Nav() {
       {p.bySet.length > 0 && <Part id="sets" label={t('setsTab')}>{p.bySet.map(([code, n]) => { const name = p.names.get(code)?.name ?? ''; return (
         <li key={code}><button aria-current={view.kind === 'set' && view.code === code ? 'page' : undefined} title={`${code.toUpperCase()} – ${name}`} onClick={() => show({ kind: 'set', code })}><span><b>{code.toUpperCase()}</b> – {name}</span><em>{num(n)}</em></button></li>); })}</Part>}
       {p.lent.length > 0 && <Part id="lent" label={t('lentOut')}>{p.lent.map(item)}</Part>}
-      <ul className="nav-end"><li><SyncItem /></li><li><button aria-current={view.kind === 'catalog' ? 'page' : undefined} onClick={() => show({ kind: 'catalog' })}><span>{t('catalog')}</span></button></li></ul>
+      <ul className="nav-end"><li><SyncItem brief /></li></ul>
     </nav>
   );
 }

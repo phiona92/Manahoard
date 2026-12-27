@@ -266,6 +266,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
+  const bottom = !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
   return (
     <div className="app">
       <header className="top">
@@ -284,7 +285,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       </header>
       <div className="cols">
         {!phone && <Nav />}
-        <Pages phone={phone} below={below}>
+        <div className="beside"><Pages phone={phone} below={below}>
           {pane && !phone && !shelf && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
           {deck && <DeckHead l={deck} st={mine.decks.decks.get(deck.id)} phone={phone} count={count}>{phone && !listing && viewButtons}</DeckHead>}
           {!listing && !(phone && deck) && <div className="bar">
@@ -316,9 +317,9 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catWay}|${cards}`} at={`${query}|${tokens}|${alone}|${catWay}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
                 : mineHere && (mineHere.f.tiles.length ? <OwnedGrid key={mineHere.asked} at={mineHere.asked} found={mineHere.f} tiles={mineHere.tiles} place={mineHere.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
-        </Pages>
+        </Pages>{!phone && bottom}</div>
       </div>
-      {!catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />)}
+      {phone && bottom}
       {phone && <nav className="tabbar" aria-label="Manahoard">
         <button aria-current={inFolders ? 'page' : undefined} onClick={() => tab({ kind: 'places' })}><FolderOpen />{t('placesTab')}</button>
         <button aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => tab({ kind: 'all' })}><Layers />{t('cardsTab')}</button>
