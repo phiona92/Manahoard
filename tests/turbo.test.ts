@@ -76,6 +76,17 @@ describe('many cards in one picture', () => {
     expect(names(s.cards)).toEqual([3, 8, 21, 34, 40]);
     expect(names(s.cards.filter((c) => c.rival))).toEqual([3]);
   });
+  it('knows whether the number at the bottom can be read', () => {
+    const s = finder.run(photo([...row, { seed: 50, x: 5, y: 82, a: 0.05 }], camera()));
+    // Card 50 lies on the line of card 40, and its own is outside the picture.
+    expect(names(s.cards.filter((c) => !c.foot))).toEqual([40, 50]);
+  });
+  it('leaves places alone that were read in vain', () => {
+    const f = new Finder(new Kernel(module, tiles), ids), g = photo(row, camera()), first = f.run(g), known = first.cards.map((c, i) => ({ key: i, m: c.m, look: c.look }));
+    const again = [1, 2, 3].map(() => f.run(g, { known, moved: UNIT }));
+    expect(names(again[2]!.cards)).toEqual([3, 8, 21, 34, 40]);
+    expect(again[2]!.reads).toBeLessThanOrEqual(again[0]!.reads);
+  });
   it('reports a card nobody knows instead of guessing', () => {
     const s = finder.run(photo([...row, { seed: UNKNOWN, x: 95, y: 55, a: 0 }], camera()), { doubts: true });
     expect(names(s.cards)).toEqual([3, 8, 21, 34, 40]);

@@ -22,6 +22,8 @@ const RASTER: Mat = [W / RASTER_W, 0, 0, 0, H / RASTER_H, 0, 0, 0, 1];
 /** Where the tiles lie, in shares of 1/160 of the card's width. */
 const TX = [13, 39, 64, 90, 115, 13, 39, 64, 90, 115, 13, 39, 64, 90, 115, 13, 39, 64, 90, 115, 13, 47, 81, 115, 13, 47, 81, 115, 13, 47, 81, 115];
 const TY = [26, 26, 26, 26, 26, 48, 48, 48, 48, 48, 70, 70, 70, 70, 70, 92, 92, 92, 92, 92, 128, 128, 128, 128, 152, 152, 152, 152, 180, 180, 180, 180];
+/** Pictures for which a place is left alone at most, after nothing could be named there. */
+const VAIN = 6;
 const MAX_LINES = 6000;
 const { hypot, abs } = Math;
 
@@ -31,7 +33,7 @@ export interface Find {
   /** Millimetres of the card -> picture. */ m: Mat; q: Quad; look: number; card: number;
   /** How well it fits. About 150 is just enough, 1500 is a card without a scratch. */ v: number;
   /** Middle in millimetres and angle on the table, see `Shot.plane`. */ t: [number, number, number];
-  /** Share of the illustration that can be seen, and whether the lowest text is free. */ seen: number; foot: boolean;
+  /** Share of the illustration that can be seen, and whether nothing lies on its lowest line. */ seen: number; foot: boolean;
   /** Another printing with the same illustration looks much the same. */ rival: boolean;
   /** Given by the caller, see `Known`. */ key: number | null;
 }
@@ -45,6 +47,8 @@ export interface Shot { cards: Find[]; doubts: Doubt[]; /** Millimetres of the t
 interface Line { x1: number; y1: number; x2: number; y2: number; len: number }
 interface End { i: number; x: number; y: number; ux: number; uy: number; len: number }
 interface Corner { x: number; y: number; a: End; b: End }
+/** A place where nothing could be named: two corners, how often, and for how many pictures it is left alone. */
+interface Vain { p: [number, number, number, number]; n: number; wait: number }
 interface Spot { cx: number; cy: number; a: number; w: number; pre: number; sum: number; m: Mat }
 
 export class Finder {
@@ -54,6 +58,7 @@ export class Finder {
   private plane: Mat = UNIT;
   private tried: [number, number, number, number][] = [];
   private doubts: Doubt[] = [];
+  private vain: Vain[] = []; private vainNow: Vain[] = [];
   private half: Finder | null = null;
   private reads = 0;
   private looks: Map<number, number[]> | null = null;
@@ -294,10 +299,12 @@ export class Finder {
    * `known` are cards of the last picture and where they should be by now. If enough of them are, the table needs no
    * search of its own. `budget` limits how many places are read, `doubts` whether to report cards that stay unnamed.
    */
-  run(g: Bytes, o: { known?: Known[]; budget?: number; doubts?: boolean; /** For the picture in half size. */ half?: boolean } = {}): Shot {
+  run(g: Bytes, o: { known?: Known[]; budget?: number; doubts?: boolean; /** How the picture has moved since the last one, in pixels, if known. Places that were read in vain are then left alone for a while. */ moved?: Mat | null; /** For the picture in half size. */ half?: boolean } = {}): Shot {
     const began = performance.now(), { k } = this, n = g.w * g.h, long = Math.max(g.w, g.h);
     this.tried = [];
     this.doubts = [];
+    this.vain = o.moved ? this.vainNow.map((s) => { const a = at(o.moved!, s.p[0], s.p[1]), b = at(o.moved!, s.p[2], s.p[3]); return { ...s, p: [a.x, a.y, b.x, b.y] }; }) : [];
+    this.vainNow = [];
     this.reads = 0;
     this.setup(g);
     k.x.edges(this.g, g.w, g.h, this.b, this.gx, this.gy, this.mag);
@@ -310,13 +317,15 @@ export class Finder {
     if (!found.length && !o.half) this.smaller(g, found);
     if (found.length) {
       let left = o.budget ?? 250;
-      for (const news of [2, 4, 8, 99, 99]) {
-        if (left <= 0) break;
+      for (let news = 2, all = false; left > 0; news *= 2) {
         const was = found.length;
-        left -= this.fill(seg, found, news === 99 ? left : Math.min(left, 40), news, !!o.doubts);
-        if (news === 99 && found.length === was) break;
+        left -= this.fill(seg, found, all || news > 8 ? left : Math.min(left, 40), all || news > 8 ? 99 : news, !!o.doubts);
+        // Without a new card, the next round would look at the same places. So it gets all that is left, and is the last one.
+        if (found.length === was) { if (all || news > 8) break; all = true; }
+        else if (news > 16) break;
       }
       for (const c of found) { this.place(c); c.rival = this.rival(c); }
+      for (const c of found) c.foot = this.bare(c, found);
     }
     const doubts = this.doubts.filter((d) => !found.some((c) => hypot(c.t[0] - d.t[0], c.t[1] - d.t[1]) < 30));
     return { cards: found, doubts, plane: found.length ? this.plane : null, missing, ms: performance.now() - began, reads: this.reads };
@@ -498,6 +507,15 @@ export class Finder {
     }
   }
 
+  /** Whether the lowest line can be read: it is in the picture, and no other card lies there, or it looks as it should. */
+  private bare(c: Draft, found: Draft[]): boolean {
+    const line = [3, 12, 21, 30].flatMap((x) => [81, 86].map((y) => ({ x, y })));
+    if (line.some((p) => { const q = at(c.m, p.x, p.y); return q.x < 0 || q.y < 0 || q.x >= this.w || q.y >= this.h; })) return false;
+    if (c.foot) return true;
+    const here = pose(...c.t);
+    return !found.some((o) => { if (o === c) return false; const back = inv(pose(...o.t)); return line.some((p) => { const a = at(here, p.x, p.y), q = at(back, a.x, a.y); return q.x > 0 && q.y > 0 && q.x < W && q.y < H; }); });
+  }
+
   /** With a known plane: every corner on the table fixes a card. Stops after `news` new ones and returns the number of places read. */
   private fill(seg: Line[], found: Draft[], budget: number, news: number, doubts: boolean): number {
     const P = this.plane, back = inv(P), { k, w, h } = this;
@@ -555,9 +573,15 @@ export class Finder {
       const p = at(c.m, 0, 0), q = at(c.m, W, H);
       if (this.tried.some((t) => abs(t[0] - p.x) + abs(t[1] - p.y) + abs(t[2] - q.x) + abs(t[3] - q.y) < w * 0.0025)) continue;
       this.tried.push([p.x, p.y, q.x, q.y]);
+      const old = this.vain.find((t) => abs(t.p[0] - p.x) + abs(t.p[1] - p.y) + abs(t.p[2] - q.x) + abs(t.p[3] - q.y) < w * 0.005);
       left--;
+      if (old?.wait) { this.vainNow.push({ ...old, wait: old.wait - 1 }); continue; }
       const r = this.read(c.m);
-      if (!r || !sure(r)) { if (doubts) this.doubt(c, found); continue; }
+      if (!r || !sure(r)) {
+        // A nameless card has to be confirmed in every picture, all else may rest.
+        if (!doubts || !this.doubt(c, found)) { const n = (old?.n ?? 0) + 1; this.vainNow.push({ p: [p.x, p.y, q.x, q.y], n, wait: Math.min(VAIN, 2 ** (n - 1)) }); }
+        continue;
+      }
       let z: { m: Mat; v: number; look: number } = { ...this.polish(c.m, r.look, r.v > 700), look: r.look };
       if (z.v > 900) z = this.again(z, z.look, true);
       const e = this.draft(z.m, z.look, Math.max(r.v, z.v));
@@ -571,17 +595,18 @@ export class Finder {
     return budget - left;
   }
   /** Four clear sides around something that is not explained yet: a card, but nobody can say which one. */
-  private doubt(c: Spot, found: Draft[]) {
+  private doubt(c: Spot, found: Draft[]): boolean {
     const w = this.whole(c.m);
-    if (!w) return;
+    if (!w) return false;
     const { m, edge } = w;
     let covered = 0;
     const back = found.map((f) => inv(pose(...f.t))), here = pose(c.cx, c.cy, c.a);
     for (let i = 0; i < 35; i++) { const p = at(here, (((i % 5) + 0.5) * W) / 5, ((Math.trunc(i / 5) + 0.5) * H) / 7); covered += Number(back.some((m) => { const q = at(m, p.x, p.y); return q.x > 0 && q.y > 0 && q.x < W && q.y < H; })); }
-    if (covered > 5) return;
+    if (covered > 5) return false;
     const twin = this.doubts.findIndex((d) => hypot(d.t[0] - c.cx, d.t[1] - c.cy) < 40);
-    if (twin >= 0 && this.doubts[twin]!.edge >= edge) return;
+    if (twin >= 0 && this.doubts[twin]!.edge >= edge) return true;
     if (twin >= 0) this.doubts.splice(twin, 1);
     this.doubts.push({ q: quadOf(m), t: [c.cx, c.cy, c.a], looks: this.guesses(m, 4), edge });
+    return true;
   }
 }

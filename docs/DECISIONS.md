@@ -125,6 +125,14 @@ Requested on 27 December 2026 as a second mode; the scanner for single cards sta
 - **The picture alone does not settle the printing.** Among those 1721 cards, 238 had a similar printing closer than the right one, usually with the same illustration in another frame. If another printing comes within 45% of the best one, the printing therefore stays open until the number at the bottom has been read. That leaves 29 wrong ones marked green, and about 40% of the right ones start out yellow.
 - **Drawings with a few smooth shapes** attract wrong names. In 60 made-up scenes with cards that are not from Magic, 31 of 301 got one, all with a poor fit. What fits that poorly on average (`SOLID`) is now marked red instead of counted. 41 pictures, mostly blank and joke cards, are left out of the search for the same reason.
 
+**After the first try on an iPad** (27 December 2026)
+
+- **Printings stayed open although the number was easy to read.** There were three reasons:
+  - Set codes are spaced so that all of them get about the same width. The reader drew INR, FIN or LCI too narrow and took INR 43 for EMN 45. It now knows the spacing, measured on scans of 126 sets, and that the rarity has stood in front of the number only since 2023. This helps the scanner for single cards, too. On 74 scans in four qualities each, it is certain of 248 instead of 228 of 296, with no additional mistakes, in about 60% of the time.
+  - Turbo gave up after two attempts, often shaken ones. It now tries five times at growing intervals, and again whenever the picture is clearly sharper than before.
+  - In 15% of all cards in full view, the number was thought to be covered, because the text is another one in German. What counts now is whether another card lies there. That leaves 1%.
+- **Battery.** Once nothing new turns up and the picture is still, it is looked at every 2 seconds instead of every 0.4. Any movement or change ends that at once. Places where nothing could be named are left alone for a few pictures, the full camera picture is only fetched when there is something to read, and without movement every second glimpse is enough. In Chromium with a simulated camera, the page needs 0.5 instead of 1.1 processor cores with a still picture, and about 1.7 to 1.9 instead of 2.5 while the camera moves.
+
 **Limits.** Cards of which only the title line is visible are not found. An almost completely covered card can go unnoticed. A card laid exactly on top of an identical one does not count again. How fast it runs on a real phone has not been measured.
 
 ## Decisions

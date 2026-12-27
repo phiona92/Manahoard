@@ -24,7 +24,7 @@ import { SortDialog, useShares } from './Sorting.tsx';
 import type { Share } from '../domain/sorting.ts';
 import type { Photo, Read } from './camera.ts';
 import { Marks } from './Marks.tsx';
-import { useTurbo } from './turbo.ts';
+import { CLOSED, OPEN, useTurbo } from './turbo.ts';
 import type { News, Small } from './turbo.ts';
 import type { Strip } from '../data/scanWorker.ts';
 import { CardArt } from './CardArt.tsx';
@@ -46,7 +46,8 @@ type Guessed = { print: Look['prints'][number]; open: boolean; lang: string; foi
 async function refine(found: Pick<Look, 'name' | 'type'>, g: Guessed, strip: Strip, read: Read) {
   let { print, open, lang, foil } = g;
   const all = (await versions(print.set, print.cn, usePrefs.getState().cards))?.prints ?? [];
-  const { read: r, tongue } = await read(strip, all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : [], found.type, languages());
+  const lines = all.filter((x) => x.released >= '2014-07').flatMap((x) => imprint({ set: x.set, cn: x.cn, released: x.released, rarity: x.rarity, basic: isBasic(found.name) }) ?? []), older = all.length > 1 ? all.flatMap((x) => oldImprint(x, x.of) ?? []) : [];
+  const { read: r, tongue } = await read(strip, lines, older, found.type, languages());
   // Several languages can say the same, such as Land; then the setting stays if it is one of them.
   if (tongue && !tongue.includes(lang)) lang = tongue.length === 1 || tongue.includes('en') ? tongue.find((x) => x === 'en') ?? tongue[0]! : lang;
   if (r?.sure) {
@@ -59,7 +60,7 @@ async function refine(found: Pick<Look, 'name' | 'type'>, g: Guessed, strip: Str
     const s = settle(all, r);
     if (s) print = s.print;
   }
-  return { print, open, lang, foil, r, tongue };
+  return { print, open, lang, foil, r, tongue, /** Any printing has a number that could be read. */ legible: lines.length + older.length > 0 };
 }
 
 export default function Scan({ check }: { check?: string }) {
@@ -150,7 +151,9 @@ export default function Scan({ check }: { check?: string }) {
     if (!m?.look || !m.wrote) return false;
     const print = (await versions(m.wrote.set, m.wrote.cn, usePrefs.getState().cards))?.prints.find((p) => p.set === m.wrote!.set && p.cn === m.wrote!.cn), before = await db.scans.get(m.id);
     if (!print || !before) return true;
-    const g = await refine(m.look, { print, open: before.open, lang: before.lang, foil: before.finish === 'foil' }, strip, c.read), done = !!g.r?.sure;
+    // A person has decided already.
+    if (before.set !== m.wrote.set || before.cn !== m.wrote.cn || before.lang !== m.wrote.lang || before.finish !== m.wrote.finish) return true;
+    const g = await refine(m.look, { print, open: before.open, lang: before.lang, foil: before.finish === 'foil' }, strip, c.read), done = !!g.r?.sure || !g.legible;
     const finish = startFinish(g.print.flags, g.foil), wrote = { set: g.print.set, cn: g.print.cn, lang: g.lang, finish };
     // Reading takes a moment. Whatever a person has changed by then stays as it is.
     await db.transaction('rw', db.scans, async () => {
@@ -161,8 +164,12 @@ export default function Scan({ check }: { check?: string }) {
     });
     return done;
   }, [check, c.read]);
+  const wanted = useCallback((key: number) => {
+    const m = marks.current.get(key), x = m?.look && pileRef.current?.find((y) => y.id === m.id);
+    return !m?.look ? 0 : x && !x.open ? CLOSED : OPEN;
+  }, []);
   const layer = useRef<SVGSVGElement>(null);
-  const tb = useTurbo({ on: turbo && c.state === 'on', paused: halt, video: c.video, layer, onNews, onSmall, wanted: (key) => !!marks.current.get(key)?.look, touch: c.touch });
+  const tb = useTurbo({ on: turbo && c.state === 'on', paused: halt, video: c.video, layer, onNews, onSmall, wanted, touch: c.touch });
   const forget = () => { c.forget(); tb.forget(); marks.current.clear(); };
 
   useEffect(() => { if (c.state === 'asleep') hush(); }, [c.state]);
