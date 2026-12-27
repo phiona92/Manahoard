@@ -1,167 +1,167 @@
-# Manahoard: Plan
+# Manahoard: plan
 
-Stand 24.12.2026. Grundlage ist [BRIEF.md](BRIEF.md). Messwerte und geprüfte Annahmen stehen in [DECISIONS.md](DECISIONS.md).
-Dieser Plan nennt nur, was über den Auftrag hinausgeht, ihn präzisiert oder ihm widerspricht. Alles andere gilt wie dort beschrieben.
+As of 24 December 2026. It is based on [BRIEF.md](BRIEF.md). Measurements and checked assumptions are in [DECISIONS.md](DECISIONS.md).
+This plan only states what goes beyond the brief, makes it more precise or contradicts it. Everything else applies as described there.
 
-## 1. Abweichungen vom Auftrag
+## 1. Departures from the brief
 
-| # | Auftrag | Plan | Grund |
+| # | Brief | Plan | Reason |
 | --- | --- | --- | --- |
-| A | SQLite in OPFS, `opfs-sahpool`, Leader-Tab über Web Locks und BroadcastChannel | SQLite im Arbeitsspeicher eines Workers, komprimierte Datei im Cache | Der fertige Katalog mit Deutsch startet samt App in unter 1 s und belegt rund 100 MB. Damit entfällt die ganze Tab-Koordination |
-| B | Menge als Zähler je Gerät, `Acquisition` separat, negativer Bestand wird 0 | Ein Journal aus Bewegungen, Bestand wird daraus berechnet | Die Zählerlösung erzeugt oder verdoppelt Karten, siehe Abschnitt 4 |
-| C | Übergabe enthält Token und Kopierziele | Übergabe enthält die Kartenliste, Overboard ermittelt den Rest | Overboard kann das bereits, inklusive Verdoppler und Boni, siehe Abschnitt 6 |
-| D | pnpm-Monorepo mit sechs Paketen, `packages/ui` gemeinsam mit Overboard | npm, ein Projekt mit den Ordnern `pipeline` und später `scanner` | Overboard nutzt npm und liegt in einem eigenen Repo. Ein gemeinsames UI-Paket hieße, Pakete zu veröffentlichen, bevor feststeht, was wirklich gleich ist |
-| E | Phase 0 blockiert alles | Phase 0 zuerst, Phase 1 darf parallel starten | Sammlung, Decks und Import sind auch ohne Scanner nützlich. Scheitert er, ändert sich nur Phase 5 |
-| F | Dateien über 100 MB aufteilen | Entfällt | Größte Datei ist der Katalog mit 18 MB |
+| A | SQLite in OPFS, `opfs-sahpool`, leader tab through Web Locks and BroadcastChannel | SQLite in the memory of a worker, compressed file in the cache | The finished catalogue with German starts in under 1 s including the app and takes up around 100 MB. That removes all coordination between tabs |
+| B | Quantity as a counter per device, `Acquisition` separate, negative quantity becomes 0 | A journal of moves, quantities are computed from it | The counter solution creates or doubles cards, see section 4 |
+| C | Handoff contains tokens and copy targets | Handoff contains the list of cards, Overboard works out the rest | Overboard can do that already, including doublers and bonuses, see section 6 |
+| D | pnpm monorepo with six packages, `packages/ui` shared with Overboard | npm, one project with the folders `pipeline` and later `scanner` | Overboard uses npm and lives in a repository of its own. A shared UI package would mean publishing packages before it is clear what is really the same |
+| E | Phase 0 blocks everything | Phase 0 first, phase 1 may start in parallel | Collection, decks and import are useful without a scanner too. If it fails, only phase 5 changes |
+| F | Split files over 100 MB | Dropped | The largest file is the catalogue with 18 MB |
 
 ## 2. Design
 
-Es gelten Abschnitt 2 des Auftrags und die Mockups in `design/`. Overboard wird später an dieses Design angepasst, ebenso seine Übergabe- und Importfunktionen.
+Section 2 of the brief and the mockups in `design/` apply. Overboard will be adapted to this design later, as will its handoff and import functions.
 
-- Themes: System, Hell, Dunkel und OLED-Schwarz.
-- Touch-Ziele sind mindestens 44 px, auch wo die Mockups 34 bis 40 px zeigen.
-- Auf kleinen Kacheln stehen höchstens drei Deck-Marker, sonst zwei plus `+n`. Ein vierter würde am Handy die Copyright-Zeile berühren.
-- Das `×N`-Schild ragt nach oben über die Kartenecke hinaus, damit die Manakosten lesbar bleiben.
-- Meldungen erscheinen am Handy oben, weil unten die Knöpfe für den nächsten Schritt liegen.
+- Themes: system, light, dark and OLED black.
+- Touch targets are at least 44 px, even where the mockups show 34 to 40 px.
+- Small tiles carry at most three deck markers, otherwise two plus `+n`. A fourth would touch the copyright line on the phone.
+- The `×N` badge sticks out above the corner of the card, so that the mana cost stays readable.
+- On the phone, messages appear at the top, because the buttons for the next step are at the bottom.
 
-**Kachel und Stapel sind nicht dasselbe.** Der Auftrag setzt beides gleich, die Mockups zeigen aber „4 in Decks, 2 Rote Box“ und NM neben EX auf einer Kachel. Im Plan gilt: Eine Kachel fasst alle Stapel mit gleicher Auflage, Sprache und Ausführung zusammen, die Stapel erscheinen als Zeilen nach Ort und Zustand. Ist ein Ort gefiltert, zählt die Kachel nur dessen Exemplare. `−1` nimmt zuerst aus „Unsortiert“, dann aus freien Beständen. Der gewählte Stapel steht immer sichtbar in der Leiste und lässt sich dort wechseln.
+**Tile and stack are not the same thing.** The brief equates the two, but the mockups show “4 in decks, 2 Red Box” and NM next to EX on one tile. In this plan: a tile combines all stacks with the same printing, language and finish, and the stacks appear as lines by place and condition. If a place is filtered, the tile counts only the copies there. `−1` takes from “Unsorted” first, then from free copies. The chosen stack is always visible in the bar and can be switched there.
 
-**Nach Namen stapeln** ist ein Schalter über dem Raster: Dann gibt es eine Kachel je Karte statt je Auflage, Sprache und Ausführung. Er ändert nur die Ansicht, nicht die Sammlung. Filter wirken weiter auf die einzelnen Exemplare.
+**Stack by name** is a switch above the grid: there is then one tile per card instead of one per printing, language and finish. It changes only the view, not the collection. Filters keep acting on the individual copies.
 
-## 3. Architektur
+## 3. Architecture
 
 ```
-src/domain     Regeln ohne Oberfläche: Journal, Bestand, Zuteilung, Commander-Prüfung
-src/data       Katalog-Worker, Dexie, Import und Export, Sync-Ziele
-src/ui         React-Komponenten nach den Mockups
-scanner/       ohne Oberfläche, mit `npm run bench:scan`
-pipeline/      baut den Katalog, läuft in GitHub Actions
-docs/          Plan, Entscheidungen, Auftrag
+src/domain     rules without interface: journal, quantities, allocation, Commander check
+src/data       catalogue worker, Dexie, import and export, sync targets
+src/ui         React components following the mockups
+scanner/       without interface, with `npm run bench:scan`
+pipeline/      builds the catalogue, runs in GitHub Actions
+docs/          plan, decisions, brief
 ```
 
-- Versionen wie Overboard: Vite 8, React 19, TypeScript 7, Vitest 5, Zustand, vite-plugin-pwa. Dazu Dexie, `@sqlite.org/sqlite-wasm`, Zod, fast-check. `onnxruntime-web` nur, falls Ecken oder Nummer ein Modell brauchen.
-- `Catalog` ist eine schmale Schnittstelle. Wird der Speicher auf iPhones doch knapp, lässt sich dahinter auf OPFS wechseln, ohne die App zu ändern.
-- Tippfehlertoleranz liefert FTS5 nicht. Dafür kommt ein Trigramm-Abgleich über die Namen dazu.
-- Rund 17 % der deutschen Auflagen haben bei Scryfall nur ein Platzhalterbild. Die App zeigt dann das englische Bild derselben Auflage mit deutlichem Sprachkürzel.
-- Scryfall benennt gelegentlich Sets oder Nummern um. Jeder Stapel merkt sich zusätzlich die Scryfall-ID, die Pipeline wertet die Migrationsliste aus.
+- Versions as in Overboard: Vite 8, React 19, TypeScript 7, Vitest 5, Zustand, vite-plugin-pwa. In addition Dexie, `@sqlite.org/sqlite-wasm`, Zod, fast-check. `onnxruntime-web` only if corners or number need a model.
+- `Catalog` is a narrow interface. If memory does run short on iPhones, it can be switched to OPFS behind it without changing the app.
+- FTS5 does not provide tolerance of typing errors. A trigram comparison over the names is added for that.
+- Around 17% of the German printings have only a placeholder picture at Scryfall. The app then shows the English picture of the same printing with a clear language code.
+- Scryfall occasionally renames sets or numbers. Every stack also remembers the Scryfall ID, and the pipeline evaluates the list of migrations.
 
-**Gemeinsame Adresse mit Overboard.** Beide Apps liegen unter `phiona92.github.io` und teilen sich damit Speicher und Service-Worker-Verwaltung:
+**Shared address with Overboard.** Both apps live under `phiona92.github.io` and so share storage and service worker management:
 
-- Overboards Funktion zum Leeren des Caches (`clearCacheAndReload` in `src/data/library.ts`) löschte **alle** Caches und Service Worker der Adresse, also auch Katalog, Kartenbilder und Offline-Fähigkeit von Manahoard. Die Sammlung in IndexedDB ist nicht betroffen. Seit dem 24.12.2026 ist das behoben: Overboard löscht nur noch eigene Caches.
-- Manahoard gibt allem das Präfix `manahoard-` und fasst nur Eigenes an.
+- Overboard's function for clearing the cache (`clearCacheAndReload` in `src/data/library.ts`) used to delete **all** caches and service workers of the address, and with them Manahoard's catalogue, card pictures and ability to work offline. The collection in IndexedDB is not affected. This has been fixed since 24 December 2026: Overboard now deletes only its own caches.
+- Manahoard gives everything the prefix `manahoard-` and touches only what is its own.
 
-## 4. Datenmodell: Journal statt Zähler
+## 4. Data model: journal instead of counters
 
-Drei Fälle, in denen die Zählerlösung aus dem Auftrag falsche Bestände liefert:
+Three cases in which the counter solution from the brief gives wrong quantities:
 
-1. **Gleiche Karte, zwei Umzüge.** Ein Exemplar liegt in der Roten Box. Offline legt der Laptop es in Deck A, das Handy in Deck B. Zusammengeführt: Box −1, A 1, B 1. „Auf 0 setzen“ macht aus einer Karte zwei.
-2. **Gleicher Import auf zwei Geräten.** Beide zählen den ganzen Bestand als Zugang, danach ist alles doppelt.
-3. **Ordner aus dem Import.** Mit zufälligen IDs entsteht „Rote Box“ zweimal, und gleiche Stapel verschmelzen nicht.
+1. **Same card, two moves.** One copy lies in the Red Box. Offline, the laptop puts it in deck A and the phone puts it in deck B. Merged: box −1, A 1, B 1. “Set to 0” turns one card into two.
+2. **Same import on two devices.** Both count the whole collection as additions, and afterwards everything is doubled.
+3. **Folders from the import.** With random IDs, “Red Box” is created twice, and equal stacks do not merge.
 
-Stattdessen:
+Instead:
 
 ```ts
-interface Move {              // unveränderlich
-  id: string;                 // zufällig, bei Importen aus Dateihash und Zeile abgeleitet
-  batchId: string;            // ein Scan-Stapel, ein Import, ein Klick
-  at: string;                 // Hybrid Logical Clock
-  qty: number;                // immer positiv
-  from: StackKey | null;      // null: Zugang
-  to: StackKey | null;        // null: Abgang
+interface Move {              // immutable
+  id: string;                 // random, for imports derived from file hash and line
+  batchId: string;            // one scanned pile, one import, one click
+  at: string;                 // hybrid logical clock
+  qty: number;                // always positive
+  from: StackKey | null;      // null: addition
+  to: StackKey | null;        // null: removal
   price?: number; currency?: string; date?: string;
 }
 ```
 
-- **Bestand** ist die Summe aller Zugänge minus Abgänge je `StackKey` und wird als Tabelle zwischengespeichert.
-- Umlegen ist **ein** Eintrag mit beiden Seiten. Die Gesamtzahl kann durch Sync weder wachsen noch schrumpfen.
-- Zustand ändern, Foil setzen und Verleihen sind ebenfalls Bewegungen. Teilen und Verschmelzen von Stapeln ergeben sich von selbst.
-- **Rückgängig** ist die Gegenbewegung zum ganzen `batchId`, auch bei Importen und nach einem Sync.
-- **Negativer Bestand bleibt in den Daten** und erscheint als Hinweis: „Laut Laptop in Deck A, laut Handy in Deck B. Wo liegt sie?“ Die Antwort ist eine normale Bewegung.
-- **Sync:** Alle Geräte teilen sich eine Datei `Manahoard.json`, und jedes Gerät hält den ganzen Stand. Zusammenführen heißt vereinigen. Überschreibt ein Gerät die Datei mit einem älteren Stand, ergänzt das nächste, was fehlt.
-- Ordner und Decks aus Importen bekommen eine ID aus Quelle, Art und Name.
-- Orte, Decks und Deckplätze: Der letzte Schreiber gewinnt je Eintrag, Löschungen bleiben als Vermerk stehen.
-- Eine Geräte-ID lebt und stirbt mit ihrem Speicher. Nach einer Neuinstallation gibt es eine neue, sonst würde ein leeres Gerät seinen alten Stand überschreiben.
+- The **quantity** is the sum of all additions minus removals per `StackKey` and is cached as a table.
+- Moving is **one** entry with both sides. The total can neither grow nor shrink through sync.
+- Changing the condition, setting foil and lending are moves as well. Splitting and merging of stacks follow by themselves.
+- **Undo** is the counter-move to the whole `batchId`, for imports and after a sync too.
+- **A negative quantity stays in the data** and appears as a notice: “In deck A according to the laptop, in deck B according to the phone. Where is it?” The answer is an ordinary move.
+- **Sync:** All devices share one file, `Manahoard.json`, and every device holds the whole state. Merging means taking the union. If a device overwrites the file with an older state, the next one adds what is missing.
+- Folders and decks from imports get an ID made from source, kind and name.
+- Places, decks and deck slots: the last writer wins per entry, deletions remain as a note.
+- A device ID lives and dies with its storage. After a reinstallation there is a new one, otherwise an empty device would overwrite its old state.
 
-Grenze: Importieren zwei Geräte vor dem ersten Sync **verschiedene** Exporte, kann die App das nicht von echten Zugängen unterscheiden. Haben Datei und Gerät bei der ersten Synchronisation nichts gemeinsam, fragt sie deshalb, ob die Datei gilt oder beide zusammengezählt werden.
+Limit: if two devices import **different** exports before the first sync, the app cannot tell that from real additions. If file and device have nothing in common at the first sync, it therefore asks whether the file applies or both are to be added up.
 
 ## 5. Scanner
 
-Gemessen an allen 111.145 gedruckten Auflagen. „Mehrdeutig“ heißt: Mindestens eine weitere Auflage hat dieselbe Illustration und denselben Rahmen.
+Measured on all 111,145 printings on paper. “Ambiguous” means: at least one other printing has the same illustration and the same frame.
 
-| Erscheinungsjahr | nur Bild | plus Sammlernummer | davon wegen The List |
+| Year of release | picture only | plus collector number | of which due to The List |
 | --- | --- | --- | --- |
-| ab 2015 (Rahmen 2015) | 56,6 % | 11,2 % | 10,0 Punkte |
-| 1998 bis 2014 | 43,9 % | 10,0 % | 7,7 Punkte |
-| vor 1998 | 61,0 % | keine Nummer gedruckt | |
+| from 2015 (2015 frame) | 56.6% | 11.2% | 10.0 points |
+| 1998 to 2014 | 43.9% | 10.0% | 7.7 points |
+| before 1998 | 61.0% | no number printed | |
 
-Folgen für den Ablauf:
+What follows for the process:
 
-1. **Die Nummer muss nur zwischen wenigen Kandidaten entscheiden.** Der Vergleich läuft gegen die Nummern der Bildtreffer, nicht als freie Texterkennung. Oft genügt eine lesbare Ziffer.
-2. **Das Planeswalker-Symbol von The List ist wichtiger als das Set-Symbol.** Es verursacht fast alle verbleibenden Fälle und bekommt einen eigenen Schritt direkt nach der Nummer.
-3. **1998 bis 2014 steht die Nummer in der Copyright-Zeile**, nicht unten links. Dafür gibt es einen zweiten Ausschnitt.
-4. Das Set-Symbol wird vor allem für Karten vor 1998 gebraucht. Dort ist der Screen „Auflage wählen“ oft der Normalfall.
-5. **Der Titel ist ein zweiter Weg zur Karte**, nicht nur Gegenprobe. Er hilft bei verdeckten oder stark spiegelnden Illustrationen.
+1. **The number only has to decide between a few candidates.** The comparison runs against the numbers of the picture matches, not as free text recognition. Often a single readable digit is enough.
+2. **The planeswalker symbol of The List matters more than the set symbol.** It causes nearly all remaining cases and gets a step of its own right after the number.
+3. **From 1998 to 2014 the number is in the copyright line**, not at the bottom left. There is a second crop for that.
+4. The set symbol is mainly needed for cards from before 1998. There, the “choose printing” screen is often the normal case.
+5. **The title is a second way to the card**, not just a cross-check. It helps with covered illustrations or strong reflections.
 
-**Bilderkennung ohne Training.** Phase 0a hat das fertige MTG-Modell verworfen und durch ein eigenes Verfahren ersetzt: Bildfrequenzen dreier Ausschnitte werden zu 384 Bit je Kartenfassung, verglichen wird in 29 leicht verschobenen Lagen. Ergebnis unter harten Bedingungen gegen alle 71.943 Fassungen: 99,8 % richtige Karten. Zahlen und Aufbau stehen in [DECISIONS.md](DECISIONS.md). Der Index ist 3,5 MB groß, braucht kein GPU und kein Modell, und neue Sets sind sofort dabei.
+**Picture recognition without training.** Phase 0a rejected the ready-made MTG model and replaced it with a method of our own: image frequencies of three crops become 384 bits per card version, and the comparison runs in 29 slightly shifted positions. Result under hard conditions against all 71,943 versions: 99.8% right cards. Figures and setup are in [DECISIONS.md](DECISIONS.md). The index is 3.5 MB, needs no GPU and no model, and new sets are included at once.
 
-Offen bleibt, wie gut das bei echten Fotos trägt. Die Verzerrungen im Test waren künstlich. Das klärt Phase 0b.
+It remains open how well this holds up with real photos. The distortions in the test were artificial. Phase 0b will settle that.
 
-## 6. Übergabe an Overboard
+## 6. Handoff to Overboard
 
-Overboard ermittelt Token, Verdoppler und Boni selbst aus Kartennamen. Es genügt:
+Overboard works out tokens, doublers and bonuses from card names by itself. This is enough:
 
 ```ts
-interface Handoff { v: 1; id: string; name: string; cards: string[] }   // englische Namen, je einmal, ohne Standardländer
+interface Handoff { v: 1; id: string; name: string; cards: string[] }   // English names, once each, without basic lands
 ```
 
-Seit Dezember 2026 läuft Overboard zusätzlich in Manahoard selbst („Spieltisch“).
+Since December 2026, Overboard also runs inside Manahoard itself (“Play table”).
 
-Als `#deck=…` mit `deflate-raw` und base64url. Der Teil hinter dem `#` erreicht nie einen Server. Eine erneute Übergabe aktualisiert das Deck über die `id`. `src/domain/handoff.ts` liegt gleichlautend in beiden Apps.
+Sent as `#deck=…` with `deflate-raw` and base64url. The part after the `#` never reaches a server. Handing over again updates the deck by its `id`. `src/domain/handoff.ts` is identical in both apps.
 
-Drei Wege: direkt öffnen, QR-Code fürs Tablet, Link kopieren. Der letzte ist für die auf iPhone oder iPad installierte Overboard-App, denn sie hat einen eigenen Speicher und bekommt Links aus dem Browser nicht. Dort fügt man ihn unter „Decks“ ein.
+Three ways: open directly, QR code for the tablet, copy link. The last one is for the Overboard app installed on iPhone or iPad, because that has its own storage and does not receive links from the browser. There, the link is pasted under “Decks”.
 
-## 7. Import, Löschen, Cloud
+## 7. Import, deleting, cloud
 
-**Decks importieren** aus Archidekt, Moxfield, MTGO, Arena und anderen: als Text oder Datei, eingefügt oder ausgewählt. Das funktioniert auf jedem Gerät. Ein Import über den **Link** eines Decks hängt davon ab, ob die Seite Zugriffe aus fremden Webseiten erlaubt. Ohne eigenen Server lässt sich das nicht umgehen. Geprüft am 24.12.2026: Weder Archidekt noch Moxfield dokumentieren einen solchen Zugang, und Moxfield soll fremde Zugriffe blockieren. Die App bittet deshalb um den Textexport.
+**Import decks** from Archidekt, Moxfield, MTGO, Arena and others: as text or file, pasted or picked. That works on every device. Importing through the **link** of a deck depends on whether the site allows access from other web pages. Without a server of our own, there is no way around that. Checked on 24 December 2026: neither Archidekt nor Moxfield documents such access, and Moxfield is said to block access from elsewhere. The app therefore asks for the text export.
 
-**CSV aus anderen Apps:** Die Scryfall-ID im Export ist immer die der englischen Karte, auch bei deutschen Zeilen. Die Sprache kommt deshalb immer aus der Spalte `Language`. Gibt es bei Scryfall keine Fassung in dieser Sprache, bleibt die Sprache trotzdem erhalten und nur das Bild ist englisch.
+**CSV from other apps:** The Scryfall ID in the export is always that of the English card, even in German lines. The language therefore always comes from the column `Language`. If Scryfall has no version in that language, the language is kept all the same and only the picture is English.
 
-**Löschen** in den Einstellungen, zwei Stufen:
-- **Sammlung löschen** entfernt Karten, Ordner und Decks. Eine Sicherung bleibt im Browser und lässt sich wiederherstellen.
-- **Alles löschen** entfernt auch Sicherungen, Einstellungen und geladene Daten. Das ist endgültig.
-- Einzelne Ordner und Decks lassen sich mit oder ohne ihre Karten löschen.
-- Mit Sync reicht einfaches Leeren nicht, denn das andere Gerät brächte alles zurück. Deshalb schreibt die App einen Löschzeitpunkt, und alles Ältere gilt auf jedem Gerät als entfernt.
+**Deleting** in the settings, two levels:
+- **Delete collection** removes cards, folders and decks. A backup stays in the browser and can be restored.
+- **Delete everything** also removes backups, settings and downloaded data. This is final.
+- Individual folders and decks can be deleted with or without their cards.
+- With sync, simply emptying is not enough, because the other device would bring everything back. So the app writes a time of deletion, and everything older counts as removed on every device.
 
-**Preise** kommen von Cardmarket über die Scryfall-Exporte. Eine GitHub Action baut daraus täglich eine eigene Datei von rund 0,3 MB, die App lädt nur diese. Kein Nutzer fragt Scryfall einzeln ab. Einen Preisverlauf gibt es wie im Auftrag nicht.
+**Prices** come from Cardmarket through the Scryfall exports. A GitHub Action turns them into a file of our own of around 0.3 MB every day, and the app loads only that. No user queries Scryfall individually. As in the brief, there is no price history.
 
-**Synchronisation** hat drei Wege, die sich auf einem Gerät auch kombinieren lassen:
-1. **Kopplung,** der Standard für alle Geräte: einmal einen Code scannen, danach gleichen sich die Geräte über einen kleinen Server ab, solange die App offen ist. Er sieht nur verschlüsselte Teile. Aufbau, Betrieb und Abschalten stehen in `server/README.md`.
-2. **Ordner** am Computer mit Chrome oder Edge und auf Android ab Chrome 132: eine lesbare Kopie in OneDrive, Google Drive oder iCloud Drive, ohne Konto in der App.
-3. **Datei von Hand,** überall. Auf dem iPhone kann die App keine Datei überschreiben; legt iOS nummerierte Kopien an, führt der Computer sie zusammen und räumt sie weg.
+**Sync** has three ways, which can also be combined on one device:
+1. **Pairing,** the standard for all devices: scan a code once, and from then on the devices keep up with each other through a small server while the app is open. It sees only encrypted parts. Setup, operation and switching off are described in `server/README.md`.
+2. **Folder** on a computer with Chrome or Edge and on Android from Chrome 132: a readable copy in OneDrive, Google Drive or iCloud Drive, without an account in the app.
+3. **File by hand,** everywhere. On the iPhone, the app cannot overwrite a file; if iOS creates numbered copies, the computer merges them and clears them away.
 
-Direkte Anmeldungen bei OneDrive oder Google Drive gibt es nicht: In einer Web-App bräuchten auch sie den Server, weil Microsoft Browser-Apps nach 24 Stunden neu anmelden lässt und Google ihnen nur kurzlebige Zugänge gibt. Sinnvoll würden sie mit einer App aus dem Store, dort geht es ohne Server, und iCloud käme dazu.
+There are no direct sign-ins to OneDrive or Google Drive: in a web app, they would need the server too, because Microsoft makes browser apps sign in again after 24 hours and Google gives them only short-lived access. They would make sense with an app from the store, where it works without a server, and iCloud would come on top.
 
-## 8. Phasen
+## 8. Phases
 
-| Phase | Inhalt | Fertig, wenn |
+| Phase | Content | Done when |
 | --- | --- | --- |
-| 0a ✓ | Bilderkennung gegen alle 72.000 Fassungen mit künstlich verzerrten Bildern | Erledigt: eigenes Verfahren statt fertigem Modell |
-| 0b | Ecken finden ✓, Testseite ✓, danach Nummer lesen. Testseite fürs Handy mit Aufnahmemodus: Karte fotografieren, Karte bestätigen, als ZIP exportieren | Messwerte für 50 echte Fotos, gemeinsame Entscheidung |
-| 1 ✓ | Gerüst, Design, Pipeline, Kartensuche offline | Erledigt: Suche läuft ohne Netz, am iPhone noch nicht getestet |
-| 2 ✓ | Journal, Orte, Kacheln, Import, Export, Sicherung, Löschen, Verleih, Preise | Erledigt: 2.721 von 2.721 Karten, Rundlauf identisch. Am iPhone noch nicht getestet |
-| 3 ✓ | Decklisten mit Import, Marker, Ziehliste, Kaufliste, Commander-Prüfung, Vorrang, Zerlegen | Erledigt: Zuteilung mit Zufallstests abgesichert |
-| 4 ✓ | Synchronisation über Ordner und Datei für OneDrive, Google Drive und iCloud Drive | Erledigt: Zufallstest mit drei Geräten, danach zwei Browser gegeneinander |
-| 5 | Scanner vollständig, mit Benchmark. Die Oberfläche fürs Stapelscannen ist vorgezogen und fertig ✓, Sammlernummer, Set, Sprache, Foil und The List liest er ab Jahrgang 2014 ✓, Deck per Scan prüfen ✓, Einsortier-Modus ✓, Nummern der Karten von 1998 bis 2014 ✓ | Ziele erreicht oder bewusst angepasst |
-| 6 | Overboard-Übergabe ✓, offen sind Feinschliff und Barrierefreiheit | Deck öffnet sich in Overboard ✓ |
-| 7 ✓ | Analyse eines Decks: Brackets, Combos, Manafarben, was raus kann, weitere Formate. Dazu Mulligans und Tauschen mit eigenen Preisen | Erledigt: gegen 206 Precons geprüft, am iPhone noch nicht getestet |
-| 8 | Kopplung per Code über einen eigenen kleinen Server | Gebaut: zwei Browser gegeneinander, Server in Cloudflares Laufzeit. Am iPhone und online noch nicht getestet |
+| 0a ✓ | Picture recognition against all 72,000 versions with artificially distorted pictures | Done: a method of our own instead of a ready-made model |
+| 0b | Find corners ✓, test page ✓, then read the number. Test page for the phone with recording mode: photograph card, confirm card, export as ZIP | Measurements for 50 real photos, joint decision |
+| 1 ✓ | Skeleton, design, pipeline, offline card search | Done: search works without a connection, not yet tested on the iPhone |
+| 2 ✓ | Journal, places, tiles, import, export, backup, deleting, lending, prices | Done: 2,721 of 2,721 cards, round trip identical. Not yet tested on the iPhone |
+| 3 ✓ | Decklists with import, markers, pull list, shopping list, Commander check, priority, taking apart | Done: allocation secured with randomised tests |
+| 4 ✓ | Sync through folder and file for OneDrive, Google Drive and iCloud Drive | Done: randomised test with three devices, then two browsers against each other |
+| 5 | Complete scanner, with benchmark. The interface for scanning piles was brought forward and is finished ✓, it reads collector number, set, language, foil and The List from 2014 on ✓, check a deck by scanning ✓, sorting mode ✓, numbers of cards from 1998 to 2014 ✓ | Goals reached or deliberately adjusted |
+| 6 | Overboard handoff ✓, polish and accessibility are open | Deck opens in Overboard ✓ |
+| 7 ✓ | Analysis of a deck: brackets, combos, mana colours, what can go, further formats. In addition mulligans and trading at your own prices | Done: checked against 206 precons, not yet tested on the iPhone |
+| 8 | Pairing by code through a small server of our own | Built: two browsers against each other, server in Cloudflare's runtime. Not yet tested on the iPhone and online |
 
-Mit dem Aufnahmemodus aus 0b musst du keine 200 Fotos sammeln und beschriften, sie entstehen beim Testen.
+With the recording mode from 0b, you do not have to collect and label 200 photos; they come about while testing.
 
-## 9. Antworten und offene Punkte
+## 9. Answers and open points
 
-- **Geräte:** Getestet wird zuerst auf einem aktuellen iPhone mit Chrome. Die App soll auf allen modernen Geräten laufen.
-- **Cloud:** OneDrive mit privatem Konto zuerst, dazu Google Drive und iCloud.
-- **CSV-Export** liegt vor und dient nur zum Testen. Er kommt nicht ins Repo.
-- **Repo öffentlich** seit dem 24.12.2026, für den Test auf dem iPhone.
-- **Zusammenarbeit:** Kleinere Abweichungen entscheide ich und halte sie in `DECISIONS.md` fest. Größere schlage ich vor und warte auf ein OK.
+- **Devices:** Testing happens first on a current iPhone with Chrome. The app is meant to run on all modern devices.
+- **Cloud:** OneDrive with a personal account first, plus Google Drive and iCloud.
+- **CSV export** is available and serves only for testing. It does not go into the repository.
+- **Repository public** since 24 December 2026, for the test on the iPhone.
+- **Working together:** I decide smaller departures myself and record them in `DECISIONS.md`. Larger ones I propose and wait for an OK.

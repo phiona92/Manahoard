@@ -26,7 +26,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Current Cardmarket prices, updated daily
 - A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It reads collector number, set and language from the bottom line of cards since 2014, and the number in the copyright line of cards since 1998, whose language shows in their type line; for older ones, some printings have to be picked by hand
 
-The plan is in [docs/PLAN.md](docs/PLAN.md) (German).
+The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it
 

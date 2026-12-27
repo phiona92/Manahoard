@@ -1,64 +1,64 @@
-# Kopplungsserver
+# Pairing server
 
-Ein Briefkasten für gekoppelte Geräte. Er nimmt verschlüsselte Teile an und gibt sie an Geräte weiter, die den Code kennen. Lesen kann er sie nicht. Geht hier alles verloren, fehlt keine Karte: Jedes Gerät hat die ganze Sammlung und lädt sie beim nächsten Öffnen wieder hoch.
+A letterbox for paired devices. It takes in encrypted parts and hands them on to devices that know the code. It cannot read them. If everything here is lost, no card goes missing: every device has the whole collection and uploads it again the next time it is opened.
 
-## Einrichten bei Cloudflare
+## Set it up on Cloudflare
 
-1. Konto bei [Cloudflare](https://dash.cloudflare.com/sign-up) anlegen, der kostenlose Tarif reicht. Im Dashboard einmal **Workers & Pages** öffnen, damit die eigene Adresse `….workers.dev` entsteht.
-2. Im Profil unter **API Tokens** einen eigenen Token anlegen (**Create Custom Token**), nur mit dem Recht **Account, Workers Scripts, Edit**, nur für dieses Konto und mit Ablaufdatum. Reicht das nicht, die Vorlage **Edit Cloudflare Workers** nehmen, sie darf mehr. Die Account-ID steht auf der Seite Workers & Pages.
-3. Im GitHub-Repo unter **Settings, Environments** die Umgebung `letterbox` anlegen, bei **Deployment branches and tags** nur `main` zulassen und dort drei **Environment secrets** eintragen:
+1. Create an account at [Cloudflare](https://dash.cloudflare.com/sign-up); the free plan is enough. Open **Workers & Pages** once in the dashboard, so that your own `….workers.dev` address is created.
+2. In your profile, under **API Tokens**, create a token of your own (**Create Custom Token**) with nothing but the permission **Account, Workers Scripts, Edit**, for this account only and with an expiry date. If that is not enough, use the template **Edit Cloudflare Workers**, which is allowed to do more. The account ID is shown on the Workers & Pages page.
+3. In the GitHub repository, under **Settings, Environments**, create the environment `letterbox`, allow only `main` under **Deployment branches and tags**, and add three **Environment secrets** there:
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
-   - `LETTERBOX_ADMIN`: Passwort für die Übersicht, am besten 30 zufällige Zeichen aus einem Passwortmanager und nirgends sonst benutzt
-4. Unter **Actions** den Workflow **Publish the pairing server** starten. Die Zusammenfassung nennt die Adresse.
-5. Die Adresse unter **Settings, Secrets and variables, Actions** als **Variable** `RELAY_URL` eintragen und den Workflow **Test and publish** starten. Erst jetzt erscheint die Kopplung in der App.
-6. Den API-Token bei Cloudflare wieder löschen. Der Server läuft ohne ihn weiter, gebraucht wird er erst beim nächsten Veröffentlichen.
+   - `LETTERBOX_ADMIN`: password for the overview, ideally 30 random characters from a password manager and used nowhere else
+4. Under **Actions**, start the workflow **Publish the pairing server**. Its summary states the address.
+5. Under **Settings, Secrets and variables, Actions**, enter the address as the **variable** `RELAY_URL` and start the workflow **Test and publish**. Only now does pairing appear in the app.
+6. Delete the API token at Cloudflare again. The server keeps running without it; it is only needed the next time you publish.
 
-**Was im öffentlichen Repo sichtbar ist:** der Code, die Protokolle der Workflows und die Adresse des Servers, sie steht ohnehin in der App. Secrets gehören nicht dazu: GitHub speichert sie verschlüsselt, schwärzt sie in Protokollen und gibt sie nicht an Pull Requests aus Forks.
+**What is visible in the public repository:** the code, the logs of the workflows and the address of the server, which is in the app anyway. Secrets are not: GitHub stores them encrypted, masks them in logs and does not pass them to pull requests from forks.
 
-## Betreiben
+## Run it
 
-Die Übersicht liegt unter `/admin`. Sie zeigt nur Summen: Kopplungen, aktive Kopplungen, Geräte, Speicher, Anfragen.
+The overview is at `/admin`. It shows only totals: pairings, active pairings, devices, storage, requests. The page itself is in German, so its labels are given in brackets here.
 
-| Zustand | Wirkung |
+| State | Effect |
 |---|---|
-| Offen | alles möglich |
-| Keine neuen Kopplungen | bestehende laufen weiter |
-| Pausiert | niemand gleicht ab, die App versucht es später wieder |
-| Eingestellt | die App hört auf und sagt es dem Nutzer; lässt sich zurücknehmen |
+| Open (“Offen”) | everything is possible |
+| No new pairings (“Keine neuen Kopplungen”) | existing ones keep running |
+| Paused (“Pausiert”) | nobody syncs, the app tries again later |
+| Ended (“Eingestellt”) | the app stops and tells the user; can be reversed |
 
-**Nur zum Testen:** Selbst koppeln und danach „Keine neuen Kopplungen“ wählen.
+**For testing only:** pair your own devices, then choose “Keine neuen Kopplungen” (no new pairings).
 
-**Grenzen:** 8 MB je Kopplung, 20 Geräte, 10 neue Kopplungen am Tag je Adresse, 2.000 Kopplungen und 900 MB insgesamt. Ab der Hälfte der erlaubten Tagesanfragen fragen die Apps von selbst seltener. Nach einem Jahr ohne Nutzung wird eine Kopplung gelöscht.
+**Limits:** 8 MB per pairing, 20 devices, 10 new pairings a day per address, 2,000 pairings and 900 MB in total. From half of the allowed daily requests on, the apps ask less often by themselves. After a year without use, a pairing is deleted.
 
-## Abschalten und entfernen
+## Switch it off and remove it
 
-1. In der Übersicht **Eingestellt** wählen und die Daten löschen. Ein paar Monate so lassen, damit auch selten benutzte Geräte davon erfahren.
-2. Variable `RELAY_URL` löschen und die App neu veröffentlichen. Die Kopplung ist dann nirgends mehr zu sehen, Ordner und Datei funktionieren weiter.
-3. Den Worker bei Cloudflare löschen.
-4. Soll auch der Code weg: `server/`, `src/data/link.ts`, `src/domain/link.ts`, `src/domain/frames.ts`, `src/ui/Link.tsx`, die beiden Tests und den Workflow löschen. Der Compiler nennt danach die übrigen Stellen.
+1. In the overview, choose **Eingestellt** (ended) and delete the data. Leave it like that for a few months, so that rarely used devices learn of it too.
+2. Delete the variable `RELAY_URL` and publish the app again. Pairing is then no longer visible anywhere; folder and file keep working.
+3. Delete the Worker at Cloudflare.
+4. If the code is to go as well: delete `server/`, `src/data/link.ts`, `src/domain/link.ts`, `src/domain/frames.ts`, `src/ui/Link.tsx`, the two tests and the workflow. The compiler then names the remaining places.
 
-## Auf einem eigenen Server
+## On a server of your own
 
-Derselbe Code läuft mit Node ab Version 22.18 und SQLite, ohne weitere Pakete. Er braucht aus dem Repo nur `server/` und `src/domain/`:
+The same code runs on Node 22.18 or newer with SQLite, without further packages. From the repository it only needs `server/` and `src/domain/`:
 
 ```sh
 ADMIN='…' ORIGINS='https://phiona92.github.io' DATA=/var/lib/letterbox/data.sqlite PROXY=1 PORT=8787 node server/node.ts
 ```
 
-Davor gehört HTTPS, zum Beispiel mit Caddy (`reverse_proxy 127.0.0.1:8787`). `PROXY=1` nur setzen, wenn wirklich ein Proxy davorsteht. Die Datenschutztexte in `src/i18n.ts` (`privacyPair`) nennen Cloudflare und müssten dann angepasst werden.
+Put HTTPS in front of it, for example with Caddy (`reverse_proxy 127.0.0.1:8787`). Set `PROXY=1` only if there really is a proxy in front. The privacy texts in `src/i18n.ts` (`privacyPair`) name Cloudflare and would then have to be changed.
 
-Für einen Umzug genügt es, `RELAY_URL` zu ändern und die App neu zu veröffentlichen. Neu koppeln muss niemand.
+To move, it is enough to change `RELAY_URL` and publish the app again. Nobody has to pair again.
 
-## Protokoll
+## Protocol
 
-Aus dem Code (128 Bit) leitet die App per HKDF drei Dinge ab: Name des Briefkastens, Zugangstoken und Schlüssel (AES-256-GCM). Nur die ersten beiden gehen an den Server, vom Token speichert er nur den Hash.
+From the code (128 bits), the app derives three things by HKDF: the name of the letterbox, the access token and the key (AES-256-GCM). Only the first two go to the server, and of the token it stores only the hash.
 
-| Anfrage | Zweck |
+| Request | Purpose |
 |---|---|
-| `GET /v1/box/:id` mit `X-Have` | 204, wenn nichts neu ist, sonst die neuen Teile oder (`X-Full: 1`) alle |
-| `PUT` mit `X-Base` | alles neu schreiben, `new` legt an |
-| `POST` mit `X-Base` | Teile anhängen |
-| `DELETE` | für alle beenden, `/me` meldet nur dieses Gerät ab |
+| `GET /v1/box/:id` with `X-Have` | 204 if nothing is new, otherwise the new parts or (`X-Full: 1`) all of them |
+| `PUT` with `X-Base` | write everything anew, `new` creates the letterbox |
+| `POST` with `X-Base` | append parts |
+| `DELETE` | end it for everyone; `/me` signs off only this device |
 
-Passt `X-Base` nicht zum letzten Stand, antwortet der Server mit 409. Die App holt dann das Neue, führt zusammen und sendet noch einmal.
+If `X-Base` does not match the latest state, the server answers with 409. The app then fetches what is new, merges and sends again.

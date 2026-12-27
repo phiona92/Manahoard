@@ -1,233 +1,233 @@
-# Auftrag: Manahoard bauen
+# Brief: build Manahoard
 
-Du bist Senior-Entwickler mit Erfahrung in Offline-first-Web-Apps und Computer Vision im Browser und kennst Magic: The Gathering gut. Baue **Manahoard**, eine quelloffene, schlanke Alternative zu bekannten Sammlungs-Apps: Magic-Karten per Kamera scannen, Sammlung durchsuchen, Ordner und Decks verwalten, alles lokal gespeichert und zwischen Geräten synchron. Später wird Manahoard mit **Overboard** verbunden, meinem virtuellen Token-Board.
+You are a senior developer with experience in offline-first web apps and computer vision in the browser, and you know Magic: The Gathering well. Build **Manahoard**, an open-source, lean alternative to well-known collection apps: scan Magic cards by camera, search the collection, manage folders and decks, everything stored locally and in sync between devices. Later, Manahoard will be connected to **Overboard**, my virtual token board.
 
-## 0. Arbeitsweise
+## 0. How to work
 
-1. Lies zuerst diesen Auftrag und alles in `design/`. Suche danach nach einem Overboard-Repo (Nachbarordner oder Pfad, den ich nenne). Existiert es, übernimm Stack, Design-Tokens und Komponenten von dort. Existiert es nicht, gelten die Tokens in Abschnitt 2.
-2. Schreibe `docs/PLAN.md` mit Architektur, Phasen und offenen Fragen und warte auf mein OK, bevor du Code schreibst.
-3. Arbeite phasenweise (Abschnitt 11). Am Ende jeder Phase: Tests grün, kurze Demo-Anleitung, Commit, Stopp.
-4. Punkte mit **[PRÜFEN]** sind Annahmen. Verifiziere sie an der aktuellen Doku oder mit einem Mini-Experiment, bevor du darauf aufbaust, und notiere das Ergebnis in `docs/DECISIONS.md`.
-5. Widersprich mir, wenn etwas im Auftrag technisch falsch oder unnötig kompliziert ist.
+1. First read this brief and everything in `design/`. Then look for an Overboard repository (a neighbouring folder or a path I name). If it exists, take over stack, design tokens and components from there. If it does not, the tokens in section 2 apply.
+2. Write `docs/PLAN.md` with architecture, phases and open questions, and wait for my OK before you write code.
+3. Work in phases (section 11). At the end of each phase: tests green, short demo instructions, commit, stop.
+4. Points marked **[CHECK]** are assumptions. Verify them against the current documentation or with a small experiment before you build on them, and note the result in `docs/DECISIONS.md`.
+5. Disagree with me if something in the brief is technically wrong or needlessly complicated.
 
-Code, Kommentare und README auf Englisch. Oberfläche zweisprachig (Deutsch, Englisch) ab dem ersten Screen, Standard nach Browsersprache.
+Code, comments and README in English. Interface in two languages (German, English) from the first screen on, defaulting to the browser language.
 
-## 1. Umfang
+## 1. Scope
 
-**Drin:** Scanner, Sammlung mit Suche, Ordner, Decks mit Markern, Ziehliste, Wunschliste, Verleih, Import und Export, lokale Speicherung, Sync, Übergabe an Overboard.
+**In:** scanner, collection with search, folders, decks with markers, pull list, wish list, lending, import and export, local storage, sync, handoff to Overboard.
 
-**Nicht drin:** eigener Server, Benutzerkonten, Preisverlauf, Marktplatz, Social-Funktionen, Regel-Engine, Spielsimulator, KI-Deckbau.
+**Out:** own server, user accounts, price history, marketplace, social features, rules engine, game simulator, AI deck building.
 
 ## 2. Design
 
-`design/` enthält das Mockup: `*.dc.html` sind lesbare HTML-Vorlagen mit allen Maßen und Farben inline, `screens-*.png` sind Bilder davon. Setze sie originalgetreu um, aber als eigene Komponenten. Kopiere die Dateien nicht und binde `support.js` nicht ein.
+`design/` contains the mockup: `*.dc.html` are readable HTML templates with all measurements and colours inline, `screens-*.png` are pictures of them. Implement them faithfully, but as components of your own. Do not copy the files and do not include `support.js`.
 
-| Datei | Screen |
+| File | Screen |
 | --- | --- |
-| `Main` | Sammlung, Desktop und Tablet |
-| `Deck` | Deck mit Stand, Ziehliste, Token |
-| `Scan` | Scanner am Handy |
-| `Version` | Auflage wählen, wenn der Scan mehrdeutig ist |
-| `Mobil` | Sammlung am Handy mit Bottom Sheet |
-| `Import` | Import mit Prüfliste |
-| `Speicher` | Speicher und Sync |
+| `Main` | Collection, desktop and tablet |
+| `Deck` | Deck with status, pull list, tokens |
+| `Scan` | Scanner on the phone |
+| `Version` | Choose the printing when the scan is ambiguous |
+| `Mobil` | Collection on the phone with bottom sheet |
+| `Import` | Import with list of lines to check |
+| `Speicher` | Storage and sync |
 
-**Von Overboard übernommen:** Werkzeugleiste oben, dynamisches Raster, eine Kachel ist ein Stapel identischer Karten, `×N`-Badge oben rechts, vertikale Leiste links neben der ausgewählten Kachel mit dem Umfang-Knopf (Alle, 1, Zahl) ganz oben, Leiste am unteren Rand, am Handy Bottom Sheet statt Seitenleiste.
+**Taken over from Overboard:** toolbar at the top, dynamic grid, a tile is a stack of identical cards, `×N` badge at the top right, vertical bar to the left of the selected tile with the scope button (all, 1, number) at the very top, bar at the bottom edge, bottom sheet instead of sidebar on the phone.
 
-**Neu in Manahoard:** Deck-Marker als Registerreiter an der rechten Kartenkante mit Zwei-Buchstaben-Kürzel und Deckfarbe.
-- gefüllt: Exemplar liegt physisch im Deck
-- gestrichelt: im Deck eingeplant, liegt noch woanders
-- gelbes `!`: öfter verplant als vorhanden
+**New in Manahoard:** deck markers as index tabs on the right edge of the card, with a two-letter code and the deck colour.
+- solid: the copy is physically in the deck
+- dashed: planned for the deck, still lies elsewhere
+- yellow `!`: planned more often than available
 
-**Tokens:** Fläche `#F3F4F6`, Karte `#FFFFFF`, Text `#17191C`, Sekundärtext `#4A5058` / `#5B6169`, Linien `#DADDE2` / `#C6CAD1`, Auswahl `#1F6FD6` auf `#E6F0FC`, Hauptknopf `#17191C`, Erfolg `#1D6B45` auf `#E3F3EA`, Warnung `#6B4200` auf `#FCEFD3`, Fehler `#8F241D` auf `#FBE6E4`. Radius 8 px für Bedienelemente, 12 px für Flächen. Schrift Instrument Sans, selbst gehostet. Ein dunkles Farbschema leitest du ab.
+**Tokens:** surface `#F3F4F6`, card `#FFFFFF`, text `#17191C`, secondary text `#4A5058` / `#5B6169`, lines `#DADDE2` / `#C6CAD1`, selection `#1F6FD6` on `#E6F0FC`, main button `#17191C`, success `#1D6B45` on `#E3F3EA`, warning `#6B4200` on `#FCEFD3`, error `#8F241D` on `#FBE6E4`. Radius 8 px for controls, 12 px for surfaces. Typeface Instrument Sans, self-hosted. Derive a dark colour scheme yourself.
 
-**Regeln:**
-- Das Raster springt nie. Der Platz für die Leiste ist reserviert.
-- Bedeutung nie nur über Farbe: Marker haben immer Kürzel und Beschriftung für Screenreader.
-- Touch-Ziele mindestens 44 px. Alles per Tastatur bedienbar.
-- Overlays verdecken nie Künstlername und Copyright-Zeile einer Kartenabbildung. Bilder nicht verzerren, umfärben oder beschneiden (Bildregeln von Scryfall).
-- Listen virtualisieren. 10.000 Stapel müssen flüssig scrollen.
+**Rules:**
+- The grid never jumps. The space for the bar is reserved.
+- Meaning is never carried by colour alone: markers always have a code and a label for screen readers.
+- Touch targets at least 44 px. Everything can be operated by keyboard.
+- Overlays never cover the artist's name and copyright line of a card picture. Do not distort, recolour or crop pictures (Scryfall's image rules).
+- Virtualise lists. 10,000 stacks have to scroll smoothly.
 
-## 3. Architektur
+## 3. Architecture
 
-Statische PWA ohne Backend, gehostet auf GitHub Pages.
+Static PWA without a backend, hosted on GitHub Pages.
 
-- **Vite, React, TypeScript strict**, außer Overboard gibt etwas anderes vor.
-- **Zwei getrennte Datenbestände, niemals vermischen:**
-  - *Katalog* (alle Magic-Karten, nur lesend, ersetzbar): SQLite WASM mit FTS5 in OPFS, VFS `opfs-sahpool`. Dieses VFS braucht keine COOP/COEP-Header, was auf GitHub Pages entscheidend ist, erlaubt aber nur eine offene Verbindung. Leite daher Zugriffe mehrerer Tabs über einen Leader-Tab (Web Locks plus BroadcastChannel).
-  - *Nutzerdaten* (Sammlung, Decks, Ordner, unersetzbar): IndexedDB über Dexie mit Live-Queries.
-- **Erkennung:** ONNX Runtime Web in einem Worker, WebGPU mit WASM-Fallback.
-- **Monorepo mit pnpm:** `apps/manahoard`, `packages/catalog` (Datenpipeline und Zugriff), `packages/scanner` (UI-frei, einzeln testbar), `packages/sync`, `packages/ui` (gemeinsam mit Overboard), `packages/contracts` (Übergabeformat).
-- Lizenz MIT. Prüfe die Lizenz jeder Abhängigkeit und jedes Modells und dokumentiere sie in `THIRD_PARTY.md`.
+- **Vite, React, TypeScript strict**, unless Overboard dictates otherwise.
+- **Two separate sets of data, never to be mixed:**
+  - *Catalogue* (all Magic cards, read-only, replaceable): SQLite WASM with FTS5 in OPFS, VFS `opfs-sahpool`. This VFS needs no COOP/COEP headers, which is decisive on GitHub Pages, but allows only one open connection. So route access from several tabs through a leader tab (Web Locks plus BroadcastChannel).
+  - *User data* (collection, decks, folders, irreplaceable): IndexedDB through Dexie with live queries.
+- **Recognition:** ONNX Runtime Web in a worker, WebGPU with WASM fallback.
+- **Monorepo with pnpm:** `apps/manahoard`, `packages/catalog` (data pipeline and access), `packages/scanner` (no UI, testable on its own), `packages/sync`, `packages/ui` (shared with Overboard), `packages/contracts` (handoff format).
+- Licence MIT. Check the licence of every dependency and every model and document it in `THIRD_PARTY.md`.
 
-## 4. Datenmodell
+## 4. Data model
 
 ```ts
 type Finish = 'nonfoil' | 'foil' | 'etched';
-type Condition = 'MT' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO'; // Cardmarket-Skala
+type Condition = 'MT' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO'; // Cardmarket scale
 
-interface Stack {            // eine Kachel
-  id: string;                // deterministischer Hash über alle Felder unten außer qty
-  setCode: string; collectorNumber: string; lang: string; // Identität der Auflage
+interface Stack {            // one tile
+  id: string;                // deterministic hash over all fields below except qty
+  setCode: string; collectorNumber: string; lang: string; // identity of the printing
   finish: Finish; condition: Condition;
   proxy: boolean; altered: boolean; misprint: boolean; signed: boolean;
-  locationId: string;        // genau ein physischer Ort
-  qty: number;               // abgeleitet aus dem Zähler, siehe Sync
+  locationId: string;        // exactly one physical place
+  qty: number;               // derived from the counter, see sync
 }
 interface Location { id: string; kind: 'box' | 'binder' | 'deck' | 'lent' | 'unsorted'; name: string; color?: string; code?: string; parentId?: string }
 interface DeckSlot { id: string; deckId: string; oracleId: string; pinned?: { setCode: string; collectorNumber: string; lang?: string }; qty: number; board: 'commander' | 'main' | 'side' | 'maybe' }
-interface Acquisition { id: string; stackId: string; qty: number; price?: number; currency?: string; date?: string; importId?: string } // unveränderlich
+interface Acquisition { id: string; stackId: string; qty: number; price?: number; currency?: string; date?: string; importId?: string } // immutable
 ```
 
-**Leitgedanke:** Eine *Deckliste* sagt, was ein Deck haben soll. Der *Ort* sagt, wo eine Karte wirklich liegt. Beides getrennt zu halten ist der Kern der App.
+**Guiding idea:** A *decklist* says what a deck should have. The *place* says where a card really is. Keeping the two apart is the core of the app.
 
-- Eine Änderung an einem Teil des Stapels spaltet ihn, identische Stapel verschmelzen.
-- Der Status jedes Deckplatzes wird **berechnet und nie gespeichert**: 1. liegt im Deck, 2. liegt frei in einem Ordner, 3. liegt in einem anderen Deck, 4. fehlt. Die Zuteilung ist deterministisch, Decks haben eine Reihenfolge der Priorität.
-- Ein Stapel ist `frei`, soweit er nicht in einem Deck liegt, nicht eingeplant und nicht verliehen ist.
-- Standardländer sind von Konflikten und Ziehliste standardmäßig ausgenommen (Einstellung).
-- Proxys zählen nur, wenn das Deck Proxys erlaubt.
-- „Umlegen“ verschiebt Exemplare. Das Abhaken eines Eintrags in der Ziehliste ist genau so ein Umlegen.
-- Alles ist rückgängig zu machen, auch ein ganzer Import oder Scan-Stapel.
+- A change to part of a stack splits it; identical stacks merge.
+- The status of each deck slot is **computed and never stored**: 1. is in the deck, 2. is free in a folder, 3. is in another deck, 4. is missing. The allocation is deterministic, and decks have an order of priority.
+- A stack is `free` as far as it is not in a deck, not planned and not lent.
+- Basic lands are left out of conflicts and the pull list by default (setting).
+- Proxies count only if the deck allows proxies.
+- “Move” relocates copies. Ticking off an entry in the pull list is exactly such a move.
+- Everything can be undone, even a whole import or a scanned pile.
 
-## 5. Katalog-Pipeline
+## 5. Catalogue pipeline
 
-Eine GitHub Action läuft wöchentlich und auf Knopfdruck. Sie streamt die Scryfall-Bulk-Dateien (nie komplett in den Speicher laden, „All Cards“ ist mehrere GB groß) und erzeugt versionierte Artefakte:
+A GitHub Action runs weekly and at the push of a button. It streams the Scryfall bulk files (never load them into memory whole, “All Cards” is several GB) and produces versioned artefacts:
 
-1. `catalog-core.sqlite`: Oracle-Daten, alle Auflagen, Sets, Legalität, Farbidentität, Schlüsselwörter, `all_parts` für Token, Kennzeichen für Game Changer **[PRÜFEN: Feldname in der Scryfall-API]**, FTS5-Index.
-2. `lang-<code>.sqlite`: gedruckte Namen, Typzeilen und Texte pro Sprache. Deutsch und Englisch sind Standard, weitere lädt man in den Einstellungen nach.
-3. `scan-index.bin`: Bildvektoren für den Scanner (Abschnitt 6).
-4. `manifest.json`: Version, Größe und SHA-256 je Datei.
+1. `catalog-core.sqlite`: oracle data, all printings, sets, legality, colour identity, keywords, `all_parts` for tokens, flag for Game Changers **[CHECK: field name in the Scryfall API]**, FTS5 index.
+2. `lang-<code>.sqlite`: printed names, type lines and texts per language. German and English are standard; further ones are loaded from the settings.
+3. `scan-index.bin`: image vectors for the scanner (section 6).
+4. `manifest.json`: version, size and SHA-256 per file.
 
-- Der Browser lädt niemals Bulk-Dateien direkt. Er lädt nur diese Artefakte, prüft die Prüfsumme und tauscht erst nach vollständigem Download um.
-- Auslieferung über GitHub Pages. Release-Assets haben vermutlich keine CORS-Header **[PRÜFEN]**. Dateien über 100 MB aufteilen.
-- Kartenbilder kommen von `*.scryfall.io` und werden im Cache mit Obergrenze gehalten. Nie alle vorab laden.
-- Live-Aufrufe an `api.scryfall.com` nur als Rückfallebene für brandneue Karten, über eine Warteschlange mit höchstens 2 Anfragen pro Sekunde, `Accept`-Header gesetzt, Antworten mindestens 24 Stunden gecacht. Bei 429 zurückweichen.
+- The browser never loads bulk files directly. It loads only these artefacts, verifies the checksum and swaps only after the download is complete.
+- Delivery through GitHub Pages. Release assets probably have no CORS headers **[CHECK]**. Split files over 100 MB.
+- Card pictures come from `*.scryfall.io` and are kept in a cache with an upper limit. Never load all of them in advance.
+- Live calls to `api.scryfall.com` only as a fallback for brand-new cards, through a queue with at most 2 requests per second, `Accept` header set, answers cached for at least 24 hours. Back off on 429.
 
 ## 6. Scanner
 
-Das ist der riskanteste Teil. Baue ihn als Trichter: billige, robuste Schritte zuerst, dann gezielte Schritte, die nur noch zwischen wenigen Kandidaten entscheiden müssen.
+This is the riskiest part. Build it as a funnel: cheap, robust steps first, then targeted steps that only have to decide between a few candidates.
 
-**Warum ein Merkmal nicht reicht:** Das Bild erkennt die Karte, aber nicht zuverlässig die Auflage (gleiches Bild in mehreren Sets) und kaum die Sprache. Die Sammlernummer bestimmt die Auflage exakt, ist aber winzig, spiegelt und fehlt auf alten Karten. Deshalb werden Signale kombiniert.
+**Why one feature is not enough:** The picture identifies the card, but not reliably the printing (same picture in several sets) and hardly the language. The collector number determines the printing exactly, but it is tiny, reflects light and is missing on old cards. That is why signals are combined.
 
-### Ablauf
+### Steps
 
-1. **Kamera:** Rückkamera, höchste verfügbare Auflösung. Die Zeile unten links ist nur etwa 1 bis 1,5 mm hoch, bei 1080p sind das wenige Pixel. Die Erkennung läuft auf einem verkleinerten Bild, alle Textausschnitte kommen aus dem Originalbild.
-2. **Ecken finden:** `dhvazquez/mtg_card_pose_estimation` auf Hugging Face (MIT, ONNX fp16, ca. 7 MB, 640×640 Eingabe, vier Eckpunkte, für ONNX Runtime Web gebaut). Rückfallebene: Kontursuche mit OpenCV.js.
-3. **Qualitätstor:** Schärfe, Größe im Bild, Bewegung, überstrahlte Flächen. Nur gute Bilder gehen weiter, sonst ein konkreter Hinweis („näher ran“, „spiegelt unten links“).
-4. **Entzerren** per Homographie, auch um 180° gedrehte Karten erkennen.
-5. **Bildvektor:** `dhvazquez/mtg_card_identification_embeddings` (MIT, EfficientNet-Lite0, 448×320, 256 Dimensionen, int8 ca. 4 MB, fp16 ca. 7 MB). Kosinus-Suche über `scan-index.bin`, Top 20. Der Index speichert pro *visuell unterscheidbarer* Fassung (Illustration, Rahmen, Rand, Layout) einen int8-Vektor und verweist auf alle Auflagen dieser Fassung.
-6. **Sammlerzeile lesen:** OCR auf den Ausschnitt unten links, per PP-OCRv5 mobile (nur Texterkennung, die Position ist bekannt). Seit dem Rahmen von 2014 stehen dort Nummer, Set-Kürzel und Sprache. Mit Mustern auswerten und nur gültige Kombinationen aus dem Katalog zulassen. Verwechslungen wie `0/O`, `1/I`, `8/B` über gewichtete Editierdistanz auffangen. Gedruckte Sprachkürzel auf Scryfall-Codes abbilden (`SP→es`, `JP→ja`, `KR→ko`, `CS→zhs`, `CT→zht`).
-7. **Titel lesen:** OCR auf die Titelzeile, unscharfer Abgleich mit den gedruckten Namen aller installierten Sprachen. Liefert bei alten Karten die Sprache und dient als Gegenprobe zum Bild.
-8. **Set-Symbol:** nur wenn danach noch mehrere Auflagen übrig sind. Symbolausschnitt mit den Symbolen der verbliebenen Kandidaten vergleichen, nicht mit allen Sets.
-9. **Entscheiden:** Signale zu einem kalibrierten Wert zusammenführen, über 3 bis 5 Bilder abstimmen. Automatisch übernehmen nur bei hohem Wert **und** deutlichem Abstand zum Zweiten, sonst Screen `Version`. Lieber einmal zu viel fragen als still die falsche Auflage buchen. Schwellen aus dem Testdatensatz ableiten, nicht raten.
+1. **Camera:** rear camera, highest available resolution. The line at the bottom left is only about 1 to 1.5 mm high; at 1080p that is a few pixels. Detection runs on a reduced picture, all text crops come from the original picture.
+2. **Find the corners:** `dhvazquez/mtg_card_pose_estimation` on Hugging Face (MIT, ONNX fp16, about 7 MB, 640×640 input, four corner points, built for ONNX Runtime Web). Fallback: contour search with OpenCV.js.
+3. **Quality gate:** sharpness, size in the frame, movement, blown-out areas. Only good pictures go on, otherwise a concrete hint (“move closer”, “glare at the bottom left”).
+4. **Rectify** by homography, and recognise cards turned by 180° too.
+5. **Image vector:** `dhvazquez/mtg_card_identification_embeddings` (MIT, EfficientNet-Lite0, 448×320, 256 dimensions, int8 about 4 MB, fp16 about 7 MB). Cosine search over `scan-index.bin`, top 20. The index stores one int8 vector per *visually distinguishable* version (illustration, frame, border, layout) and points to all printings of that version.
+6. **Read the collector line:** OCR on the crop at the bottom left, with PP-OCRv5 mobile (text recognition only, the position is known). Since the 2014 frame, number, set code and language are printed there. Evaluate with patterns and admit only combinations that are valid in the catalogue. Catch mix-ups such as `0/O`, `1/I`, `8/B` through weighted edit distance. Map printed language codes to Scryfall codes (`SP→es`, `JP→ja`, `KR→ko`, `CS→zhs`, `CT→zht`).
+7. **Read the title:** OCR on the title line, fuzzy matching with the printed names of all installed languages. Gives the language of old cards and serves as a cross-check for the picture.
+8. **Set symbol:** only if several printings are still left after that. Compare the symbol crop with the symbols of the remaining candidates, not with all sets.
+9. **Decide:** merge the signals into one calibrated score, vote over 3 to 5 pictures. Accept automatically only with a high score **and** a clear lead over the runner-up, otherwise show the `Version` screen. Better to ask once too often than to silently book the wrong printing. Derive thresholds from the test data, do not guess them.
 
-### Sonderfälle
+### Special cases
 
-- **The List / Mystery Booster:** trägt das ursprüngliche Set-Kürzel plus kleines Planeswalker-Symbol unten links. Als eigene Auflage behandeln (`plst`).
-- **Ältere Karten:** vor 1998 keine Sammlernummer, bis 2014 kein Sprachkürzel. Dort entscheiden Bild, Titel, Rahmen und Symbol.
-- **Foil:** Bei neueren Rahmen steht zwischen Set und Sprache ein Stern statt eines Punktes **[PRÜFEN: Zuverlässigkeit]**. Nur als Vorschlag verwenden, nie aus Glanz ableiten. Dazu ein Schalter „ganzer Stapel ist Foil“.
-- Doppelseitige Karten (beide Seiten im Index), Split, Abenteuer, Saga, Battle, Vollbild, randlos, Token, Art Series, Kartenrückseite („bitte umdrehen“).
-- Karten in Hüllen, dunkle Karte auf dunklem Tisch, Finger im Bild.
+- **The List / Mystery Booster:** carries the original set code plus a small planeswalker symbol at the bottom left. Treat it as a printing of its own (`plst`).
+- **Older cards:** no collector number before 1998, no language code until 2014. There, picture, title, frame and symbol decide.
+- **Foil:** On newer frames, there is a star instead of a dot between set and language **[CHECK: reliability]**. Use it only as a suggestion, never infer foil from shine. In addition, a switch “the whole pile is foil”.
+- Double-faced cards (both sides in the index), split, adventure, saga, battle, full art, borderless, tokens, art series, card back (“please turn over”).
+- Cards in sleeves, dark card on a dark table, fingers in the picture.
 
-### Bedienung
+### Use
 
-- Zustandsautomat: leer, bewegt, ruhig, erkannt, gesperrt, wartet auf Wechsel. Eine liegende Karte zählt nie doppelt. Dieselbe Karte erneut zählt erst, wenn sie das Bild verlassen hat, oder über `+1`.
-- Ziel vorab wählen (Ordner oder Deck), optional Set und Sprache festlegen.
-- Unklare Karten halten den Fluss nicht auf, sie landen als „offen“ im Stapel. Der Stapel übersteht das Schließen der App.
-- Kamerabilder verlassen das Gerät nie. Das steht auch in der App.
+- State machine: empty, moving, still, recognised, locked, waiting for change. A card that stays put never counts twice. The same card again only counts once it has left the picture, or through `+1`.
+- Choose the destination in advance (folder or deck), optionally fix set and language.
+- Unclear cards do not hold up the flow; they land in the pile as “open”. The pile survives closing the app.
+- Camera pictures never leave the device. The app says so too.
 
-### Messen
+### Measuring
 
-`packages/scanner` bekommt ein Benchmark-Kommando (`pnpm bench:scan`) mit einem Ordner beschrifteter Fotos. Ich liefere mindestens 200 echte Fotos (Deutsch und Englisch, alt und neu, Foil, Hüllen). Die veröffentlichten Werte der Modelle stammen überwiegend aus synthetischen Daten, verlass dich also nur auf diese Messung.
+`packages/scanner` gets a benchmark command (`pnpm bench:scan`) with a folder of labelled photos. I supply at least 200 real photos (German and English, old and new, foil, sleeves). The published figures of the models mostly come from synthetic data, so rely on this measurement only.
 
-Ziele (meine Setzung, nach dem ersten Lauf neu bewerten):
-- richtige Karte mindestens 98 %
-- richtige Auflage bei Karten ab 2015 mindestens 95 %
-- falsche automatische Übernahme unter 0,5 %
-- unter 1 Sekunde pro Karte auf einem Mittelklasse-Handy
+Goals (set by me, to be reassessed after the first run):
+- right card at least 98%
+- right printing for cards from 2015 on at least 95%
+- wrong automatic acceptance below 0.5%
+- under 1 second per card on a mid-range phone
 
-## 7. Import und Export
+## 7. Import and export
 
-- **Import:** CSV (inklusive `Binder Name` und `Binder Type`, daraus werden Ordner und Decks), Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens, dazu freie Textlisten (`1 Sol Ring (C21) 263 *F*`) und beliebige CSV mit Spaltenzuordnung.
-- Automatische Formaterkennung an der Kopfzeile. Trennzeichen, BOM und Dezimalkomma beachten.
-- Auflösen in dieser Reihenfolge: Scryfall-ID, dann Set plus Nummer plus Sprache, dann Name plus Set, dann unscharfer Name in allen Sprachen. **Achtung:** Bei Scryfall hat jede Sprachfassung eine eigene ID. Prüfe an meinem echten Export, ob ID und Sprachspalte zusammenpassen.
-- Vorschau vor dem Schreiben, nur Problemzeilen zeigen, Fehler als CSV speicherbar, danach als Ganzes rückgängig.
-- Vorhandene Karten: „Bestand abgleichen“ (Standard, mehrfacher Import verdoppelt nichts) oder „Menge dazuzählen“.
-- **Export:** CSV (kompatibel mit anderen Apps), Textliste, Cardmarket-Wunschliste, vollständige JSON-Sicherung. Export plus erneuter Import muss denselben Bestand ergeben (Test).
+- **Import:** CSV (including `Binder Name` and `Binder Type`, which become folders and decks), Moxfield, Archidekt, Deckbox, Dragon Shield, Delver Lens, plus free text lists (`1 Sol Ring (C21) 263 *F*`) and any CSV with column mapping.
+- Automatic format detection from the header line. Mind separators, BOM and decimal commas.
+- Resolve in this order: Scryfall ID, then set plus number plus language, then name plus set, then fuzzy name in all languages. **Caution:** At Scryfall, every language version has its own ID. Check with my real export whether ID and language column match.
+- Preview before writing, show only problem lines, errors can be saved as CSV, can be undone as a whole afterwards.
+- Cards already there: “match the collection” (default, importing repeatedly doubles nothing) or “add the quantities”.
+- **Export:** CSV (compatible with other apps), text list, Cardmarket wants list, complete JSON backup. Export plus renewed import has to give the same collection (test).
 
-## 8. Speicher und Sync
+## 8. Storage and sync
 
-Drei Stufen. Die erste ist immer aktiv, die anderen kommen dazu.
+Three stages. The first is always active, the others come on top.
 
-1. **Browser:** IndexedDB, `navigator.storage.persist()` anfordern. Safari löscht Daten nicht installierter Seiten nach sieben Tagen ohne Nutzung, daher auf iOS deutlich zur Installation auf dem Home-Bildschirm führen und vor Datenverlust warnen. Die installierte App hat einen eigenen, von Safari getrennten Speicher.
-2. **Ordner auf dem Gerät:** `showDirectoryPicker()`, nur Chromium (Desktop und Android). Liegt der Ordner im OneDrive-, Nextcloud- oder iCloud-Verzeichnis, ist das bereits Cloud-Sync ohne API. Handle in IndexedDB merken, erneute Freigabe freundlich abfragen.
-3. **Cloud-Konto direkt:** für iOS, Safari und Firefox. Schnittstelle `SyncTarget` mit `list`, `read`, `write`, `delete`. Erster Adapter: **OneDrive** über MSAL.js mit `Files.ReadWrite.AppFolder`, das nur den Ordner `Apps/Manahoard` sieht. Derselbe Ordner ist über Stufe 2 erreichbar, so nutzen Laptop und iPhone dieselben Dateien. Danach Dropbox, WebDAV nur bei passender CORS-Konfiguration des Servers. Refresh-Token für Browser-Apps gelten bei Microsoft in der Regel nur 24 Stunden, also stille Erneuerung und einen unaufdringlichen „Neu anmelden“-Zustand vorsehen. **[PRÜFEN: Verhalten bei privaten Konten und Token-Laufzeiten bei Dropbox]**
+1. **Browser:** IndexedDB, request `navigator.storage.persist()`. Safari deletes the data of sites that are not installed after seven days without use, so on iOS clearly lead people to install to the Home Screen and warn of data loss. The installed app has its own storage, separate from Safari.
+2. **Folder on the device:** `showDirectoryPicker()`, Chromium only (desktop and Android). If the folder lies in the OneDrive, Nextcloud or iCloud directory, that already is cloud sync without an API. Remember the handle in IndexedDB, ask kindly for renewed permission.
+3. **Cloud account directly:** for iOS, Safari and Firefox. Interface `SyncTarget` with `list`, `read`, `write`, `delete`. First adapter: **OneDrive** through MSAL.js with `Files.ReadWrite.AppFolder`, which sees only the folder `Apps/Manahoard`. The same folder can be reached through stage 2, so laptop and iPhone use the same files. Then Dropbox; WebDAV only if the server has a suitable CORS configuration. At Microsoft, refresh tokens for browser apps are usually valid for only 24 hours, so provide silent renewal and an unobtrusive “sign in again” state. **[CHECK: behaviour with personal accounts and token lifetimes at Dropbox]**
 
-**Sync-Verfahren** (zustandsbasiertes CRDT, kein „letzte Datei gewinnt“):
-- Jedes Gerät schreibt **nur seine eigene Datei** `state-<deviceId>.json.gz` und liest die der anderen. So entstehen nie Konfliktkopien.
-- Einfache Felder: letzter Schreiber gewinnt je Feld, mit Hybrid Logical Clock.
-- Mengen: Zähler mit Zu- und Abgängen je Gerät. Wenn Laptop und Handy offline je eine Karte hinzufügen, sind es danach zwei.
-- Stapel-IDs sind deterministisch, dadurch verschmelzen gleiche Stapel von zwei Geräten von selbst.
-- Löschungen als Tombstones. Wird ein Bestand rechnerisch negativ, auf 0 setzen und als Hinweis zeigen.
-- Schemaversion in jeder Datei. Eine ältere App schreibt nie über neuere Daten.
-- Eigenschaftstests: Zusammenführen ist kommutativ, assoziativ, idempotent.
+**Sync method** (state-based CRDT, no “last file wins”):
+- Every device writes **only its own file** `state-<deviceId>.json.gz` and reads those of the others. That way, conflict copies never arise.
+- Simple fields: last writer wins per field, with a hybrid logical clock.
+- Quantities: counters with additions and removals per device. If laptop and phone each add one card offline, there are two afterwards.
+- Stack IDs are deterministic, so equal stacks from two devices merge by themselves.
+- Deletions as tombstones. If a quantity becomes negative by calculation, set it to 0 and show a notice.
+- Schema version in every file. An older app never writes over newer data.
+- Property tests: merging is commutative, associative, idempotent.
 
-Nur Nutzerdaten werden synchronisiert, nie Katalog, Bilder oder Modelle. Tägliche lokale Sicherung mit den letzten 10 Ständen, dazu manuell als Datei.
+Only user data is synced, never catalogue, pictures or models. Daily local backup with the last 10 states, plus a manual one as a file.
 
-## 9. Suche und Zusatzfunktionen
+## 9. Search and extras
 
-- **Suche** in unter 50 ms bei 10.000 Stapeln, tolerant bei Tippfehlern, in Deutsch und Englisch zugleich („Blitzschlag“ findet Lightning Bolt).
-- Teilmenge der Scryfall-Syntax: `t: o: c: id: mv: set: r: is: lang:` plus eigene Filter mit deutschen Aliassen: `free:yes` / `frei:ja`, `in:<deck>`, `loc:"Rote Box"` / `ort:`, `qty>4`.
-- **Ziehliste** nach Orten gruppiert, über alle Decks oder für eines.
-- **Deck per Scan prüfen:** Deck durchscannen, Abweichungen zur Liste anzeigen.
-- **Einsortier-Modus:** Karte scannen, App sagt „Rote Box“ oder „fehlt in Deck Fraktale“.
-- **Deck zerlegen:** alle Karten in einem Schritt zurück an einen Ort.
-- **Commander-Prüfung:** 100 Karten, Singleton, Farbidentität, Bannliste, Anzahl der Game Changer. Keine automatische Bracket-Einstufung behaupten.
-- **Verleih** mit Name und Datum.
+- **Search** in under 50 ms with 10,000 stacks, tolerant of typing errors, in German and English at once (“Blitzschlag” finds Lightning Bolt).
+- Subset of the Scryfall syntax: `t: o: c: id: mv: set: r: is: lang:` plus filters of our own with German aliases: `free:yes` / `frei:ja`, `in:<deck>`, `loc:"Rote Box"` / `ort:`, `qty>4`.
+- **Pull list** grouped by place, across all decks or for one.
+- **Check a deck by scanning:** scan through the deck, show differences from the list.
+- **Sorting mode:** scan a card, the app says “Red Box” or “missing in deck Fractals”.
+- **Take a deck apart:** all cards back to one place in a single step.
+- **Commander check:** 100 cards, singleton, colour identity, banned list, number of Game Changers. Do not claim an automatic bracket rating.
+- **Lending** with name and date.
 
-## 10. Verbindung zu Overboard
+## 10. Connection to Overboard
 
-`packages/contracts` enthält ein versioniertes, mit Zod geprüftes Format:
+`packages/contracts` contains a versioned format validated with Zod:
 
 ```ts
 interface DeckHandoffV1 {
   schema: 'manahoard.deck/1';
   deck: { id: string; name: string; code: string; color: string };
-  tokens: { scryfallId: string; oracleId: string; name: string; sourceOracleIds: string[] }[]; // aus all_parts
-  copyTargets: { scryfallId: string; oracleId: string; name: string }[]; // Kreaturen für „Kopie von“
+  tokens: { scryfallId: string; oracleId: string; name: string; sourceOracleIds: string[] }[]; // from all_parts
+  copyTargets: { scryfallId: string; oracleId: string; name: string }[]; // creatures for “copy of”
 }
 ```
 
-„Auf Overboard öffnen“ übergibt das komprimiert im URL-Fragment (`#deck=…`). Das funktioniert ohne Server und auch auf verschiedenen Domains, und das Fragment wird nicht an den Server gesendet. Overboard zeigt die Token dann als Palette. Die Basis-URL ist konfigurierbar. Solange Overboard noch keinen Empfänger hat, lege eine kleine Testseite an, die das Format anzeigt.
+“Open in Overboard” passes this on, compressed, in the URL fragment (`#deck=…`). That works without a server and across different domains, and the fragment is not sent to the server. Overboard then shows the tokens as a palette. The base URL is configurable. As long as Overboard has no receiver yet, create a small test page that displays the format.
 
-## 11. Phasen
+## 11. Phases
 
-| Phase | Inhalt | Fertig, wenn |
+| Phase | Content | Done when |
 | --- | --- | --- |
-| 0 | **Scanner-Machbarkeit** als Wegwerfseite: Ecken, Bildvektor gegen 5 Sets, OCR der Sammlerzeile, auf meinem echten Handy | Messwerte für 50 Fotos liegen vor, wir entscheiden gemeinsam |
-| 1 | Gerüst, Design-System, Katalog-Pipeline, Kartensuche offline | Suche läuft im Flugmodus |
-| 2 | Sammlung, Orte, Stapel, CSV-Import, Export, Sicherung | mein echter CSV-Export kommt vollständig an, Rundlauf-Test grün |
-| 3 | Decks, Marker, Ziehliste, Commander-Prüfung | Status-Berechnung vollständig getestet |
-| 4 | Sync über Ordner, dann OneDrive | zwei Geräte offline geändert, danach identisch |
-| 5 | Scanner vollständig, mit Benchmark | Ziele aus Abschnitt 6 erreicht oder bewusst angepasst |
-| 6 | Overboard-Übergabe, Feinschliff, Barrierefreiheit, README | Deck öffnet sich in Overboard oder auf der Testseite |
+| 0 | **Scanner feasibility** as a throwaway page: corners, image vector against 5 sets, OCR of the collector line, on my real phone | Measurements for 50 photos are available, we decide together |
+| 1 | Skeleton, design system, catalogue pipeline, offline card search | Search works in flight mode |
+| 2 | Collection, places, stacks, CSV import, export, backup | my real CSV export arrives completely, round-trip test green |
+| 3 | Decks, markers, pull list, Commander check | Status calculation fully tested |
+| 4 | Sync through a folder, then OneDrive | two devices changed offline, identical afterwards |
+| 5 | Complete scanner, with benchmark | Goals from section 6 reached or deliberately adjusted |
+| 6 | Overboard handoff, polish, accessibility, README | Deck opens in Overboard or on the test page |
 
-Phase 0 kommt bewusst zuerst: Trägt der Scanner auf dem Handy nicht, ändert das den ganzen Plan.
+Phase 0 deliberately comes first: if the scanner does not hold up on the phone, that changes the whole plan.
 
-## 12. Qualität und Recht
+## 12. Quality and legal
 
-- Vitest für Logik, Eigenschaftstests für Stapel und Sync, Playwright für die Hauptabläufe, Lighthouse-Prüfung der PWA in der CI.
-- Kein Tracking, keine Telemetrie, keine Drittanbieter-Skripte. Strikte Content Security Policy.
-- Footer mit Hinweis nach der Fan Content Policy von Wizards of the Coast und Quellenangabe Scryfall, ohne den Eindruck einer Partnerschaft. Kartendaten nicht hinter eine Bezahlschranke stellen.
-- Andere Sammlungs-Apps sind nur funktionales Vorbild. Keine Texte, Symbole, Grafiken oder Code von dort übernehmen.
+- Vitest for logic, property tests for stacks and sync, Playwright for the main flows, Lighthouse check of the PWA in CI.
+- No tracking, no telemetry, no third-party scripts. Strict Content Security Policy.
+- Footer with a notice according to the Fan Content Policy of Wizards of the Coast and credit to Scryfall, without giving the impression of a partnership. Do not put card data behind a paywall.
+- Other collection apps are a functional model only. Do not take over any texts, symbols, graphics or code from them.
 
-## 13. Was du von mir brauchst
+## 13. What you need from me
 
-Frag mich zu Beginn nach:
-1. Pfad zum Overboard-Repo, falls vorhanden
-2. meinem CSV-Export als Testdatei (nicht ins öffentliche Repo einchecken)
-3. den Testfotos für Phase 0
-4. Handy-Modell und Browser
-5. welche Cloud ich nutze (Annahme: OneDrive)
+At the start, ask me for:
+1. the path to the Overboard repository, if there is one
+2. my CSV export as a test file (do not check it into the public repository)
+3. the test photos for phase 0
+4. phone model and browser
+5. which cloud I use (assumption: OneDrive)
 
-Beginne jetzt mit Schritt 0.1.
+Begin now with step 0.1.
