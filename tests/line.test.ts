@@ -28,6 +28,14 @@ describe('reading the collector line', () => {
     expect(r.ranked[0]!.keys).toEqual(['dtk/179']);
     expect([isRead(r), r.lang, r.foil]).toEqual([true, 'en', true]);
   });
+  it('reads narrow set codes, which are printed with wide gaps', () => {
+    const wide: Piece[] = [['I', 0, 1], ['N', 0.8, 1], ['R', 2.2, 1]];
+    const g = picture([...modern('U', '0043'), ...wide, ['•', 3.75, 1], ['DE', 4.86, 1]], { x: 63, y: 60, cap: 14.7, soft: 1.1 }, 380, 190);
+    const of = (set: string, cn: string, released: string) => imprint({ set, cn, released, rarity: 1, basic: false })!;
+    const r = read({ ...g, d: g.d.map((v) => 25 + v * 0.7) }, of('emn', '45', '2016-07-22'), of('inr', '43', '2025-01-24'), of('inr', '350', '2025-01-24'), of('plst', 'INR-43', '2026-10-19'))!;
+    expect(r.ranked[0]!.keys).toEqual(['inr/43', 'plst/INR-43']);
+    expect([isRead(r), r.lang]).toEqual([true, 'de']);
+  });
   it('is not sure if the printing is none of those it knows, or there is nothing to read', () => {
     const r = read(strip(modern('R', '0033'), 'FRC', '•', 'DE'), p('one', '30'), p('mom', '121'), p('ltr', '456'));
     expect(!!r && isRead(r)).toBe(false);
@@ -41,6 +49,7 @@ describe('what a printing says', () => {
     expect(p('plst', 'MH2-222')).toMatchObject({ key: 'plst/MH2-222', set: 'MH2', num: '222' });
     expect(p('pemn', '200s')).toMatchObject({ set: 'EMN', num: '200' });
     expect(imprint({ set: 'fra', cn: '282', rarity: 0, basic: true })).toMatchObject({ rarity: 'L' });
+    expect([['2016-07-22', false], ['2023-02-10', undefined], ['2025-01-24', true]].map(([d]) => imprint({ set: 'emn', cn: '1', released: d as string, rarity: 0, basic: false })!.now)).toEqual([false, undefined, true]);
     expect(imprint({ set: 'xyz', cn: 'A', rarity: 0, basic: false })).toBeNull();
   });
   it('settles printings with the same line', () => {

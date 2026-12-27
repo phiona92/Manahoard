@@ -12,7 +12,7 @@ import type { Gray } from './image.ts';
 export const isRead = (r: Reading) => (r.score >= 0.8 && r.lead >= 0.33) || (r.score >= 0.7 && r.lead >= 0.5);
 
 /** What one printing would say. `key` is handed back. */
-export interface Imprint { key: string; /** Set code as printed. */ set: string; /** Digits only. */ num: string; /** C, U, R, M, L, S or P. */ rarity: string }
+export interface Imprint { key: string; /** Set code as printed. */ set: string; /** Digits only. */ num: string; /** C, U, R, M, L, S or P. */ rarity: string; /** Whether the rarity stands in front of the number, as since 2023, or behind it. Missing if either is possible. */ now?: boolean }
 export interface Reading {
   /** Printings by how well they fit, best first; those with the same imprint share one entry. */
   ranked: { keys: string[]; score: number }[];
@@ -32,7 +32,7 @@ const CAP = 0.0163 * WIDE;
 const COL = { num: 2.09, rarity: 7.75, lang: 4.86 }, ROW = 1.56, SECOND = 0.93, TRACK = 0.2;
 
 interface Patch { w: number; h: number; d: Float32Array; /** Where it starts, from the origin of the lines. */ x: number; y: number }
-export type Piece = [text: string, x: number, row: 0 | 1];
+export type Piece = [text: string, x: number, row: 0 | 1, track?: number];
 
 const decoded = new Map<string, { adv: number; w: number; d: Float32Array }>();
 function glyph(c: string) {
@@ -45,16 +45,22 @@ function glyph(c: string) {
   }
   return g;
 }
-const widthOf = (s: string) => [...s].reduce((n, c) => n + glyph(c).adv + TRACK, -TRACK);
+const widthOf = (s: string, track = TRACK) => [...s].reduce((n, c) => n + glyph(c).adv + track, -track);
+/**
+ * Set codes are spaced so that all of them get about the same width: INR or FIN wide, WOE or WAR narrow. Not on all
+ * cards, though, so this is only the likelier spacing. Measured on scans of 126 sets.
+ */
+const spaced = (set: string) => { const w = widthOf(set) * SECOND; return w < 3 && set.length === 3 ? TRACK + (3.12 - w) / SECOND / 2 : w > 3.2 ? 0.13 : TRACK; };
+const setPieces = (set: string): Piece[] => { const t = spaced(set); return t > TRACK ? [[set, 0, 1, t], [set, 0, 1]] : [[set, 0, 1, t]]; };
 
 /** Draws pieces of text at a size of `cap` pixels, softened by `soft` pixels, with even brightness taken out. */
 function draw(pieces: Piece[], cap: number, soft: number): Patch {
   const m = Math.ceil(cap * 0.3);
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const [t, x, row] of pieces) { const k = row ? SECOND : 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x + widthOf(t) * k); y0 = Math.min(y0, row * ROW); y1 = Math.max(y1, row * ROW + k); }
+  for (const [t, x, row, track] of pieces) { const k = row ? SECOND : 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x + widthOf(t, track) * k); y0 = Math.min(y0, row * ROW); y1 = Math.max(y1, row * ROW + k); }
   const ox = Math.floor(x0 * cap) - m, oy = Math.floor(y0 * cap) - m, w = Math.ceil(x1 * cap) + m - ox, h = Math.ceil(y1 * cap) + m - oy;
   const d = new Float32Array(w * h);
-  for (const [t, start, row] of pieces) {
+  for (const [t, start, row, track = TRACK] of pieces) {
     const k = ((row ? SECOND : 1) * cap) / GLYPH_CAP;
     let x = start * cap - ox;
     for (const c of t) {
@@ -66,7 +72,7 @@ function draw(pieces: Piece[], cap: number, soft: number): Patch {
         for (let j = e; j < f; j++) for (let i = a; i < b; i++) { s += g.d[j * g.w + i]!; n++; }
         if (n) d[v * w + u] = Math.max(d[v * w + u]!, s / n);
       }
-      x += (g.adv + TRACK) * cap * (row ? SECOND : 1);
+      x += (g.adv + track) * cap * (row ? SECOND : 1);
     }
   }
   const out = soften(d, w, h, soft);
@@ -90,15 +96,28 @@ function soften(d: Float32Array, w: number, h: number, s: number): Float32Array 
   return pass(pass(d, 1, w, h, w), w, h, w, 1);
 }
 
+/** Sums of brightness and of its square over everything above and left of a pixel, so those of any box take four looks. */
+const sums = new WeakMap<Float32Array, { s: Float64Array; q: Float64Array }>();
+function sumsOf(g: Gray) {
+  let t = sums.get(g.d as Float32Array);
+  if (!t) {
+    const W = g.w + 1, s = new Float64Array(W * (g.h + 1)), q = new Float64Array(s.length);
+    for (let y = 0; y < g.h; y++) { let a = 0, b = 0; for (let x = 0; x < g.w; x++) { const v = g.d[y * g.w + x]!; a += v; b += v * v; const i = (y + 1) * W + x + 1; s[i] = s[i - W]! + a; q[i] = q[i - W]! + b; } }
+    sums.set(g.d as Float32Array, t = { s, q });
+  }
+  return t;
+}
 /** How well a patch fits with its origin at x, y: 1 is perfect, 0 is chance. */
 function fit(g: Gray, p: Patch, x: number, y: number): number {
   const gx = x + p.x, gy = y + p.y;
   if (gx < 0 || gy < 0 || gx + p.w > g.w || gy + p.h > g.h) return -1;
-  let s = 0, q = 0, c = 0;
-  for (let j = 0; j < p.h; j++) { let a = (gy + j) * g.w + gx, b = j * p.w; for (let i = 0; i < p.w; i++, a++, b++) { const v = g.d[a]!; s += v; q += v * v; c += v * p.d[b]!; } }
-  const n = p.w * p.h, sd = q - (s * s) / n;
+  const t = sumsOf(g), W = g.w + 1, i0 = gy * W + gx, i1 = i0 + p.h * W, box = (a: Float64Array) => a[i1 + p.w]! - a[i1]! - a[i0 + p.w]! + a[i0]!;
+  const n = p.w * p.h, s = box(t.s), sd = box(t.q) - (s * s) / n;
   // Flat areas would turn noise into a match.
-  return sd < n * 16 ? -1 : c / Math.sqrt(sd);
+  if (sd < n * 16) return -1;
+  let c = 0;
+  for (let j = 0; j < p.h; j++) { let a = (gy + j) * g.w + gx, b = j * p.w; for (let i = 0; i < p.w; i++, a++, b++) c += g.d[a]! * p.d[b]!; }
+  return c / Math.sqrt(sd);
 }
 function near(g: Gray, p: Patch, x: number, y: number, r: number, aside = r): number {
   let best = -1;
@@ -108,12 +127,10 @@ function near(g: Gray, p: Patch, x: number, y: number, r: number, aside = r): nu
 
 const pad = (n: string, k: number) => n.padStart(k, '0');
 /** The first line as printed since 2023, and before. */
-const firstLines = (p: Imprint): Piece[][] => [
-  [[p.rarity, 0, 0], [pad(p.num, 4), COL.num, 0]],
-  [[pad(p.num, 3), 0, 0], [p.rarity, COL.rarity, 0]],
-];
+const newLine = (p: Imprint): Piece[] => [[p.rarity, 0, 0], [pad(p.num, 4), COL.num, 0]], oldLine = (p: Imprint): Piece[] => [[pad(p.num, 3), 0, 0], [p.rarity, COL.rarity, 0]];
+const firstLines = (p: Imprint): Piece[][] => (p.now === undefined ? [newLine(p), oldLine(p)] : [p.now ? newLine(p) : oldLine(p)]);
 const lang = (s: string): Piece => [s, COL.lang, 1];
-const mark = (set: string, c: string): Piece => { const end = widthOf(set) * SECOND; return [c, (end + COL.lang) / 2 - (GLYPHS[c]![1] / GLYPH_CAP / 2) * SECOND, 1]; };
+const mark = (set: string, c: string): Piece => { const end = widthOf(set, spaced(set)) * SECOND; return [c, (end + COL.lang) / 2 - (GLYPHS[c]![1] / GLYPH_CAP / 2) * SECOND, 1]; };
 
 /**
  * `g` shows the bottom of the straightened card over at least the left half, `perCard` pixels to a full card width.
@@ -129,7 +146,7 @@ export function readLine(g: Gray, perCard: number, options: Imprint[], margin = 
   // Where are the lines, and how large? The letters of any set will do to find out, best the likely ones.
   const sample = options.slice(0, 6);
   const places: { x: number; y: number; cap: number; soft: number; v: number }[] = [];
-  const probes = sample.flatMap((p) => firstLines(p).map((l): Piece[] => [...l, [p.set, 0, 1], mark(p.set, '•'), lang('DE')]));
+  const probes = sample.flatMap((p) => firstLines(p).map((l): Piece[] => [...l, setPieces(p.set)[0]!, mark(p.set, '•'), lang('DE')]));
   for (const size of [0.9, 0.96, 1.02, 1.08]) for (const pieces of probes) {
     const cap = (CAP / 2) * size, t = draw(pieces, cap, 0.6);
     for (let y = 2; y + t.h < half.h + 4; y++) for (let x = margin ? 2 : Math.round(0.01 * WIDE); x < ((0.13 + margin) * WIDE) / 2; x++) {
@@ -142,7 +159,7 @@ export function readLine(g: Gray, perCard: number, options: Imprint[], margin = 
   if (!spots.length) return null;
 
   const texts = new Map<string, { p: Imprint; keys: string[] }>();
-  for (const p of options) { const id = `${p.set} ${p.num} ${p.rarity}`, t = texts.get(id); if (t) t.keys.push(p.key); else texts.set(id, { p, keys: [p.key] }); }
+  for (const p of options) { const id = `${p.set} ${p.num} ${p.rarity}`, t = texts.get(id); if (t) { t.keys.push(p.key); t.p.now ??= p.now; } else texts.set(id, { p: { ...p }, keys: [p.key] }); }
   const sets = [...new Set(options.map((p) => p.set))];
 
   let best: { spot: (typeof spots)[0]; ranked: { id: string; keys: string[]; score: number }[]; top: Imprint; score: number } | null = null;
@@ -153,7 +170,7 @@ export function readLine(g: Gray, perCard: number, options: Imprint[], margin = 
       const t = draw(pieces, at.cap * size, soft);
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const v = fit(full, t, at.x + i, at.y + j); if (v > v0) { v0 = v; spot = { x: at.x + i, y: at.y + j, cap: at.cap * size, soft, v }; } }
     }
-    const bySet = new Map(sets.map((s) => [s, near(full, draw([[s, 0, 1]], spot.cap, spot.soft), spot.x, spot.y, 2)]));
+    const bySet = new Map(sets.map((s) => [s, seeSet(full, s, spot, 2)]));
     const ranked = [...texts].map(([id, { p, keys }]) => ({ id, keys, p, score: FIRST * bestLine(full, p, spot, 2).v + (1 - FIRST) * bySet.get(p.set)! })).sort((a, b) => b.score - a.score);
     if (!best || ranked[0]!.score > best.score) best = { spot, ranked, top: ranked[0]!.p, score: ranked[0]!.score };
   }
@@ -161,7 +178,7 @@ export function readLine(g: Gray, perCard: number, options: Imprint[], margin = 
   // 0282 and 0283 look alike even when they are sharp, so what counts is the lead compared to a perfect picture of the winner.
   let lead = 1;
   if (ranked.length > 1) {
-    const ideal = picture([...bestLine(full, top, spot, 2).l, [top.set, 0, 1]], spot, full.w, full.h);
+    const ideal = picture([...bestLine(full, top, spot, 2).l, setPieces(top.set)[0]!], spot, full.w, full.h);
     for (const x of ranked.slice(1, 8)) { const other = texts.get(x.id)!.p, most = rate(ideal, top, spot, 1) - rate(ideal, other, spot, 1); lead = Math.min(lead, (ranked[0]!.score - x.score) / Math.max(0.004, most)); }
   }
   // The mark does not stand in the middle on all cards.
@@ -182,12 +199,14 @@ const FIRST = 0.6;
 export interface Spot { x: number; y: number; cap: number; soft: number }
 function bestLine(g: Gray, p: Imprint, at: Spot, r: number): { l: Piece[]; v: number } {
   const see = (l: Piece[]) => near(g, draw(l, at.cap, at.soft), at.x, at.y, r);
-  const [now, before] = firstLines(p) as [Piece[], Piece[]], a = see(now);
+  const now = newLine(p), before = oldLine(p), a = p.now === false ? -1 : see(now);
+  if (p.now) return { l: now, v: a };
   // Before 2023 the size of the set stands between number and rarity. It is not known, so the two are judged apart.
   const b = 0.8 * see([before[0]!]) + 0.2 * see([before[1]!]);
   return a >= b ? { l: now, v: a } : { l: before, v: b };
 }
-const rate = (g: Gray, p: Imprint, at: Spot, r: number) => FIRST * bestLine(g, p, at, r).v + (1 - FIRST) * near(g, draw([[p.set, 0, 1]], at.cap, at.soft), at.x, at.y, r);
+const rate = (g: Gray, p: Imprint, at: Spot, r: number) => FIRST * bestLine(g, p, at, r).v + (1 - FIRST) * seeSet(g, p.set, at, r);
+const seeSet = (g: Gray, set: string, at: Spot, r: number) => Math.max(...setPieces(set).map((p) => near(g, draw([p], at.cap, at.soft), at.x, at.y, r)));
 /** The text alone, as if photographed perfectly. */
 export function picture(pieces: Piece[], at: Spot, w: number, h: number): Gray {
   const t = draw(pieces, at.cap, at.soft), d = new Float32Array(w * h);

@@ -36,11 +36,11 @@ self.onmessage = async ({ data }: MessageEvent<ToTurbo>) => {
   }
   const { rgba, w, h, moved } = data, d = new Uint8Array(w * h);
   for (let i = 0, k = 0; i < d.length; i++, k += 4) d[i] = (77 * rgba[k]! + 150 * rgba[k + 1]! + 29 * rgba[k + 2]!) >> 8;
-  const known = tables.known(moved && mul([w, 0, 0, 0, w, 0, 0, 0, 1], mul(moved, [1 / w, 0, 0, 0, 1 / w, 0, 0, 0, 1])));
-  const shot = finder!.run({ d, w, h }, { known, doubts: true, ...(known.length ? { budget: BUDGET } : {}) }), news = tables.see(shot, w, h);
+  const px = moved && mul([w, 0, 0, 0, w, 0, 0, 0, 1], mul(moved, [1 / w, 0, 0, 0, 1 / w, 0, 0, 0, 1])), known = tables.known(px);
+  const shot = finder!.run({ d, w, h }, { known, doubts: true, moved: px, ...(known.length ? { budget: BUDGET } : {}) }), news = tables.see(shot, w, h);
   post({
     type: 'seen', count: tables.count, ms: shot.ms, solved: news.solved, twins: news.twins,
-    cards: tables.cards.map((x) => ({ key: x.key, quad: x.q!, foot: x.foot && x.seen > 0.6 })), doubts: tables.doubts.map((x) => ({ key: x.key, quad: x.q!, foot: false })),
+    cards: tables.cards.map((x) => ({ key: x.key, quad: x.q!, foot: x.foot })), doubts: tables.doubts.map((x) => ({ key: x.key, quad: x.q!, foot: false })),
     fresh: news.cards.map((x) => ({ key: x.key, look: x.look + 1, rival: x.rival, quad: x.q! })), unnamed: news.doubts.map((x) => ({ key: x.key, looks: x.looks.map((l) => l + 1), quad: x.q! })),
   });
 };
