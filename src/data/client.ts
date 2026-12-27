@@ -57,6 +57,8 @@ export const look = (id: number, prefer: string) => call<Look | null>('look', id
 export type Versions = NonNullable<ReturnType<import('./catalog.ts').Catalog['versions']>>;
 export const versions = (set: string, cn: string, prefer: string) => call<Versions | null>('versions', set, cn, prefer);
 export const scanIndex = () => call<{ hashes: Uint32Array; cards: Int32Array } | null>('scanIndex');
+/** For scanning many cards at once: tiles and a number per card name, in the order of the looks. Null if the published catalogue has none yet. */
+export const turboIndex = () => call<{ tiles: Uint8Array; cards: Int32Array } | null>('turboIndex');
 /** Decks as they are sold; null if the published catalogue has none yet. */
 export const precons = () => call<Precon[] | null>('precons');
 let book: { version: string; at: Promise<Book | null> } | null = null;

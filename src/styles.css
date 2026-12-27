@@ -870,3 +870,20 @@ svg.alarm-icon { color: #c98a10; }
 .combo-how b { font-weight: 600; }
 .dots { display: grid; gap: 6px; margin: 0; padding-left: 18px; list-style: disc; }
 .foot.leaf { justify-content: center; gap: 14px; flex-wrap: nowrap; } .foot.leaf .btn { flex: none; }
+
+/* ---- turbo scanner ---- */
+.stage .marks { inset: 0; overflow: visible; transform-origin: 0 0; will-change: transform; }
+.marks g { cursor: pointer; }
+.marks .area { fill: transparent; stroke: none; filter: none; }
+.marks path { stroke-width: 3.5px; filter: none; }
+.marks .under { stroke: rgb(0 0 0 / .55); stroke-width: 6.5px; }
+.marks [data-k='good'] { --mark: #46d17d; } .marks [data-k='open'] { --mark: #ffc93c; } .marks [data-k='doubt'] { --mark: #ff6a5c; }
+.marks .line { stroke: var(--mark); } .marks [data-k='doubt'] .line { stroke-dasharray: 9 8; }
+.marks circle, .marks rect { fill: var(--mark); stroke: rgb(0 0 0 / .55); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.marks text { fill: #14171a; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.scan-count { display: flex; align-items: baseline; gap: 8px; padding: 4px 18px 6px; border-radius: 24px; background: rgb(16 18 21 / .78); color: #fff; }
+.scan-count b { font-size: 34px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.scan-count + .scan-hint, .scan-hint + .scan-count { margin-top: 8px; }
+.doubt { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); gap: 14px; align-items: start; }
+.doubt canvas { width: 100%; height: auto; border-radius: 5%; }
+.doubt .versions-list { margin: 8px 0 12px; }

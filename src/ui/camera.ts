@@ -19,11 +19,11 @@ export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
 export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
 export type Read = (s: Strip, options: Imprint[], old: OldImprint[], type: string, langs: string[]) => Promise<Pick<Answer, 'read' | 'tongue'>>;
 
-const jpeg = (c: HTMLCanvasElement, q: number) => new Promise<ArrayBuffer>((ok, no) => c.toBlob((b) => (b ? b.arrayBuffer().then(ok, no) : no(new Error('jpeg'))), 'image/jpeg', q));
-const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+export const jpeg = (c: HTMLCanvasElement, q: number) => new Promise<ArrayBuffer>((ok, no) => c.toBlob((b) => (b ? b.arrayBuffer().then(ok, no) : no(new Error('jpeg'))), 'image/jpeg', q));
+export const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 /** Cuts a part of the card out of the full camera picture and straightens it. `part` is in shares of the card. */
-function cut(full: HTMLCanvasElement, q: Quad, part: [number, number, number, number], w: number, h: number): HTMLCanvasElement {
+export function cut(full: HTMLCanvasElement, q: Quad, part: [number, number, number, number], w: number, h: number): HTMLCanvasElement {
   const m = homography(1, 1, q);
   const at = (u: number, v: number) => project(m, part[0] + u * (part[2] - part[0]), part[1] + v * (part[3] - part[1]));
   const box = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)], xs = box.map((p) => p.x), ys = box.map((p) => p.y);
@@ -39,6 +39,18 @@ function cut(full: HTMLCanvasElement, q: Quad, part: [number, number, number, nu
   }
   ctx.putImageData(img, 0, 0);
   return out;
+}
+
+/** The parts of the full picture that tell the printing: the line at the bottom as a photo, and what the reader needs. */
+export function strips(full: HTMLCanvasElement, quad: Quad): { line: HTMLCanvasElement; strip: Strip; tall: number } {
+  const side = (a: 0 | 1 | 2 | 3, b: 0 | 1 | 2 | 3) => Math.hypot(quad[a].x - quad[b].x, quad[a].y - quad[b].y);
+  // The line at the bottom is tiny, so it is kept in full sharpness on its own.
+  const wide = Math.max(100, Math.min(1600, Math.round(side(2, 3) * 1.1))), tall = Math.max(88, Math.min(1300, Math.round(side(0, 3))));
+  const line = cut(full, quad, [0, 0.9, 1, 1], wide, Math.round((wide * 8.8) / 63));
+  // Newer cards have their number at the left, older ones in the middle. The edge is sometimes found on the inner frame, so the reader gets a bit more all around.
+  const margin = 0.05, half = 0.93, bits = cut(full, quad, [-margin, 0.87, half, 1.06], Math.round(wide * (half + margin)), Math.round((wide * 0.19 * 88) / 63));
+  const [a, b, c1, d] = TYPE_BOX, kind = cut(full, quad, TYPE_BOX, Math.round((c1 - a) * TYPE_WIDE), Math.round(((d - b) * TYPE_WIDE * 88) / 63));
+  return { line, tall, strip: { kind: { rgba: kind.getContext('2d')!.getImageData(0, 0, kind.width, kind.height).data, w: kind.width, h: kind.height, perCard: TYPE_WIDE }, rgba: bits.getContext('2d')!.getImageData(0, 0, bits.width, bits.height).data, w: bits.width, h: bits.height, perCard: wide, margin } };
 }
 
 /** Runs camera and recognition. `onCard` is called once per card and may take its time. */
@@ -122,14 +134,7 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   const take = useCallback(async (s: Seen): Promise<Photo> => {
     const full = grab.current, sm = small.current, k = full.width / sm.width;
     const quad = (s.quad ?? [{ x: 0, y: 0 }, { x: sm.width, y: 0 }, { x: sm.width, y: sm.height }, { x: 0, y: sm.height }]).map((p) => ({ x: p.x * k, y: p.y * k })) as Quad;
-    const side = (a: 0 | 1 | 2 | 3, b: 0 | 1 | 2 | 3) => Math.hypot(quad[a].x - quad[b].x, quad[a].y - quad[b].y);
-    // The line at the bottom is tiny, so it is kept in full sharpness on its own.
-    const wide = Math.max(100, Math.min(1600, Math.round(side(2, 3) * 1.1))), tall = Math.max(88, Math.min(1300, Math.round(side(0, 3))));
-    const line = jpeg(cut(full, quad, [0, 0.9, 1, 1], wide, Math.round((wide * 8.8) / 63)), 0.92);
-    // Newer cards have their number at the left, older ones in the middle. The edge is sometimes found on the inner frame, so the reader gets a bit more all around.
-    const margin = 0.05, half = 0.93, bits = cut(full, quad, [-margin, 0.87, half, 1.06], Math.round(wide * (half + margin)), Math.round((wide * 0.19 * 88) / 63));
-    const [a, b, c1, d] = TYPE_BOX, kind = cut(full, quad, TYPE_BOX, Math.round((c1 - a) * TYPE_WIDE), Math.round(((d - b) * TYPE_WIDE * 88) / 63));
-    const strip: Strip = { kind: { rgba: kind.getContext('2d')!.getImageData(0, 0, kind.width, kind.height).data, w: kind.width, h: kind.height, perCard: TYPE_WIDE }, rgba: bits.getContext('2d')!.getImageData(0, 0, bits.width, bits.height).data, w: bits.width, h: bits.height, perCard: wide, margin };
+    const { line: photo, strip, tall } = strips(full, quad), line = jpeg(photo, 0.92);
     let card: Promise<ArrayBuffer | null> = Promise.resolve(null), frame = card;
     if (now.current.photos) {
       const f = 960 / Math.max(full.width, full.height), mini = canvas(Math.round(full.width * f), Math.round(full.height * f));
@@ -234,5 +239,5 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   const torch = async () => { const on = !light; try { await cam!.stream.getVideoTracks()[0]!.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }); setLight(on); } catch { /* the camera changed its mind */ } };
   /** Goes on after standby, with the same camera and light. */
   const resume = () => start(cam?.id || null, light);
-  return { video, cam, light, torch, resume, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => { if (!seen) return Promise.resolve(null); sharp(); return take(seen); }, /** Lets the same card count again. */ forget: () => steady.current.next(true) };
+  return { video, cam, light, torch, resume, read, /** Something happened, so the camera stays on. */ touch: () => { touched.current = performance.now(); }, trouble, state, seen, size, idle, start, scale: small.current.width / size[0] || 1, tall: small.current.height, /** The current picture, for cards that are not recognised. */ snap: () => { if (!seen) return Promise.resolve(null); sharp(); return take(seen); }, /** Lets the same card count again. */ forget: () => steady.current.next(true) };
 }
