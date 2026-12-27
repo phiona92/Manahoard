@@ -1,4 +1,4 @@
-/** The overview for the operator. German, like the documentation. */
+/** The overview for the operator. In German; server/README.md names the labels in both languages. */
 export const ADMIN_PAGE = `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Manahoard Kopplung</title>
 <style>
 :root{color-scheme:light dark;--line:color-mix(in srgb,currentColor 16%,transparent);--soft:color-mix(in srgb,currentColor 65%,transparent)}
