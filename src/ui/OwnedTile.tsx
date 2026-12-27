@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import type { Location, Stack, Tile } from '../domain/stock.ts';
@@ -69,6 +70,15 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
   const style = !several && row ? stylesOf(row.flags)[0] : undefined;
   const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : style ? t(`style_${style}`) : '';
   const edition = several ? t('versions', { n: several.tiles.length }) : `${tile.set.toUpperCase()} · ${tile.lang.toUpperCase()}`;
+  const press = (e: MouseEvent) => {
+    if (hold.swallow()) return;
+    if (marking || e.shiftKey || e.ctrlKey || e.metaKey) return markTile(tile.id, e.shiftKey ? order : undefined);
+    // The second click of a double click opens the card instead of taking the choice back.
+    const twice = !cell.phone && e.detail === 2;
+    useUi.setState({ tile: on && !twice ? null : tile.id, pile: null, scope: 'all' });
+    const c = twice ? chosen() : null;
+    if (c) void openCard(c.pile);
+  };
   return (
     <article className="owned" data-on={on || undefined} data-mark={mark || undefined}>
       {!cell.phone && <div className="rail" role="toolbar" aria-label={name}>{pick && <>
@@ -79,7 +89,7 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}
       <div className="body" style={{ width: w }}>
-        <button className="card" {...hold.on} aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* or the browser selects text */ }} onClick={(e) => (hold.swallow() ? undefined : marking || e.shiftKey || e.ctrlKey || e.metaKey ? markTile(tile.id, e.shiftKey ? order : undefined) : useUi.setState({ tile: on ? null : tile.id, pile: null, scope: 'all' }))}>
+        <button className="card" {...hold.on} aria-pressed={marking ? mark : on} aria-label={`${name}, ×${qty}, ${several ? edition : `${tile.set.toUpperCase()} ${tile.cn}, ${tile.lang.toUpperCase()}`}${extra ? `, ${extra}` : ''}`} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* or the browser selects text */ }} onClick={press}>
           {row ? <CardArt sid={row.sid} name={name} type={row.type} img={row.img} /> : <span className="art wait" />}
           <span className="badge">×{num(qty)}</span>
           {marking && <span className="tick" aria-hidden>{mark && <Check />}</span>}

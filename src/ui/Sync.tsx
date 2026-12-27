@@ -10,7 +10,8 @@ import { isUninstalledIos, saveFile } from './actions.ts';
 import { Modal } from './controls.tsx';
 import { LinkChoice, LinkPanel, needsHelp } from './Link.tsx';
 
-export const when = (n: number) => new Date(n).toLocaleString(locale(), Date.now() - n < 72e6 ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
+const recent = (n: number) => Date.now() - n < 72e6;
+export const when = (n: number) => new Date(n).toLocaleString(locale(), recent(n) ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
 /** Something was changed here that the file does not know yet. */
 export const useWaiting = () => { const at = useCollection((s) => s.print), s = useSync(); return s.mode !== 'off' && at !== '' && at !== s.mark; };
 
@@ -20,12 +21,13 @@ export function useShared(): boolean | null {
   return file || link || (file === null || link === null ? null : false);
 }
 
-export function SyncItem() {
+/** `brief` is for the narrow navigation: a short name where there is little room, and older days without the time. */
+export function SyncItem({ brief }: { brief?: boolean }) {
   const s = useSync(), link = useLink(), waiting = useWaiting();
   const wrong = s.trouble || s.asleep || s.choice || needsHelp(link.trouble), last = Math.max(s.last ?? 0, link.last ?? 0);
   return (
-    <button onClick={() => open({ type: 'sync' })}><FolderSync aria-hidden /><span>{t('sync')}</span>
-      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting && !link.on ? t('syncOpen') : link.on && link.devices < 2 ? t('pairMissing') : last ? when(last) : ''}</em></button>
+    <button onClick={() => open({ type: 'sync' })}><FolderSync aria-hidden />{brief ? <><span className="long">{t('sync')}</span><span className="short">{t('syncShort')}</span></> : <span>{t('sync')}</span>}
+      <em>{wrong ? <CircleAlert className="alarm-icon" role="img" aria-label={t('syncAttention')} /> : s.mode === 'file' && waiting && !link.on ? t('syncOpen') : link.on && link.devices < 2 ? t('pairMissing') : last ? (brief && !recent(last) ? new Date(last).toLocaleDateString(locale(), { dateStyle: 'short' }) : when(last)) : ''}</em></button>
   );
 }
 
