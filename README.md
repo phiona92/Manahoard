@@ -25,7 +25,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Export as CSV (compatible with other apps) or text, and full backups
 - Current Cardmarket prices, updated daily
 - A scanner for whole piles of cards that recognises them by their picture, on the device and without any AI model. It reads collector number, set and language from the bottom line of cards since 2014, and the number in the copyright line of cards since 1998, whose language shows in their type line; for older ones, some printings have to be picked by hand
-- Turbo mode for the scanner: a whole table of cards at once, also partly covered ones, each counted once while the camera moves over them. Green, yellow and red outlines show what is certain and what needs a look. Switched on under “Advanced” in the scan options
+- Turbo mode for the scanner: a whole table of cards at once, also partly covered ones, each counted once while the camera moves over them. Green, yellow and red outlines show what is certain and what needs a look. Switched on and off with one tap
 
 The plan is in [docs/PLAN.md](docs/PLAN.md).
 
