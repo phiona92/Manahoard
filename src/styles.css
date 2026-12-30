@@ -922,7 +922,9 @@ svg.alarm-icon { color: #c98a10; }
 .up-cards > div { display: grid; gap: 10px; } .up-cards .check { margin: 0; }
 .modal-foot .gap { flex: 1; }
 .paste + .soft { margin-top: 8px; }
-@media (max-width: 700px) { .bulk.picks { grid-template-columns: 1fr 1fr; } .bulk.picks .btn { grid-column: auto; } }
+@media (max-width: 700px) { .bulk.picks .btn { grid-column: auto; min-width: 0; white-space: normal; line-height: 1.15; } .bulk.picks .primary { grid-column: 1 / -1; } .bulk.picks .danger:nth-last-child(2):nth-child(6) { grid-column: 1 / -1; } }
+.in-deck .copy { flex-wrap: wrap; padding: 8px 0; } .copy .wrap { gap: 8px; }
+.in-deck-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); } .in-deck-foot p { margin: 0; }
 
 /* ---- the list of a deck: stacks, text, table, grid ---- */
 .deck-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }

@@ -47,11 +47,11 @@ export type View = { kind: 'all' } | /** The list of folders and decks, a page o
 export interface ComboView { deck: string; combos: Combo[]; at?: number }
 export type Dialog =
   | { type: 'settings' } | { type: 'sync'; /** Pairing code from a link. */ code?: string } | { type: 'import'; file?: File } | { type: 'view' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean } | { type: 'edit' } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean; back?: Dialog } | { type: 'edit'; /** The dialog it was opened from, which comes back afterwards. */ back?: Dialog } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | ({ type: 'combo' } & ComboView)
-  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'upgrade'; id: string; /** Straight to pasting a list, or not even if nothing is planned yet. */ paste?: boolean } | /** Cards leave a deck: entries of its list, or piles the list does not know. */ { type: 'takeOut'; id: string; slots?: string[]; extra?: string[]; label?: string } | { type: 'handoff'; id: string } | { type: 'filters' }
+  | { type: 'slot'; /** Of a line of a list; of a card that only lies in the deck, as if it were on it. */ id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'upgrade'; id: string; /** Straight to pasting a list, or not even if nothing is planned yet. */ paste?: boolean } | /** Cards leave a deck: entries of its list, or piles the list does not know. */ { type: 'takeOut'; id: string; slots?: string[]; extra?: string[]; label?: string } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
@@ -63,7 +63,7 @@ interface Ui {
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
   /** Entries of a decklist that are chosen; null unless some are being chosen. */ picks: string[] | null;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
-  /** Which side of a deck is shown. */ deckTab: 'list' | 'check' | 'cards';
+  /** Which side of a deck is shown. */ deckTab: 'list' | 'check';
   /** What was typed in "Add card", so going back finds it again. */
   addText: string;
   /** Which tiles are shown as one, by the id of the common tile. */

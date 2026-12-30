@@ -4,7 +4,7 @@ import type { PointerEvent, ReactNode } from 'react';
 import { ownedRows, useCatalog } from '../data/client.ts';
 import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
-import { groupOf } from '../domain/decks.ts';
+import { groupOf, nameOf } from '../domain/decks.ts';
 import type { Facts, Row } from '../domain/decks.ts';
 import { GROUPINGS, LOOKS, MOST, arrange, stateOf } from '../domain/deckview.ts';
 import type { DeckPrefs, DeckSort, Grouping, Part } from '../domain/deckview.ts';
@@ -51,7 +51,7 @@ function title(id: string): ReactNode {
 /** The copy that stands for a line: one in this deck, else one set aside for it, else any other. The printing the list names comes first among equals. */
 function copiesFor(rows: Row[], stock: Iterable<Stack>): Map<string, string> {
   const wanted = new Set(rows.map((r) => r.slot.name)), by = new Map<string, Stack[]>();
-  for (const s of stock) if (s.qty > 0 && s.name && wanted.has(s.name)) { const l = by.get(s.name); if (l) l.push(s); else by.set(s.name, [s]); }
+  for (const s of stock) if (s.qty > 0 && wanted.has(nameOf(s))) { const l = by.get(nameOf(s)); if (l) l.push(s); else by.set(nameOf(s), [s]); }
   const out = new Map<string, string>();
   for (const r of rows) {
     const { deck, name, pin, id } = r.slot, mine = new Set(r.pulls.map((p) => p.stack.key));

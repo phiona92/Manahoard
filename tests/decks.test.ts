@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allocate, canShare, checkCommander, checkFormat, curve, deckText, formatOf, groupOf, isBasic, printOf, sharing, slot } from '../src/domain/decks.ts';
+import { allocate, canShare, checkCommander, checkFormat, curve, deckText, formatOf, groupOf, isBasic, printOf, rowsOf, sharing, slot, unlisted } from '../src/domain/decks.ts';
 import type { Board, Facts, Format, Slot } from '../src/domain/decks.ts';
 import { deckSlots, readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
@@ -83,6 +83,20 @@ describe('who gets which card', () => {
       }
       for (const [k, n] of used) expect(n).toBeLessThanOrEqual(stock.get(k)!.qty);
     }));
+  });
+});
+
+describe('what a deck shows', () => {
+  const p = places(deck('a'), deck('b')), stock = own(['Sol Ring', 'a', 2], ['Opt', 'a'], ['Opt', 'box']);
+  // From an import so old that the name is missing.
+  const all = [...stock.values(), { ...[...stock.values()][0]!, key: 'old', set: 'abc', cn: '7', name: undefined }];
+  const show = (s: Slot[], d: string) => { const st = allocate(s, all, p, { basics: true }).decks.get(d); return [rowsOf(d, st, all).map((r) => [r.slot.name, r.slot.qty, r.here]), unlisted(d, st, all).map((x) => [x.stack.name ?? x.stack.key, x.qty])]; };
+  it('is its list, and apart from that what else lies in it', () => {
+    expect(show(list('a', ['Sol Ring'], ['Brainstorm']), 'a')).toEqual([[['Brainstorm', 1, 0], ['Sol Ring', 1, 1]], [['Sol Ring', 1], ['Opt', 1], ['old', 2]]]);
+  });
+  it('is everything in it if there is no list', () => {
+    expect(show([], 'a')).toEqual([[['Sol Ring', 2, 2], ['Opt', 1, 1], ['ABC 7', 2, 2]], [['Sol Ring', 2], ['Opt', 1], ['old', 2]]]);
+    expect(show([], 'b')).toEqual([[], []]);
   });
 });
 
