@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Copy, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
+import { ArrowLeftRight, Copy, CopyPlus, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import { deckText, formatOf, nameOf, slotId } from '../domain/decks.ts';
 import type { DeckState, Row } from '../domain/decks.ts';
@@ -7,7 +7,7 @@ import { cardsText, many, num, t } from '../i18n.ts';
 import type { Location } from '../domain/stock.ts';
 import { open, show, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
-import { copyText, listContents, toBuy } from './deckActions.ts';
+import { copyWithPlan, copyText, listContents, toBuy } from './deckActions.ts';
 import { useRules } from './DeckCheck.tsx';
 import { DeckBar, DeckCards } from './DeckCards.tsx';
 import type { DeckShown } from './deckSearch.ts';
@@ -85,6 +85,7 @@ export function DeckView({ l, shown: { rows, extra, found } }: { l: Location; sh
         <button className="btn full" onClick={() => open({ type: 'upgrade', id: l.id })}><ArrowLeftRight />{t('upPlan')}</button>
         <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}><Swords />{t('toOverboard')}</button>
         <button className="btn full" onClick={() => void copyText(deckText(list), t('copied'))}><Copy />{t('copyList')}</button>
+        <button className="btn full" onClick={() => void copyWithPlan(l)}><CopyPlus />{t('copyWithPlan')}</button>
       </aside>
     </Page>
   );

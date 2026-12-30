@@ -5,7 +5,7 @@ import type { Board, Slot } from '../src/domain/decks.ts';
 import { readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
 import type { Location } from '../src/domain/stock.ts';
-import { GONE, IN, OUT, STAY, arriving, difference, guess, halves, lacking, listAfter, outcome, planned, rowOf, sendOff, sizeOf, splitUpgrade, upgradeOf } from '../src/domain/upgrade.ts';
+import { GONE, IN, OUT, STAY, arriving, difference, guess, halves, lacking, listAfter, outcome, planText, planned, rowOf, sendOff, sizeOf, splitUpgrade, talkText, upgradeOf } from '../src/domain/upgrade.ts';
 import type { Item } from '../src/domain/upgrade.ts';
 
 const list = (d: string, ...c: [name: string, qty?: number, board?: Board][]): Slot[] => c.map(([n, q = 1, b = 'main']) => ({ ...slot(d, b, n, q), at: '' }));
@@ -42,6 +42,21 @@ describe('reading an upgrade', () => {
     expect(guess(items(['a'], ['b'], ['c'], ['x'], ['y']), l)).toBe('whole');
     expect(guess(items(['a'], ['b']), l)).toBe('out');
     expect(guess(items(['x'], ['y']), l)).toBe('in');
+  });
+});
+
+describe('talking to an AI', () => {
+  const l = list('A', ['Yennett', 1, 'commander'], ['Opt'], ['Shock', 2], ['Duress', 1, 'side'], ['Bolt', 1, 'maybe']);
+  const plan = { ins: list(IN + 'A', ['Sol Ring'], ['Negate', 2, 'side'], ['Tymna', 1, 'commander']), outs: list(OUT + 'A', ['Shock', 2], ['Yennett', 1, 'commander']) };
+  it('writes a plan that reads back the same', () => {
+    expect(read(planText(plan))).toEqual({ in: ['1 Sol Ring', '2 Negate side', '1 Tymna commander'], out: ['2 Shock', '1 Yennett commander'], rest: [] });
+    const back = read(talkText('About: this deck', l, plan));
+    expect([back.in, back.out]).toEqual([['1 Sol Ring', '2 Negate side', '1 Tymna commander'], ['2 Shock', '1 Yennett commander']]);
+  });
+  it('writes no headings without a plan', () => expect(talkText('A', list('A', ['Opt']), { ins: [], outs: [] })).toBe('A\n\nDeck\n1 Opt\n'));
+  it('reads the last block of an answer, and nothing said around it', () => {
+    expect(read('Cut Shock.\n```\nIn\n1 Bolt\n```\nOr rather:\n```text\nIn\n1 Sol Ring\n\nOut\n1 Opt\n```\nIt is faster.')).toEqual({ in: ['1 Sol Ring'], out: ['1 Opt'], rest: [] });
+    expect(read('**In**\n```\n1 Sol Ring\n```\n**Out**\n```\n1 Opt\n```')).toEqual({ in: ['1 Sol Ring'], out: ['1 Opt'], rest: [] });
   });
 });
 

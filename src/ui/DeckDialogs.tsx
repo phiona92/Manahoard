@@ -15,7 +15,7 @@ import { close, open, peek, show, toast, usePrefs, useUi } from '../store.ts';
 import { placeName, redo, undo } from './actions.ts';
 import { describe } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
-import { copyText, dismantle, fetchCards, listContents, setBoard, setQty } from './deckActions.ts';
+import { copyWithPlan, copyText, dismantle, fetchCards, listContents, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
 import { Detail } from './Detail.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -89,6 +89,7 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
+        <button className="btn" disabled={!list.length} onClick={() => { close(); void copyWithPlan(l); }}>{t('copyWithPlan')}</button>
         <button className="btn" disabled={!list.length} onClick={() => open({ type: 'upgrade', id })}>{t('upPlan')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => open({ type: 'handoff', id })}>{t('toOverboard')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => show({ kind: 'scan', check: id })}>{t('checkDeck')}</button>
