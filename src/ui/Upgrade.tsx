@@ -1,4 +1,4 @@
-import { ArrowRight, BotMessageSquare, ClipboardPaste, Copy, Minus, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, ClipboardPaste, Copy, CopyPlus, Minus, Plus, Search, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { facts as factsOf, resolve, useCatalog } from '../data/client.ts';
@@ -19,7 +19,7 @@ import { placeName } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
 import { Modal, Seg, useDebounced } from './controls.tsx';
 import { say } from './DeckCheck.tsx';
-import { copyForAI, copyText } from './deckActions.ts';
+import { copyWithPlan, copyText } from './deckActions.ts';
 import { Status } from './DeckView.tsx';
 import { useFactsOf } from './useFacts.ts';
 
@@ -196,7 +196,7 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
       <button className="btn danger" onClick={() => { close(); void commit('edit', t('upgradeFor', { d: l.name }), [], { slots: dropped({ ins, outs }) }).then(() => toast(t('upDropped'), true)); }}>{t('upDiscard')}</button>
       <span className="gap" /><button className="btn primary" disabled={nothing || busy} onClick={() => void go()}>{t('upApply')}</button></div>}>
       <div className="up-top"><p className="up-size" role="status"><span>{num(now.n)}</span><ArrowRight aria-label="→" /><span className={size.good === null ? 'tag' : size.good ? 'tag good' : 'tag warn'}>{t('nCards', { n: num(size.n) })}</span></p>
-        <span className="wrap"><button className="btn" onClick={() => void copyForAI(l)}><BotMessageSquare />{t('copyForAI')}</button><button className="btn" onClick={() => onMode('paste')}><ClipboardPaste />{t('upMore')}</button></span></div>
+        <span className="wrap"><button className="btn" onClick={() => void copyWithPlan(l)}><CopyPlus />{t('copyWithPlan')}</button><button className="btn" onClick={() => onMode('paste')}><ClipboardPaste />{t('upMore')}</button></span></div>
       {note && note.lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{note.lost.join(', ')}</b></span></p>}
       {note && note.absent.length > 0 && <p className="hint warn flat"><span>{t('upAbsent')}: <b>{note.absent.map(name).join(', ')}</b></span></p>}
       {note && note.guessed.length > 0 && <p className="soft">{t('upGuessed')}: {note.guessed.join(', ')}</p>}
