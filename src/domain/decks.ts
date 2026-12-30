@@ -123,6 +123,22 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
   return { decks: states, planned, short };
 }
 
+/** Cards go by their name. Without one, which only very old imports lack, set and number have to do. */
+export const nameOf = (s: Pick<Stack, 'name' | 'set' | 'cn'>) => s.name ?? `${s.set.toUpperCase()} ${s.cn}`;
+const lyingIn = (deck: string, stock: Iterable<Stack>) => [...stock].filter((s) => s.loc === deck && s.qty > 0);
+/** What lies in a deck without being on its list; everything, if it has none. */
+export function unlisted(deck: string, st: DeckState | undefined, stock: Iterable<Stack>): Pull[] {
+  const all = lyingIn(deck, stock).map((stack) => ({ stack, qty: stack.qty }));
+  return st?.rows.length ? [...st.extra, ...all.filter((x) => !x.stack.name)] : all;
+}
+/** What a deck shows: the lines of its list or, without one, the cards that lie in it. */
+export function rowsOf(deck: string, st: DeckState | undefined, stock: Iterable<Stack>): Row[] {
+  if (st?.rows.length) return st.rows;
+  const by = new Map<string, number>();
+  for (const s of lyingIn(deck, stock)) by.set(nameOf(s), (by.get(nameOf(s)) ?? 0) + s.qty);
+  return [...by].map(([name, qty]) => ({ slot: { ...slot(deck, 'main', name, qty), at: '' }, here: qty, basic: 0, pulls: [], busy: [], missing: 0 }));
+}
+
 /** The printing to show for a line of a list: one that lies in the deck, else one from elsewhere in the collection, else the one the list names. */
 export function printOf(s: Pick<Slot, 'deck' | 'name' | 'pin'>, stock: Iterable<Stack>): { set: string; cn: string } | undefined {
   const rank = (x: Stack) => (x.loc === s.deck ? 0 : 2) + (s.pin && x.set === s.pin.set && x.cn === s.pin.cn ? 0 : 1);

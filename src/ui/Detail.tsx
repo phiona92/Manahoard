@@ -1,4 +1,4 @@
-import { Check, ChevronUp, RotateCw } from 'lucide-react';
+import { Check, ChevronUp, Plus, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,6 +25,8 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
   const [back, setBack] = useState(false);
   const [all, setAll] = useState(false);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
+  // In a deck, adding a copy only stands out if the deck lacks one.
+  const [buying, setBuying] = useState(!deck), bar = buying || !!place;
   const prices = usePrefs((s) => s.prices);
   const wished = useCollection((s) => s.slots.some((x) => x.deck === WISH && x.name === c?.name));
   useEffect(() => { let live = true; void card(o).then((x) => { if (live) setCard(x); }); return () => { live = false; }; }, [o]);
@@ -57,7 +59,8 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
             {c.gc && <span className="tag warn">{t('gameChanger')}</span>}
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
-          <AddBox key={print.p} foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />
+          {!bar && <button className="link add-another" onClick={() => setBuying(true)}><Plus aria-hidden />{t('addAnother')}</button>}
+          {bar && <AddBox key={print.p} foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />}
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">

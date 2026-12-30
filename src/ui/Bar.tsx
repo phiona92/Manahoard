@@ -36,9 +36,10 @@ export function useChosen() {
 
 /** What sets a pile apart from the others: its printing only if the tile holds several. */
 function traits(s: Stack, tile: Tile): string {
-  const several = new Set(tile.stacks.map(tileId)).size > 1;
-  return [...(several ? [`${s.set.toUpperCase()} ${s.cn}`, s.lang.toUpperCase(), ...(s.finish === 'nonfoil' ? [] : [t(s.finish)])] : []), s.cond, ...s.traits.map((x) => t(x))].join(', ');
+  return describe(s, new Set(tile.stacks.map(tileId)).size > 1);
 }
+/** A copy in a few words. */
+export const describe = (s: Stack, printing = true) => [...(printing ? [`${s.set.toUpperCase()} ${s.cn}`, s.lang.toUpperCase(), ...(s.finish === 'nonfoil' ? [] : [t(s.finish)])] : []), s.cond, ...s.traits.map((x) => t(x))].join(', ');
 
 export function UndoButtons({ text }: { text?: boolean }) {
   const u = useCollection((s) => s.undo), r = useCollection((s) => s.redo);

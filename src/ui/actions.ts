@@ -1,6 +1,6 @@
 import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
 import type { Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
-import { slot } from '../domain/decks.ts';
+import { nameOf, rowsOf, slot } from '../domain/decks.ts';
 import type { SlotDraft } from '../domain/decks.ts';
 import { commit, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
 import { cardsText, num, t } from '../i18n.ts';
@@ -69,9 +69,15 @@ export async function bringIn(s: Stack, n: number, loc: string, label: string) {
 
 /* ---------- several cards at once ---------- */
 
+/** All copies in a deck of the entries chosen on its list. */
+function picked(deck: string, picks: string[]): Stack[] {
+  const { decks, stock } = useCollection.getState(), names = new Set(rowsOf(deck, decks.decks.get(deck), stock.values()).filter((r) => picks.includes(r.slot.id) && r.slot.board !== 'maybe').map((r) => r.slot.name));
+  return [...stock.values()].filter((s) => s.loc === deck && s.qty > 0 && names.has(nameOf(s)));
+}
 /** The copies behind the marked tiles: those in the open folder, or everywhere but in decks unless asked for. */
 export function marked(): { piles: Stack[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
-  const { marks, view, markAll } = useUi.getState(), { places } = useCollection.getState();
+  const { marks, picks, view, markAll } = useUi.getState(), { places } = useCollection.getState();
+  if (picks && view.kind === 'place') { const piles = picked(view.id, picks); return { piles, cards: piles.reduce((n, s) => n + s.qty, 0), bound: 0 }; }
   const all = (marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id));
   const isBound = (s: Stack) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
   const sum = (l: Stack[]) => l.reduce((n, s) => n + s.qty, 0);
@@ -80,7 +86,7 @@ export function marked(): { piles: Stack[]; cards: number; /** Copies left out b
 }
 async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n: string) => string) {
   const n = drafts.reduce((k, d) => k + d.qty, 0);
-  useUi.setState({ marks: null, markAll: false });
+  useUi.setState({ marks: null, markAll: false, picks: null });
   if (!n) return;
   await commit(kind, cardsText(n), drafts);
   toast(text(num(n)), true);

@@ -5,7 +5,7 @@ import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Order, Sort } from '../domain/order.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Precon } from '../domain/precons.ts';
-import type { Browse, Card, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row } from './catalog.ts';
+import type { Browse, Card, DeckFound, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
 import { usePrefs } from '../store.ts';
 
@@ -48,6 +48,7 @@ export const rows = (ids: number[], prints: number[], prefer: string) => call<Ro
 export const card = (o: number) => call<Card | null>('card', o);
 export const setOwned = (tiles: OwnedTile[]) => call<void>('setOwned', tiles);
 export const searchOwned = (text: string, place: string | null, order: Order<Sort>, prefer: string, group: boolean) => call<OwnedFound>('searchOwned', text, place, order, prefer, group);
+export const searchDeck = (text: string, place: string, away: string[]) => call<DeckFound>('searchDeck', text, place, away);
 export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows', ids);
 export const facts = (names: string[], prefer: string) => call<Facts[]>('facts', names, prefer);
 export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);

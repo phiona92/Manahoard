@@ -33,6 +33,9 @@ const COLOR_WORDS: Record<string, string> = {
   bant: 'gwu', esper: 'wub', grixis: 'ubr', jund: 'brg', naya: 'rgw', abzan: 'wbg', jeskai: 'urw', sultai: 'bgu', mardu: 'rwb', temur: 'gur',
 };
 
+/** Whether a search asks for something only real copies have, such as their condition. Cards nobody owns cannot meet it. */
+export const asksCopies = (text: string) => terms(text).some(({ key, value }) => key in OWN_KEYS || KEYS[key] === 'lang' || (KEYS[key] === 'is' && (value.toLowerCase() in FINISH_WORDS || TRAIT_WORDS.includes(value.toLowerCase()))));
+
 export function terms(text: string): Term[] {
   const out: Term[] = [];
   const re = /(-?)(?:([\p{L}]+)(:|<=|>=|!=|=|<|>))?(?:"([^"]*)"?|([^\s"]+))/gu;
@@ -71,6 +74,7 @@ function colors(col: string, op: string, value: string, fallback: string): Cond 
 
 const IS_PRINT: Record<string, number> = { foil: FLAG.foil, nonfoil: FLAG.nonfoil, etched: FLAG.etched, promo: FLAG.promo, fullart: FLAG.fullart, reserved: FLAG.reserved, borderless: FLAG.borderless, showcase: FLAG.showcase, extended: FLAG.extended, retro: FLAG.retro, specialfoil: FLAG.specialFoil, serialized: FLAG.serialized, chase: FLAG.chase, special: SPECIAL };
 const FINISH_WORDS: Record<string, string> = { foil: 'foil', nonfoil: 'nonfoil', etched: 'etched' };
+const TRAIT_WORDS = ['proxy', 'altered', 'misprint', 'signed'];
 const FRONT = "substr(o.type, 1, instr(o.type || ' // ', ' // '))";
 const IS_CARD: Record<string, string> = {
   gamechanger: 'o.gc = 1', commander: 'o.commander = 1', token: 'o.kind = 1', dfc: "o.name LIKE '% // %'",
@@ -125,7 +129,7 @@ export function parse(text: string, extra: string[], own = false): Parsed {
         if (v === 'token') r.kinds = true;
         if (IS_CARD[v]) card = { sql: `(${IS_CARD[v]})`, args: [] };
         else if (own && FINISH_WORDS[v]) card = { sql: 'x.finish = ?', args: [FINISH_WORDS[v]!] };
-        else if (own && ['proxy', 'altered', 'misprint', 'signed'].includes(v)) card = { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.traits LIKE ?)', args: [`%${v}%`] };
+        else if (own && TRAIT_WORDS.includes(v)) card = { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.traits LIKE ?)', args: [`%${v}%`] };
         else if (v === 'plain') print = { sql: `(p.flags & ${SPECIAL}) = 0`, args: [] };
         else if (IS_PRINT[v]) print = { sql: `(p.flags & ${IS_PRINT[v]}) <> 0`, args: [] };
         break;

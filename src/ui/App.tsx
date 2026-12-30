@@ -27,6 +27,7 @@ import { DeckImport, DeckMenu, DeckOrder, SlotDialog } from './DeckDialogs.tsx';
 import { ComboDialog } from './Combo.tsx';
 import { CombosDialog } from './Combos.tsx';
 import { DeckCheck } from './DeckCheck.tsx';
+import { useDeckShown } from './deckSearch.ts';
 import { DeckHead, DeckView } from './DeckView.tsx';
 import { EditDialog, EditMany, LocationDialog, MoveDialog, RemoveMany } from './Dialogs.tsx';
 import { HandoffDialog } from './Handoff.tsx';
@@ -129,7 +130,8 @@ export function App() {
   const sort = ownSet ? order.own.set : order.own.all, setSort = (v: Order<Sort>) => usePrefs.setState({ order: { ...order, own: { ...order.own, [ownSet ? 'set' : 'all']: v } } }), sorts = ownSet ? SET_SORTS : SORTS;
   const catSorts = CAT_SORTS.map((x): [CatalogSort, string] => [x, t(`cs_${x}`)]), setOne = (one: boolean) => usePrefs.setState({ each: { ...each, [inSet ? 'set' : 'all']: !one } });
   const catSort = inSet ? order.catalog.set : order.catalog.all, catWay = `${catSort.by} ${catSort.desc}`, setCatSort = (v: Order<CatalogSort>) => usePrefs.setState({ order: { ...order, catalog: { ...order.catalog, [inSet ? 'set' : 'all']: v } } });
-  const cardsShown = view.kind === 'all' || view.kind === 'place' || view.kind === 'set';
+  const place = view.kind === 'place' ? view.id : null, place_ = place ? mine.places.get(place) : undefined, deck = place_?.kind === 'deck' ? place_ : undefined;
+  const cardsShown = view.kind === 'all' || (!!place && !deck) || view.kind === 'set';
   const [tokens, setTokens] = useState(false);
   useEffect(() => setTokens(false), [ownSet, inSet]);
   const { each } = usePrefs(), alone = inSet ? each.set : each.all;
@@ -138,7 +140,6 @@ export function App() {
   const typed = text ? late : now;
   const query = [typed, ownSet && `set:${tokens ? 't' : ''}${ownSet}`].filter(Boolean).join(' ');
   const set = active(filters, !catalog);
-  const place = view.kind === 'place' ? view.id : null;
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   // A friend's or an own device's code opened as a link. It leaves the address, so reloading does not bring it back.
@@ -163,6 +164,9 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   useEffect(() => {
     void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty, planned: (planned.get(s.key) ?? []).reduce((n, x) => n + x.qty, 0) }; }) })));
   }, [tiles, places, planned, lang]);
+  // Searching and filtering mean the cards, so the analysis gives way to them.
+  useEffect(() => { if (now) useUi.setState((s) => (s.view.kind === 'place' && s.deckTab !== 'list' ? { deckTab: 'list' } : {})); }, [now]);
+  const inDeck = useDeckShown(deck?.id ?? null, query, !!version && mine.ready);
   // Answers stay good until cards or prices change. Going back shows them at once, however busy the worker is with a deck.
   const answers = useMemo(() => new Map<string, Own>(), [version, tiles, places, planned, lang]);
   const asked = JSON.stringify([here, query, place, sort, cards, grouped]);
@@ -213,21 +217,19 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const title = inSet ?? ownSet ? setTitle((inSet ?? ownSet)!) : catalog ? t(phone ? 'catalogTab' : 'catalog') : place ? placeName(places.get(place)) : t('collection');
   // What was found for the page before must not appear under the name of this one.
   const mineHere = own?.here === here ? own : cardsShown ? answers.get(asked) ?? null : null;
-  const unknown = catalog ? shown?.unknown : mineHere?.f.unknown;
+  const unknown = catalog ? shown?.unknown : deck ? inDeck?.unknown : mineHere?.f.unknown;
   const count = shelf ? '' : catalog ? (shown ? (shown.ids.length === 1 ? t('hit') : t('hits', { n: num(shown.ids.length) })) : '')
     : mineHere ? [cardsText(mineHere.f.cards), prices && mineHere.f.value > 0 && t('worth', { v: euro(mineHere.f.value) })].filter(Boolean).join(', ') : '';
-  const place_ = place ? places.get(place) : undefined;
-  const deck = place_?.kind === 'deck' ? place_ : undefined;
   const deckTab = useUi((s) => s.deckTab);
   const setText = (s: string) => {
-    // Searching means cards, so a list gives way to them.
+    // Searching means cards, so other pages give way to them. A deck searches its own.
     if (s && listing && !deck) show({ kind: 'all' });
-    useUi.setState(s && deck && deckTab !== 'cards' ? { text: s, deckTab: 'cards' } : { text: s });
+    useUi.setState({ text: s });
   };
   const sizes = useSizes(!!inSet), size = sizes.find((x) => x.code === inSet), ownTokens = !!ownSet && tiles.some((x) => x.set === `t${ownSet}`);
   // Someone may own nothing of a set but its tokens.
   useEffect(() => { if (ownSet && ownTokens && !tiles.some((x) => x.set === ownSet)) setTokens(true); }, [ownSet, ownTokens, tiles]);
-  const listing = view.kind === 'places' || view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || view.kind === 'wishes' || (!!deck && deckTab !== 'cards');
+  const listing = view.kind === 'places' || view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || view.kind === 'wishes' || !!deck;
   const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
   const filterButtons = <>
@@ -249,7 +251,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   useEffect(() => (picking ? layer(() => useUi.setState({ picks: null })) : undefined), [picking]);
   const viewButtons = <>
     <button className="btn icon" disabled={!marking && !mineHere?.f.tiles.length} aria-pressed={marking} onClick={toggleMarks} aria-label={t('markIt')}><ListChecks aria-hidden /></button>
-    <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}>{deck ? <ArrowUpDown aria-hidden /> : <Ellipsis aria-hidden />}</button>
+    <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}><Ellipsis aria-hidden /></button>
   </>;
   /** The tab one is on leads to its first page, and from there to the top. */
   const tab = (to: View) => {
@@ -270,7 +272,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
-  const bottom = picking ? <PickBar l={deck} /> : !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
+  const bottom = picking ? <PickBar l={deck} shown={[...inDeck!.rows.map((r) => r.slot.id)]} /> : !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
   return (
     <div className="app">
       <header className="top">
@@ -291,10 +293,10 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
         {!phone && <Nav />}
         <div className="beside"><Pages phone={phone} below={below}>
           {pane && !phone && !shelf && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
-          {deck && <DeckHead l={deck} st={mine.decks.decks.get(deck.id)} phone={phone} count={count}>{phone && !listing && viewButtons}</DeckHead>}
-          {!listing && !(phone && deck) && <div className="bar">
+          {deck && <DeckHead l={deck} st={mine.decks.decks.get(deck.id)} phone={phone} found={inDeck?.found ?? null} />}
+          {!listing && <div className="bar">
             {(inSet || (phone && view.kind !== 'all' && !catalog)) && <BackButton />}
-            <div className="heading">{!deck && <h2 className="title" title={title}>{title}</h2>}{count && !(collectionEmpty && !catalog) && <p className="count" role="status">{count}</p>}</div>
+            <div className="heading"><h2 className="title" title={title}>{title}</h2>{count && !(collectionEmpty && !catalog) && <p className="count" role="status">{count}</p>}</div>
             <span className="gap" />
             {catalog && !inSet && <div className="switch" role="tablist" aria-label={t('catalog')}>{([false, true] as const).map((x) => <button key={String(x)} role="tab" aria-selected={bySet === x} onClick={() => { usePrefs.setState({ bySet: x }); setText(''); }}>{t(x ? 'setsTab' : 'cardsTab')}</button>)}</div>}
             {catalog && !shelf && (phone ? <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}><ArrowUpDown aria-hidden /></button> : <>
@@ -312,11 +314,11 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
           </div>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {view.kind === 'all' && !marking && !!version && <SafetyNotice />}
-          {!listing && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
+          {(!listing || (deck && deckTab === 'list')) && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {place === UNSORTED.id && !marking && !!version && !!mineHere?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
           {!version ? <Waiting />
-            : view.kind === 'places' ? <PlacesPage /> : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : view.kind === 'wishes' ? <WishesPage /> : deck && listing ? (deckTab === 'check' && slots.some((s) => s.deck === deck.id) ? <DeckCheck key={deck.id} l={deck} /> : <DeckView key={deck.id} l={deck} />)
+            : view.kind === 'places' ? <PlacesPage /> : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : view.kind === 'wishes' ? <WishesPage /> : deck && listing ? (deckTab === 'check' && slots.some((s) => s.deck === deck.id) ? <DeckCheck key={deck.id} l={deck} /> : <DeckView key={deck.id} l={deck} shown={inDeck!} />)
             : shelf ? <SetsPage find={text} />
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catWay}|${cards}`} at={`${query}|${tokens}|${alone}|${catWay}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
@@ -334,13 +336,13 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {toast ? !d && <Toast />
         : fresh && <div className="toast" role="status"><span>{t('update')}</span><button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></div>}
       {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
-      {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
+      {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : deck ? inDeck?.found?.n ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
       {d?.type === 'sync' && <SyncDialog code={d.code} />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
       {d?.type === 'view' && (catalog ? <CatalogMenu title={title} order={catSort} sorts={catSorts} setOrder={setCatSort} one={!alone} setOne={setOne} /> : <ViewMenu title={title} order={sort} sorts={sorts} setOrder={setSort} place={place_} />)}
       {d?.type === 'location' && <LocationDialog id={d.id} kind={d.kind} />}
-      {d?.type === 'move' && <MoveDialog to={d.to} many={d.many} />}
+      {d?.type === 'move' && <MoveDialog to={d.to} many={d.many} back={d.back} />}
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
       {d?.type === 'sort' && <SortUnsorted />}
@@ -348,7 +350,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'doctor' && <DoctorDialog id={d.id} out={d.out} />}
       {d?.type === 'combos' && <CombosDialog id={d.id} />}
       {d?.type === 'hand' && <HandDialog id={d.id} />}
-      {d?.type === 'edit' && <EditDialog />}
+      {d?.type === 'edit' && <EditDialog back={d.back} />}
       {d?.type === 'slot' && <SlotDialog id={d.id} />}
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}
       {d?.type === 'deckImport' && <DeckImport id={d.id} sold={d.sold} />}

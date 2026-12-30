@@ -202,6 +202,22 @@ describe('own cards', () => {
     expect(f.tiles[1]).toBe('lost');
     expect(Object.values(c.searchOwned('is:foil', null, orderBy('qty'), 'en', true).groups!)).toEqual([{ tiles: ['foil'], low: 9, high: 9 }]);
   });
+  it('finds the cards of a deck, there or not', () => {
+    const at = (q: string) => { const { tiles, names } = c.searchDeck(q, 'd', ['Paper Crane', 'Hidden Ace', 'Nobody Knows']); return [tiles.sort(), names.sort()]; };
+    expect(at('t:instant')).toEqual([['bolt', 'foil'], []]);
+    expect(at('t:creature')).toEqual([[], ['Paper Crane']]);
+    expect(at('ace')).toEqual([[], ['Hidden Ace']]);
+    // Any printing will do for a card that is not there, but one that is there counts as it is.
+    expect(at('set:bbb')).toEqual([[], ['Paper Crane']]);
+    // Only real copies have a language, a finish or a condition.
+    expect(at('lang:de')).toEqual([['foil'], []]);
+    expect(at('-is:foil')).toEqual([['bolt'], []]);
+    // A slip of the finger is forgiven only if nothing matches as typed.
+    expect(at('Papr Crane')).toEqual([[], ['Paper Crane']]);
+    expect(at('Tunder Bolt')).toEqual([['bolt', 'foil'], []]);
+    expect(at('Den Mother')).toEqual([[], []]);
+    expect(c.searchDeck('quatsch:ja', 'd', []).unknown).toEqual(['quatsch:ja']);
+  });
   it('answers by id, in the language of the card, and admits what it does not know', () => {
     expect(c.ownedRows(['foil', 'nobody', 'lost'])).toMatchObject([{ id: 'foil', local: 'Donnerschlag', eur: 9 }, null, { id: 'lost', name: 'Gone From Catalogue', o: null, img: false }]);
   });

@@ -4,6 +4,7 @@ import { deckCode } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
 import { close, locale, open, show, up, usePrefs, useUi } from '../store.ts';
+import type { Dialog } from '../store.ts';
 import { num, t } from '../i18n.ts';
 import { edit, editMany, marked, moveMany, moveTo, placeName, removeMany } from './actions.ts';
 import { useChosen } from './Bar.tsx';
@@ -16,10 +17,18 @@ export const MORE_LANGUAGES = ['fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 'zhs', 
 export const languages = () => ['en', 'de', ...MORE_LANGUAGES.filter((l) => usePrefs.getState().langs.includes(l))];
 export const langName = (l: string) => new Intl.DisplayNames(locale(), { type: 'language' }).of(l === 'zhs' ? 'zh-Hans' : l === 'zht' ? 'zh-Hant' : l) ?? l;
 
+/** How many of a pile, where nothing before the dialog has asked for that. */
+function HowMany({ n, of }: { n: number; of: number }) {
+  const set = (x: number) => useUi.setState({ scope: x >= of ? 'all' : x });
+  return <div className="fields"><label>{t('howMany')}<span className="stepper"><button type="button" className="btn icon" disabled={n < 2} onClick={() => set(n - 1)} aria-label={t('minus1')}>−</button><output>{t('nOfM', { n: num(n), m: num(of) })}</output><button type="button" className="btn icon" disabled={n >= of} onClick={() => set(n + 1)} aria-label={t('plus1')}>+</button></span></label></div>;
+}
+/** Back to where the dialog was opened from. */
+const leave = (back?: Dialog) => { if (back) open(back); else close(); };
+
 /** Where to put the chosen copies. On phones one dialog offers all kinds of places. */
-export function MoveDialog({ to, many }: { to: 'folder' | 'deck' | 'lent'; many?: boolean }) {
+export function MoveDialog({ to, many, back }: { to: 'folder' | 'deck' | 'lent'; many?: boolean; back?: Dialog }) {
   const c = useChosen();
-  useUi((x) => x.marks);
+  useUi((x) => x.marks ?? x.picks);
   const places = useCollection((x) => x.places);
   const [kind, setKind] = useState(to);
   const [name, setName] = useState('');
@@ -28,14 +37,15 @@ export function MoveDialog({ to, many }: { to: 'folder' | 'deck' | 'lent'; many?
   const now = many ? (view.kind === 'place' ? view.id : null) : c!.pile.loc;
   const fits = (l: Location) => (kind === 'deck' ? l.kind === 'deck' : kind === 'lent' ? l.kind === 'lent' : ['box', 'binder', 'unsorted'].includes(l.kind));
   const list = [...places.values()].filter(fits).sort((a, b) => placeName(a).localeCompare(placeName(b)));
-  const go = async (id: string, place: string) => { close(); await (many ? moveMany(id, place) : moveTo(c!.pile, c!.n, id, place, c!.label)); };
+  const go = async (id: string, place: string) => { leave(back); await (many ? moveMany(id, place) : moveTo(c!.pile, c!.n, id, place, c!.label)); };
   const make = async () => {
     const twin = list.find((l) => l.name.toLowerCase() === name.trim().toLowerCase());
     await go(twin?.id ?? await saveLocation({ kind: kind === 'folder' ? 'box' : kind, name }), name.trim());
   };
   const title = kind === 'lent' ? (n === 1 ? t('lend1') : t('lendN', { n: num(n) })) : n === 1 ? t('move1') : t('moveN', { n: num(n) });
   return (
-    <Modal title={<>{title}{!many && <small>{c!.label}</small>}</>} onClose={close}>
+    <Modal title={<>{title}{!many && <small>{c!.label}</small>}</>} back={back ? () => leave(back) : undefined} onClose={close}>
+      {back && c!.pile.qty > 1 && <HowMany n={c!.n} of={c!.pile.qty} />}
       <Seg label={t('place')} value={kind} options={[['folder', t('folders')], ['deck', t('decks')], ['lent', t('lentOut')]]} onChange={setKind} />
       <ul className="choices places">
         {list.map((l) => <li key={l.id}><button disabled={l.id === now} onClick={() => void go(l.id, placeName(l))}>{l.kind === 'deck' && <DeckMark l={l} />}<span>{placeName(l)}</span>{l.id === now && <em>{t('here')}</em>}</button></li>)}
@@ -59,15 +69,16 @@ export function CopyFields({ lang, finish, cond, traits, finishes, onChange }: {
   </>;
 }
 
-export function EditDialog() {
+export function EditDialog({ back }: { back?: Dialog }) {
   const c = useChosen();
   const [patch, setPatch] = useState<{ lang?: string; finish?: Finish; cond?: Condition; traits?: Trait[] }>({});
   if (!c) return null;
   const now = { lang: c.pile.lang, finish: c.pile.finish, cond: c.pile.cond, traits: c.pile.traits, ...patch };
   return (
-    <Modal title={<>{t('editIt')}<small>{c.n}× {c.label}</small></>} onClose={close}>
+    <Modal title={<>{t('editIt')}<small>{c.n}× {c.label}</small></>} back={back ? () => leave(back) : undefined} onClose={close}>
+      {back && c.pile.qty > 1 && <HowMany n={c.n} of={c.pile.qty} />}
       <CopyFields {...now} onChange={(p) => setPatch({ ...patch, ...p })} />
-      <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className="btn primary" onClick={() => { close(); void edit(c.pile, c.n, patch, c.label); }}>{t('save')}</button></div>
+      <div className="foot"><button className="btn" onClick={() => leave(back)}>{t('cancel')}</button><button className="btn primary" onClick={() => { leave(back); void edit(c.pile, c.n, patch, c.label); }}>{t('save')}</button></div>
     </Modal>
   );
 }
