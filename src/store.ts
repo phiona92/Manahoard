@@ -49,7 +49,7 @@ export type Dialog =
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | ({ type: 'combo' } & ComboView)
-  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'handoff'; id: string } | { type: 'filters' }
+  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'upgrade'; id: string; /** Straight to pasting a list. */ paste?: boolean } | /** Cards leave a deck: entries of its list, or piles the list does not know. */ { type: 'takeOut'; id: string; slots?: string[]; extra?: string[]; label?: string } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
@@ -59,6 +59,7 @@ interface Ui {
   /** The chosen tile and, within it, the pile the buttons act on. */
   tile: string | null; pile: string | null; scope: Scope;
   /** Ids of marked tiles; null unless cards are being marked. */ marks: string[] | null; /** Start of a range. */ pivot: Pivot | null; /** Marked cards include copies in decks and lent ones. */ markAll: boolean;
+  /** Entries of a decklist that are chosen; null unless some are being chosen. */ picks: string[] | null;
   toast: { text: string; undo?: 'undo' | 'redo'; id: number } | null;
   /** Which side of a deck is shown. */ deckTab: 'list' | 'check' | 'cards';
   /** What was typed in "Add card", so going back finds it again. */
@@ -66,7 +67,7 @@ interface Ui {
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, over: [], text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, over: [], text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, picks: null, toast: null, addText: '', deckTab: 'list', groups: {} }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog, over: [] });
 export const close = () => useUi.setState({ dialog: null, over: [] });
 /** Shows a card in front of the open dialog. Another printing of the card on top takes its place. */
@@ -84,7 +85,7 @@ function walk(stack: View[], quiet = false) {
   if (!quiet) for (const v of stack) if (parentOf(v, false) && !old.some((x) => viewKey(x) === viewKey(v))) forgetScroll(viewKey(v));
   // Before anything is drawn: the browser keeps a picture of the page one leaves, for swiping back to it.
   follow(stack, false);
-  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, dialog: null, over: [], ...(view.kind === 'places' ? { text: '' } : {}) });
+  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, picks: null, dialog: null, over: [], ...(view.kind === 'places' ? { text: '' } : {}) });
 }
 export const show = (view: View) => walk(enter(useUi.getState().stack, view, phone()));
 /** One level up: from a folder to the list of folders, from a set to all sets. */

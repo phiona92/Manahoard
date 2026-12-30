@@ -18,6 +18,7 @@ import { deckText } from '../domain/decks.ts';
 import { Detail } from './Detail.tsx';
 import { DeckMark } from './Nav.tsx';
 import { langName, languages } from './Dialogs.tsx';
+import { askTakeOut } from './Picks.tsx';
 import { PreconList } from './Precons.tsx';
 import { useFactsOf } from './useFacts.ts';
 
@@ -37,7 +38,7 @@ export function SlotDialog({ id }: { id: string }) {
   const r = decks.decks.get(s.deck)?.rows.find((y) => y.slot.id === s.id);
   const box = (
     <section className="panel in-deck" aria-label={l?.name}>
-      <div className="in-deck-head">{l && <DeckMark l={l} />}<h3>{l?.name}</h3><button className="btn danger" onClick={() => { close(); void setQty(s, 0, name); }}>{t('offList')}</button></div>
+      <div className="in-deck-head">{l && <DeckMark l={l} />}<h3>{l?.name}</h3><button className="btn danger" onClick={() => askTakeOut(s.deck, [s.id], name)}>{t('takeOut')}</button></div>
       {r && s.board !== 'maybe' && <ul className="where-list">
         {r.here > 0 && <li><span>{t('s_here')}</span><b>×{r.here}</b></li>}
         {r.basic > 0 && <li><span>{t('basicTaken')}</span><b>×{r.basic}</b></li>}
@@ -68,6 +69,7 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
+        <button className="btn" disabled={!list.length} onClick={() => open({ type: 'upgrade', id })}>{t('upPlan')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => open({ type: 'handoff', id })}>{t('toOverboard')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => show({ kind: 'scan', check: id })}>{t('checkDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckOrder' })}>{t('deckOrder')}</button>

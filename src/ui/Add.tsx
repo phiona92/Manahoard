@@ -48,7 +48,7 @@ export function AddDialog({ text: start = '', place, from: first, wish }: { text
 }
 
 /** Any card there is. */
-function Any({ q, list: deck, enter, onPick }: { q: string; list?: string; enter: RefObject<() => void>; onPick: (r: Row) => void }) {
+export function Any({ q, list: deck, enter, onPick }: { q: string; list?: string; enter: RefObject<() => void>; onPick: (r: Row) => void }) {
   const slots = useCollection((s) => s.slots);
   const onList = (name: string) => slots.filter((s) => s.deck === deck && s.name === name).reduce((n, s) => n + s.qty, 0);
   const prefer = usePrefs((s) => s.cards);

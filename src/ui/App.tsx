@@ -47,6 +47,8 @@ import { Nav } from './Nav.tsx';
 import { BackButton, Pages, goUp } from './Pages.tsx';
 import { PlacesPage } from './Places.tsx';
 import { CatalogMenu, ViewMenu } from './ViewMenu.tsx';
+import { PickBar, TakeOutDialog } from './Picks.tsx';
+import { UpgradeDialog } from './Upgrade.tsx';
 import { SafetyNotice } from './Notice.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
@@ -108,7 +110,7 @@ export function App() {
   const { cards, prices, byName: grouped, icon } = usePrefs();
   const status = useCatalog();
   const mine = useCollection();
-  const { view: at, stack, dialog: d, over, text, toast, filters, pane, marks } = useUi();
+  const { view: at, stack, dialog: d, over, text, toast, filters, pane, marks, picks } = useUi();
   const phone = useMedia(PHONE);
   // Turned on its side, a phone shows the folders beside the cards.
   const view: View = at.kind === 'places' && !phone ? { kind: 'all' } : at, here = viewKey(view);
@@ -188,7 +190,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
     const key = (e: KeyboardEvent) => {
       const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName);
       if (typing || document.querySelector('dialog[open]')) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); void (e.shiftKey ? redo() : undo()); } else if (e.key === '/' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); input.current?.focus(); } else if (e.key === 'Escape') useUi.setState({ tile: null, marks: null });
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); void (e.shiftKey ? redo() : undo()); } else if (e.key === '/' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); input.current?.focus(); } else if (e.key === 'Escape') useUi.setState({ tile: null, marks: null, picks: null });
     };
     const drop = (e: DragEvent) => { const f = e.dataTransfer?.files[0]; e.preventDefault(); if (f) open({ type: 'import', file: f }); };
     const over = (e: DragEvent) => e.preventDefault();
@@ -243,6 +245,8 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const toggleMarks = () => useUi.setState({ marks: marks ? null : [], tile: null, pile: null });
   // Going back stops marking first; the page itself stays.
   useEffect(() => (marking ? layer(() => useUi.setState({ marks: null })) : undefined), [marking]);
+  const picking = !!picks && !!deck && deckTab === 'list';
+  useEffect(() => (picking ? layer(() => useUi.setState({ picks: null })) : undefined), [picking]);
   const viewButtons = <>
     <button className="btn icon" disabled={!marking && !mineHere?.f.tiles.length} aria-pressed={marking} onClick={toggleMarks} aria-label={t('markIt')}><ListChecks aria-hidden /></button>
     <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}>{deck ? <ArrowUpDown aria-hidden /> : <Ellipsis aria-hidden />}</button>
@@ -266,7 +270,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
-  const bottom = !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
+  const bottom = picking ? <PickBar l={deck} /> : !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
   return (
     <div className="app">
       <header className="top">
@@ -348,6 +352,8 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'slot' && <SlotDialog id={d.id} />}
       {d?.type === 'deckMenu' && <DeckMenu id={d.id} />}
       {d?.type === 'deckImport' && <DeckImport id={d.id} sold={d.sold} />}
+      {d?.type === 'upgrade' && <UpgradeDialog id={d.id} paste={d.paste} />}
+      {d?.type === 'takeOut' && <TakeOutDialog {...d} />}
       {d?.type === 'deckOrder' && <DeckOrder />}
       {d?.type === 'handoff' && <HandoffDialog id={d.id} />}
       {cardDialogs}
