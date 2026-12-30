@@ -7,16 +7,15 @@ import type { ScanItem } from '../domain/scans.ts';
 import { fitFinish, startFinish } from '../domain/scans.ts';
 import { CONDITIONS, FINISHES } from '../domain/stock.ts';
 import type { Condition } from '../domain/stock.ts';
-import { euro, num, t } from '../i18n.ts';
-import { usePrefs } from '../store.ts';
+import { num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
 import { Modal, useDebounced } from './controls.tsx';
 import { langName, languages } from './Dialogs.tsx';
+import { PrintList } from './Prints.tsx';
 import { Shot, bump, discard, patch } from './Scan.tsx';
 
 /** Everything about one scanned card. Changes apply at once. */
 export function ScanEdit({ x, prefer, onClose, onNext }: { x: ScanItem; prefer: string; onClose: () => void; /** Choosing the printing leads to the next unclear card. */ onNext?: () => void }) {
-  const prices = usePrefs((s) => s.prices);
   const [v, setV] = useState<Versions | null>(null);
   const [all, setAll] = useState(false);
   const [other, setOther] = useState(false);
@@ -30,8 +29,7 @@ export function ScanEdit({ x, prefer, onClose, onNext }: { x: ScanItem; prefer: 
   return (
     <Modal title={<>{x.local ?? x.name}{x.local && x.local !== x.name && <small>{x.name}</small>}</>} onClose={onClose}>
       {x.line && <><canvas className="cardline" ref={line} role="img" aria-label={t('yourPhoto')} /><p className="soft tiny">{t('printHint')}</p></>}
-      <ul className="versions-list">{shown.map((p) => { const on = p.set === x.set && p.cn === x.cn; return <li key={p.p}><button aria-pressed={on && !x.open} data-guess={(on && x.open) || undefined} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false, finish: fitFinish(p.flags, x.finish) }).then(onNext)}>
-        <CardArt sid={p.sid} name={x.name} type="" size="thumb" img={p.img > 0} /><span><b>{p.setName}</b><span>{p.set.toUpperCase()} {p.cn} · {p.released.slice(0, 4)}{prices && p.eur !== null && ` · ${euro(p.eur)}`}</span></span></button></li>; })}</ul>
+      <PrintList prints={shown} name={x.name} set={x.set} cn={x.cn} open={x.open} onPick={(p) => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false, finish: fitFinish(p.flags, x.finish) }).then(onNext)} />
       {rest.length > 0 && !all && <button className="btn full" onClick={() => setAll(true)}>{t('morePrints', { n: num(rest.length) })}</button>}
       <div className="fields spaced">
         <label>{t('langs')}<select value={x.lang} onChange={(e) => void patch(x, { lang: e.target.value })}>{[...new Set([...languages(), x.lang])].map((l) => <option key={l} value={l}>{langName(l)}</option>)}</select></label>

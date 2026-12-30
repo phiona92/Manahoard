@@ -6,7 +6,7 @@ import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import { open, usePrefs, useUi } from '../store.ts';
-import { tileId } from '../domain/stock.ts';
+import { inEuro, tileId } from '../domain/stock.ts';
 import type { Stack, Tile } from '../domain/stock.ts';
 import { chosen, marked, minusOne, openCard, placeName, plusOne, redo, stepText, undo } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
@@ -40,6 +40,8 @@ function traits(s: Stack, tile: Tile): string {
 }
 /** A copy in a few words. */
 export const describe = (s: Stack, printing = true) => [...(printing ? [`${s.set.toUpperCase()} ${s.cn}`, s.lang.toUpperCase(), ...(s.finish === 'nonfoil' ? [] : [t(s.finish)])] : []), s.cond, ...s.traits.map((x) => t(x))].join(', ');
+/** What was paid for each copy, if that is known. */
+const paidFor = (s: Stack) => (s.price !== undefined ? `${t('paidAvg')} ${inEuro(s) ? euro(s.price) : `${s.price} ${s.currency}`}` : '');
 
 export function UndoButtons({ text }: { text?: boolean }) {
   const u = useCollection((s) => s.undo), r = useCollection((s) => s.redo), steps = useCollection((s) => s.steps);
@@ -57,15 +59,17 @@ export function ActionBar() {
   return (
     <footer className="actions">
       {c ? <>
-        <strong>{c.n === c.pile.qty ? t('selected', { n: c.n, c: c.label }) : t('of', { n: c.n, m: c.pile.qty, c: c.label })}</strong>
+        <strong title={paidFor(c.pile) || undefined}>{c.n === c.pile.qty ? t('selected', { n: c.n, c: c.label }) : t('of', { n: c.n, m: c.pile.qty, c: c.label })}</strong>
         {c.piles.length > 1 && <label className="from">{t('from')}
           <select value={c.pile.key} onChange={(e) => useUi.setState({ pile: e.target.value, scope: 'all' })}>
             {c.piles.map((s) => <option key={s.key} value={s.key}>{`${placeName(places.get(s.loc))}, ${traits(s, c.tile)} (${s.qty})`}</option>)}
           </select></label>}
+        <span className="own-keys"><button className="btn icon" onClick={() => void plusOne(c.pile, c.label)} aria-label={`+1, ${t('plus1')}`}>+1</button><button className="btn icon" onClick={() => void minusOne(c.pile, c.label)} aria-label={`−1, ${t('minus1')}`}>−1</button><button className="btn" disabled={!c.row?.o} onClick={() => void openCard(c.pile)}>{t('more')}</button><button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'folder' })}>{t('moveIt')}</button><button className="btn" disabled={!c.n} onClick={() => open({ type: 'edit' })}>{t('edit')}</button></span>
+        <span className="wide-keys">
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'folder' })}>{t('toFolder')}</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'deck' })}>{t('toDeck')}</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'edit' })}>{t('editIt')}</button>
-        <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'lent' })}>{t('lend')}</button>
+        <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'lent' })}>{t('lend')}</button></span>
       </> : null}
       <span className="gap" />
       <UndoButtons text />
@@ -103,7 +107,7 @@ export function ActionSheet() {
   const free = c.tile.stacks.filter((s) => !['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '')).reduce((n, s) => n + s.qty - (planned.get(s.key) ?? []).reduce((k, x) => k + x.qty, 0), 0);
   return (
     <Pulled className="sheet-bar" label={c.label}>
-      <div className="sheet-head"><h2>{c.label}</h2><span>×{c.tile.qty}, {free} {t('free').toLowerCase()}{prices && c.row?.eur != null && ` · ${euro(c.row.eur)}`}</span></div>
+      <div className="sheet-head"><h2>{c.label}</h2><span>×{c.tile.qty}, {free} {t('free').toLowerCase()}{prices && c.row?.eur != null && ` · ${euro(c.row.eur)}`}{prices && paidFor(c.pile) && ` · ${paidFor(c.pile)}`}</span></div>
       <ul className="piles" role="radiogroup" aria-label={t('from')}>
         {c.piles.map((s) => { const l = places.get(s.loc); return (
           <li key={s.key}><button role="radio" aria-checked={s.key === c.pile.key} onClick={() => useUi.setState({ pile: s.key, scope: 'all' })}>

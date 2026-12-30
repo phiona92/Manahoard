@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { sets } from '../data/client.ts';
@@ -10,8 +11,10 @@ import { t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { useUi } from '../store.ts';
 import { langName, languages } from './Dialogs.tsx';
+import { useSets } from './useSets.ts';
 
 const TYPES = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'] as const;
+const STYLES = ['borderless', 'showcase', 'extended', 'retro', 'fullart', 'specialFoil', 'chase', 'serialized'] as const;
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 export const resetFilters = () => useUi.setState({ filters: NO_FILTERS });
 
@@ -49,7 +52,7 @@ export function FilterPane({ own }: { own: boolean }) {
       {range(t('toughN'), 'touMin', 'touMax', 'numeric')}
       <Group label={t('format')}><select value={f.format} aria-label={t('format')} onChange={(e) => set({ format: e.target.value })}><option value="">{t('any')}</option>{FORMATS.map((x) => <option key={x} value={x}>{x[0]!.toUpperCase() + x.slice(1)}</option>)}</select></Group>
       <Group label={t('rarity')}><div className="wrap">{(RARITIES.slice(0, 4) as ('common' | 'uncommon' | 'rare' | 'mythic')[]).map((x) => <Chip key={x} on={f.rarity.includes(x)} set={() => set({ rarity: flip(f.rarity, x) })}>{t(x)}</Chip>)}</div></Group>
-      <Group label={t('version')}><select value={f.version} aria-label={t('version')} onChange={(e) => set({ version: e.target.value })}><option value="">{t('any')}</option><option value="plain">{t('plainOnes')}</option><option value="special">{t('specialOnes')}</option>{(['borderless', 'showcase', 'extended', 'retro', 'fullart', 'specialFoil', 'chase', 'serialized'] as const).map((x) => <option key={x} value={x.toLowerCase()}>{t(`style_${x}`)}</option>)}</select></Group>
+      <Group label={t('version')}><select value={f.version} aria-label={t('version')} onChange={(e) => set({ version: e.target.value })}><option value="">{t('any')}</option><option value="plain">{t('plainOnes')}</option><option value="special">{t('specialOnes')}</option>{STYLES.map((x) => <option key={x} value={x.toLowerCase()}>{t(`style_${x}`)}</option>)}</select></Group>
       {own && <>
         <Group label={t('place')}><div className="wrap">{([['', 'everywhere'], ['free', 'free'], ['decks', 'inDecks']] as const).map(([v, k]) => <Chip key={k} on={f.place === v} set={() => set({ place: v })}>{t(k)}</Chip>)}</div></Group>
         <Group label={t('finish')}><select value={f.finish} aria-label={t('finish')} onChange={(e) => set({ finish: e.target.value })}><option value="">{t('any')}</option>{FINISHES.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></Group>
@@ -60,6 +63,32 @@ export function FilterPane({ own }: { own: boolean }) {
       <Group label={t('forCommander')}><div className="wrap"><Chip on={f.commander} set={() => set({ commander: !f.commander })}>{t('canLead')}</Chip><Chip on={f.gameChanger} set={() => set({ gameChanger: !f.gameChanger })}>{t('gameChanger')}</Chip></div></Group>
     </div>
   );
+}
+
+/** What is filtered for, one after the other; a tap takes it away. */
+export function ActiveFilters({ own }: { own: boolean }) {
+  const f = useUi((s) => s.filters), names = useSets();
+  const drop = (p: Partial<Filters>) => useUi.setState({ filters: { ...f, ...p } });
+  const list: [string, Partial<Filters>][] = [], n = (s: string) => readNumber(s) !== null;
+  const range = (label: string, a: 'mvMin' | 'eurMin' | 'yearMin' | 'powMin' | 'touMin', b: 'mvMax' | 'eurMax' | 'yearMax' | 'powMax' | 'touMax') => { if (n(f[a]) || n(f[b])) list.push([`${label} ${n(f[a]) && n(f[b]) ? `${f[a].trim()}–${f[b].trim()}` : n(f[a]) ? `≥ ${f[a].trim()}` : `≤ ${f[b].trim()}`}`, { [a]: '', [b]: '' }]); };
+  if (f.colors.length) list.push([`${f.colors.map((c) => (c === 'c' ? t('colourless') : t(c.toUpperCase() as Key))).join(', ')}${f.colorMode === 'any' ? '' : ` (${t(`mode_${f.colorMode}`)})`}`, { colors: [], colorMode: 'any' }]);
+  for (const x of f.types) list.push([t(x as Key), { types: f.types.filter((y) => y !== x) }]);
+  if (f.text.trim()) list.push([`„${f.text.trim()}“`, { text: '' }]);
+  if (f.set) list.push([names.get(f.set)?.name ?? f.set.toUpperCase(), { set: '' }]);
+  range(t('manaValue'), 'mvMin', 'mvMax'); range(t('priceEur'), 'eurMin', 'eurMax'); range(t('year'), 'yearMin', 'yearMax'); range(t('powerN'), 'powMin', 'powMax'); range(t('toughN'), 'touMin', 'touMax');
+  if (f.format) list.push([f.format[0]!.toUpperCase() + f.format.slice(1), { format: '' }]);
+  for (const x of f.rarity) list.push([t(x as Key), { rarity: f.rarity.filter((y) => y !== x) }]);
+  if (f.version) list.push([f.version === 'plain' ? t('plainOnes') : f.version === 'special' ? t('specialOnes') : t(`style_${STYLES.find((x) => x.toLowerCase() === f.version)!}`), { version: '' }]);
+  if (f.commander) list.push([t('canLead'), { commander: false }]);
+  if (f.gameChanger) list.push([t('gameChanger'), { gameChanger: false }]);
+  if (own) {
+    if (f.place) list.push([t(f.place === 'free' ? 'free' : 'inDecks'), { place: '' }]);
+    if (f.finish) list.push([t(f.finish as Key), { finish: '' }]);
+    if (f.lang) list.push([langName(f.lang), { lang: '' }]);
+    if (f.cond) list.push([t(f.cond as Key), { cond: '' }]);
+    if (n(f.copies)) list.push([`${t('copies')} ≥ ${f.copies.trim()}`, { copies: '' }]);
+  }
+  return list.length ? <div className="active-filters" role="group" aria-label={t('filters')}>{list.map(([label, p]) => <button key={label} className="btn chip" onClick={() => drop(p)} aria-label={t('dropFilter', { f: label })}>{label}<X aria-hidden /></button>)}</div> : null;
 }
 
 export function SetPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {

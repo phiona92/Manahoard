@@ -5,6 +5,7 @@ import type { Line } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import { RARITIES } from '../data/schema.ts';
 import { groupOf, isBasic } from '../domain/decks.ts';
+import { inEuro } from '../domain/stock.ts';
 import { cardsText, euro, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { open, usePrefs } from '../store.ts';
@@ -34,8 +35,11 @@ export function StatsPage() {
     const by = (f: (l: Line) => string) => { const m = new Map<string, number>(); for (const l of all) m.set(f(l), (m.get(f(l)) ?? 0) + l.qty); return m; };
     const eur = new Map(all.map((l) => [l.id, l.eur])), worth = new Map<string, number>();
     for (const x of tiles) for (const y of x.stacks) if (!y.traits.includes('proxy')) worth.set(y.loc, (worth.get(y.loc) ?? 0) + y.qty * (eur.get(x.id) ?? 0));
+    // What was paid, against what the same cards are worth today.
+    const paid = { n: 0, then: 0, now: 0 };
+    for (const x of tiles) for (const y of x.stacks) if (y.price !== undefined && inEuro(y) && y.qty > 0 && !y.traits.includes('proxy') && eur.get(x.id) != null) { paid.n += y.qty; paid.then += y.qty * y.price; paid.now += y.qty * eur.get(x.id)!; }
     return {
-      copies: all.reduce((n, l) => n + l.qty, 0), names: new Set(all.map((l) => l.o ?? l.id)).size, value: [...worth.values()].reduce((a, b) => a + b, 0), worth,
+      paid, copies: all.reduce((n, l) => n + l.qty, 0), names: new Set(all.map((l) => l.o ?? l.id)).size, value: [...worth.values()].reduce((a, b) => a + b, 0), worth,
       color: by((l) => (groupOf(l.type) === 'lands' ? 'land' : l.colors === 0 ? 'none' : l.colors & (l.colors - 1) ? 'multi' : COLOR[Math.log2(l.colors)]!)),
       type: by((l) => groupOf(l.type)), rarity: by((l) => RARITIES[l.rarity] ?? 'common'),
     };
@@ -57,7 +61,8 @@ export function StatsPage() {
   const spareSum = spare.reduce((n, x) => n + x.qty * (x.l.eur ?? 0), 0), spareN = spare.reduce((n, x) => n + x.qty, 0);
   return (
     <Page><PageTitle>{t('stats')}</PageTitle>
-      <dl className="kpis"><div><dt>{t('kCards')}</dt><dd>{num(s.copies)}</dd></div><div><dt>{t('kNames')}</dt><dd>{num(s.names)}</dd></div>{prices && <div><dt>{t('kValue')}</dt><dd>{euro(s.value)}</dd></div>}</dl>
+      <dl className="kpis"><div><dt>{t('kCards')}</dt><dd>{num(s.copies)}</dd></div><div><dt>{t('kNames')}</dt><dd>{num(s.names)}</dd></div>{prices && <div><dt>{t('kValue')}</dt><dd>{euro(s.value)}</dd></div>}{prices && s.paid.n > 0 && <div><dt>{t('kPaid')}</dt><dd>{euro(s.paid.then)}</dd></div>}</dl>
+      {prices && s.paid.n > 0 && <p className="soft">{t('kPaidText', { n: num(s.paid.n), v: euro(s.paid.now), d: `${s.paid.now < s.paid.then ? '−' : '+'}${euro(Math.abs(s.paid.now - s.paid.then))}` })}</p>}
       {prices && <Trend names={new Map(all.map((l) => [l.id, `${l.local ?? l.name} (${l.set.toUpperCase()})`]))} />}
       <div className="stats">
         <Bars title={t('colour')} list={[...[...COLOR].map((c) => count(s.color, c, <><span className="mana" data-c={c} aria-hidden>{c}</span>{t(c as Key)}</>)), count(s.color, 'multi', t('multicolour')), count(s.color, 'none', t('colourless')), count(s.color, 'land', t('g_lands'))]} />

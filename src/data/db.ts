@@ -114,6 +114,8 @@ function possible(drafts: Draft[]): Draft[] {
   const go = (d: Draft, qty: number) => { if (d.from) left.set(d.from, has(d.from) - qty); if (d.to) left.set(d.to, has(d.to) + qty); };
   for (const x of ahead) for (const d of x.moves) go(d, d.qty);
   return drafts.flatMap((d) => {
+    // No copies, only what was paid for them.
+    if (!d.qty && d.price !== undefined) return [d];
     const qty = d.from ? Math.min(d.qty, Math.max(0, has(d.from))) : d.qty;
     if (qty <= 0) return [];
     go(d, qty);

@@ -11,6 +11,7 @@ import { CopyFields } from './Dialogs.tsx';
 import { card } from '../data/client.ts';
 import type { Card, PrintRow } from '../data/catalog.ts';
 import { FLAG, FORMATS, stylesOf } from '../data/schema.ts';
+import { readNumber } from '../domain/number.ts';
 import { euro, num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
 import { langName } from './Dialogs.tsx';
@@ -94,7 +95,7 @@ function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: 
   // What was chosen stays when looking at another printing, as far as that one was made like this.
   const [picked, set] = useState<{ lang?: string; finish?: Finish; cond: Condition; traits: Trait[] }>({ cond: 'NM', traits: [] });
   const v = { ...picked, lang: picked.lang ?? lang, finish: picked.finish && finishes.includes(picked.finish) ? picked.finish : finishes[0] ?? 'nonfoil' };
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(false), [paid, setPaid] = useState(''), price = readNumber(paid), wrong = !!paid.trim() && (price === null || price < 0), prices = usePrefs((s) => s.prices);
   const [chosen, setTo] = useState<string>(), to = chosen ?? into;
   const loc = to && places.has(to) ? to : places.has(target) ? target : UNSORTED.id;
   const count = (of: PrintRow[]) => { const keys = new Set(of.map((x) => `${x.set}/${x.cn}`)); return tiles.reduce((k, x) => k + (keys.has(`${x.set}/${x.cn}`) ? x.qty : 0), 0); };
@@ -102,14 +103,14 @@ function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: 
   const have = count([print]), total = count(all);
   useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1600); return () => clearTimeout(id); }, [done, have]);
   const [busy, setBusy] = useState(false);
-  const go = async () => { if (busy) return; setBusy(true); await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label).finally(() => setBusy(false)); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
+  const go = async () => { if (busy || wrong) return; setBusy(true); await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label, price ?? undefined).finally(() => setBusy(false)); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
   return <>
     {foot && createPortal(<>
       {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...picked, ...p })} />
-        <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div></div>}
+        <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label>{prices && <label>{t('paid')} ({t('paidHint')})<input className="text" inputMode="decimal" value={paid} aria-invalid={wrong || undefined} onChange={(e) => setPaid(e.target.value)} /></label>}</div></div>}
       <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{!total ? t('notOwned') : have === total ? t('owned', { n: num(have) }) : have ? t('ownedSome', { n: num(total), m: num(have) }) : t('ownedOther', { n: num(total) })}</em></button>
       <span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output aria-label={t('copies')}>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span>
-      <button className="btn primary" disabled={busy} onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
+      <button className="btn primary" disabled={busy || wrong} onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
     </>, foot)}
   </>;
 }

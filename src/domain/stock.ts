@@ -30,6 +30,7 @@ export interface Move {
   qty: number; from: StackKey | null; to: StackKey | null;
   /** Name at the time, in case the catalogue ever loses the card. */
   name?: string;
+  /** Paid per copy. A move of no copies with a price only says what was paid; below zero means nobody knows any more. */
   price?: number; currency?: string;
 }
 export type BatchKind = 'import' | 'add' | 'remove' | 'move' | 'edit' | 'undo';
@@ -53,7 +54,7 @@ export const copiesOf = (versions: string, owned: Map<string, number>) => versio
 /** Catalogues before schema 5 called cards with the same card on both sides "Fox // Fox", and moves and lists still do. */
 export const plainName = (name: string) => { const x = name.split(' // '); return x.length > 1 && x.at(-1) === x[0] ? x.slice(0, -1).join(' // ') : name; };
 
-export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; price?: number; currency?: string }
+export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; /** Paid per copy, on average. */ price?: number; currency?: string }
 
 /** The steps that are taken back at present. What undoes or redoes something is no step of its own. */
 function undone(batches: Batch[]): Set<string> {
@@ -67,6 +68,15 @@ function undone(batches: Batch[]): Set<string> {
   return new Set([...turns].flatMap(([id, n]) => (n % 2 ? [id] : [])));
 }
 
+/** What was paid counts in euro unless the file it came from says otherwise. */
+export const inEuro = (x: { currency?: string }) => !x.currency || /^(eur|€)$/i.test(x.currency);
+const cents = (n: number) => Math.round(n * 100) / 100;
+/** Says what was paid for `n` copies of a pile; null if that is no longer known. The rest of the pile keeps its share. */
+export function pay(s: Stack, n: number, price: number | null): Draft[] {
+  const rest = s.qty - n, now = price === null ? -1 : s.price !== undefined && inEuro(s) && rest > 0 ? cents((s.price * rest + price * n) / s.qty) : price;
+  return (price === null ? s.price === undefined : now === s.price && inEuro(s)) ? [] : [{ qty: 0, from: null, to: s.key, name: s.name, price: now, currency: 'EUR' }];
+}
+
 /** With the batches given, a card brought back by undo keeps the day it came, and one that never came leaves no price behind. */
 export function stockOf(moves: Iterable<Move>, batches: Batch[] = []): Map<StackKey, Stack> {
   const back = new Set(batches.flatMap((b) => (b.undoes ? [b.id] : []))), off = undone(batches);
@@ -76,15 +86,20 @@ export function stockOf(moves: Iterable<Move>, batches: Batch[] = []): Map<Stack
     if (!s) all.set(key, s = { ...copyOf(key), key, qty: 0, added: '' });
     return s;
   };
-  for (const m of moves) {
+  // Averages depend on the order; the database hands moves out in any.
+  let list = moves;
+  if ([...moves].some((m) => m.price !== undefined)) list = [...moves].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  for (const m of list) {
     if (m.from) get(m.from).qty -= m.qty;
     if (!m.to) continue;
-    const s = get(m.to);
+    const s = get(m.to), had = s.qty;
     s.qty += m.qty;
     if (m.name) s.name = plainName(m.name);
     if (back.has(m.batch) || off.has(m.batch)) continue;
-    if (m.at > s.added) s.added = m.at;
-    if (m.price !== undefined) { s.price = m.price; s.currency = m.currency; }
+    if (m.at > s.added && m.qty) s.added = m.at;
+    if (m.price === undefined) continue;
+    const both = m.qty > 0 && had > 0 && s.price !== undefined && inEuro(s) === inEuro(m) && (inEuro(s) || s.currency === m.currency);
+    if (m.price < 0) { delete s.price; delete s.currency; } else { s.price = both ? cents((s.price! * had + m.price * m.qty) / (had + m.qty)) : m.price; s.currency = m.currency; }
   }
   // Below zero stays visible: two devices moved the same card, and only its owner knows where it is.
   for (const [k, s] of all) if (s.qty === 0) all.delete(k);

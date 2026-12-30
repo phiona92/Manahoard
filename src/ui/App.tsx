@@ -36,7 +36,7 @@ import { active, toQuery } from '../domain/filters.ts';
 import type { CatalogSort, Order, Sort } from '../domain/order.ts';
 import { OrderPick } from './OrderPick.tsx';
 import { AddDialog } from './Add.tsx';
-import { FilterPane, resetFilters } from './FilterPane.tsx';
+import { ActiveFilters, FilterPane, resetFilters } from './FilterPane.tsx';
 import { CatalogGrid, OwnedGrid } from './Grid.tsx';
 import { ImportDialog } from './Import.tsx';
 import { DoctorDialog } from './Doctor.tsx';
@@ -334,6 +334,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             {inSet && <div className="switch" role="radiogroup" aria-label={t('filters')}>{(['all', 'have', 'lack'] as const).map((x) => <button key={x} role="radio" aria-checked={only === x} onClick={() => setOnly(x)}>{t(x === 'all' ? 'all' : x === 'have' ? 'haveIt' : 'lackIt')}</button>)}</div>}
             {(inSet ? (size?.tokens ?? 0) > 0 : ownTokens) && <button className="btn" aria-pressed={tokens} onClick={() => setTokens(!tokens)}><Coins aria-hidden />{t('tokensTab')}</button>}
           </div>}
+          {set > 0 && !shelf && (!listing || (deck && deckTab === 'list')) && !(paned && roomy) && <ActiveFilters own={!catalog} />}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {view.kind === 'all' && !marking && !!version && <SafetyNotice />}
           {(cardsShown || view.kind === 'places') && !marking && !!version && <ConflictNotice />}

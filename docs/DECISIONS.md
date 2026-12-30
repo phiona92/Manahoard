@@ -339,6 +339,9 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **A cheap rock among the 150 most played cards is never proposed to go.** Too much mana is no reason to take out Sol Ring.
 - **Commanders whose colour is chosen** (The Prismatic Piper, Faceless One, Clara Oswald) take the colour that suits most cards of the deck. Nobody has to enter it.
 - **Precons of other kinds are not checked as Commander decks,** such as those for Brawl.
+- **The printing of a copy can be changed,** and proxies, signed, altered and misprinted cards can be marked for many at once. Whoever changes or removes many cards sees where they come from and what they are worth.
+- **Every active filter is a chip above the cards** that goes away with a tap, unless the filters stand open beside them.
+- **What was paid is shown and can be edited,** per copy and as an average of a pile. It is a move of no copies that carries a price, so it can be undone and travels to other devices like everything else. Prices in other currencies stay as they came and are left out of the sums.
 
 ## Still to be checked
 
