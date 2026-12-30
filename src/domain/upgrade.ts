@@ -7,6 +7,7 @@ import { allocate, deckText, formatOf, slot, slotId } from './decks.ts';
 import type { Board, DeckState, Pull, Row, Slot, SlotDraft } from './decks.ts';
 import { change } from './stock.ts';
 import type { Draft, Location, Stack } from './stock.ts';
+import { plainLine } from './text.ts';
 
 export const IN = 'in:', OUT = 'out:';
 /** A card of a plan. For what goes out, the board is the one it leaves. */
@@ -29,11 +30,13 @@ const inDeck = (l: Slot[]) => l.filter((s) => s.board !== 'maybe');
 
 /* ---------- reading ---------- */
 
-const INTO = new Set(['in', 'ins', 'rein', 'hinein', 'dazu', 'hinzu', 'hinzufügen', 'add', 'adds', 'added', 'adding', 'additions', 'include', 'includes', 'zugänge']);
-const AWAY = new Set(['out', 'outs', 'raus', 'heraus', 'cut', 'cuts', 'cutting', 'remove', 'removes', 'removed', 'removing', 'removals', 'entfernen', 'streichen', 'abgänge']);
-const FILLER = new Set(['card', 'cards', 'karte', 'karten', 'to', 'zu', 'kommt', 'kommen', 'geht', 'gehen', 'x']);
+const INTO = new Set(['in', 'ins', 'rein', 'hinein', 'dazu', 'hinzu', 'hinzufügen', 'add', 'adds', 'added', 'adding', 'additions', 'include', 'includes', 'including', 'zugänge', 'neu', 'neue', 'new', 'einbauen', 'aufnehmen', 'reinnehmen', 'upgrades']);
+const AWAY = new Set(['out', 'outs', 'raus', 'heraus', 'cut', 'cuts', 'cutting', 'remove', 'removes', 'removed', 'removing', 'removals', 'entfernen', 'streichen', 'abgänge', 'weg', 'ausbauen', 'rausnehmen', 'drop', 'drops']);
+const FILLER = new Set(['card', 'cards', 'karte', 'karten', 'to', 'zu', 'kommt', 'kommen', 'geht', 'gehen', 'x', 'the', 'these', 'die', 'diese', 'das', 'was', 'soll', 'sollen', 'suggested', 'recommended', 'empfohlene', 'vorschläge', 'suggestions', 'for', 'für', 'from', 'aus', 'dem', 'deck', 'list', 'liste']);
 /** "Out (10):", "Cards to add" or "Kommt rein", but no card whose name merely holds such a word. */
 function heading(line: string): 'in' | 'out' | null {
+  // "1 Cut" counts a card, "10 cards out:" does not.
+  if (/^\W*\d+\s*x?\s+\S+\s*$/.test(line)) return null;
   const words = (line.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => !FILLER.has(w));
   return words.length !== 1 ? null : INTO.has(words[0]!) ? 'in' : AWAY.has(words[0]!) ? 'out' : null;
 }
@@ -44,15 +47,25 @@ export interface Parts { in: string; out: string; /** What nothing says where it
 /** Tells apart what goes in and what goes out: by headings, by + and −, by "old -> new" or by two columns. The halves are lists as `read` takes them. */
 export function splitUpgrade(text: string): Parts {
   // Answers of an AI put the lists into a code block and talk around it.
-  const fenced = [...text.matchAll(/^[ \t]*```.*\n([\s\S]*?)^[ \t]*```/gm)].map((m) => m[1]!).filter((b) => b.split(/\r?\n/).some(heading));
-  // The last one counts: whoever thinks aloud corrects earlier ones.
-  const lines = (fenced.at(-1) ?? text.replace(/^[ \t]*```.*$/gm, '')).split(/\r?\n/), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
+  const all = text.split(/\r\n?|\n/), blocks: { above: 'in' | 'out' | null; lines: string[] }[] = [];
+  let block: (typeof blocks)[number] | null = null, above: 'in' | 'out' | null = null;
+  for (const l of all) {
+    if (/^\s*```/.test(l)) { if (block) { blocks.push(block); block = null; } else block = { above, lines: [] }; if (!block) above = null; }
+    else if (block) block.lines.push(plainLine(l)); else above = heading(plainLine(l)) ?? above;
+  }
+  const says = (b: string[], h: 'in' | 'out') => b.some((l) => heading(l) === h || (!!l.trim() && cells(l).map(heading).includes(h)));
+  // A block may hold both halves or only one, with the heading in it or above. The last one counts: whoever thinks aloud corrects earlier ones.
+  const cells = (l: string) => l.split(/\s*[\t|;]\s*/);
+  const named = blocks.map((b) => (b.above && !b.lines.some(heading) ? [b.above, ...b.lines] : b.lines)), both = named.findLast((b) => says(b, 'in') && says(b, 'out'));
+  const halfIn = named.findLast((b) => says(b, 'in')), halfOut = named.findLast((b) => says(b, 'out'));
+  const lines = both ?? (halfIn || halfOut ? [...(halfIn ?? []), ...(halfOut ?? [])] : all.filter((l) => !/^\s*```/.test(l)).map(plainLine)), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
   const done = (): Parts => ({ in: out.in.join('\n'), out: out.out.join('\n'), rest: out.rest.join('\n') });
-  const cells = (l: string) => l.split(/\s*[\t|;]\s*/), bare = (l: string) => l.replace(/^\s*(?:[-−–+*]\s+|[-−–+](?=\d)|•\s*)/, '');
+  const bare = (l: string) => l.replace(/^\s*(?:[-−–+*]\s+|[-−–+](?=\d)|•\s*)/, '');
 
-  const top = lines.findIndex((l) => l.trim()), sides = top < 0 ? [] : cells(lines[top]!).map(heading);
-  if (sides.includes('in') && sides.includes('out')) {
-    for (const l of lines.slice(top + 1)) cells(l).forEach((c, i) => { const to = sides[i]; if (to && /[\p{L}]/u.test(c)) out[to].push(bare(c)); });
+  const top = lines.findIndex((l) => { const s = cells(l).map(heading); return s.includes('in') && s.includes('out'); }), sides = top < 0 ? [] : cells(lines[top]!).map(heading);
+  if (top >= 0) {
+    const end = lines.findIndex((l, i) => i > top && cells(l).length < 2);
+    for (const l of lines.slice(top + 1, end < 0 ? undefined : end)) cells(l).forEach((c, i) => { const to = sides[i]; if (to && /[\p{L}]/u.test(c)) out[to].push(bare(c)); });
     return done();
   }
   if (lines.some(heading)) {
@@ -61,8 +74,8 @@ export function splitUpgrade(text: string): Parts {
     return done();
   }
   const arrow = /\s*(?:-+>|=+>|→|⇒|➜)\s*/;
-  // A dash alone may just be how a list is written, a plus is not.
-  const signed = lines.some((l) => /^\s*\+/.test(l) || /^\s*[-−–]\s*\d/.test(l));
+  // A dash alone may just be how a list is written, a plus is not. Nor is a dash right before the number.
+  const signed = lines.some((l) => /^\s*\+/.test(l)) || lines.some((l) => /^\s*[-−–]\d/.test(l));
   // An empty line below the commander ends that part, see `readList`; here for both halves.
   let leads = false, led = false;
   for (const l of lines) {
@@ -90,7 +103,7 @@ export function guess(cards: Item[], list: Slot[]): Meaning {
 
 /* ---------- planning ---------- */
 
-export interface Halves { ins: Item[]; outs: Item[]; /** Shall go out, but is not in the deck. */ absent: string[] }
+export interface Halves { ins: Item[]; outs: Item[]; /** Shall go out, but is not in the deck. */ absent: string[]; /** Only something to think about. No part of the plan. */ maybe?: Item[] }
 /** Finds on which board the cards lie that shall go out. A commander goes last. */
 export function halves(list: Slot[], ins: Item[], outs: Item[]): Halves {
   const left = new Map(inDeck(list).map((s) => [slotId('', s.board, s.name), s.qty])), found: Item[] = [], absent: string[] = [];
@@ -103,7 +116,8 @@ export function halves(list: Slot[], ins: Item[], outs: Item[]): Halves {
     }
     if (need === x.qty) absent.push(x.name);
   }
-  return { ins: ins.filter((x) => x.board !== 'maybe'), outs: found, absent };
+  const maybe = ins.filter((x) => x.board === 'maybe');
+  return { ins: ins.filter((x) => x.board !== 'maybe'), outs: found, absent, ...(maybe.length ? { maybe } : {}) };
 }
 /** The way from the list to another one. */
 export function difference(list: Slot[], next: Item[]): Halves {

@@ -135,8 +135,8 @@ describe('saving battery', () => {
     expect(rest(b)).toBe(0);
     expect(Array.from({ length: 12 }, () => rest(blurred)).filter((x) => x)).toEqual([250]);
   });
-  it('always has the sharp picture of the moment a card is recognised', () => {
-    fc.assert(fc.property(fc.array(fc.constantFrom(a, b, blurred, none), { maxLength: 40 }), fc.boolean(), (seen, again) => {
+  it('always has the sharp picture of the moment a card is recognised', async () => {
+    await fc.assert(fc.property(fc.array(fc.constantFrom(a, b, blurred, none), { maxLength: 40 }), fc.boolean(), (seen, again) => {
       const s = new Steady();
       for (const x of seen) { const { close } = s; if (s.see(x, same)) { expect(close).toBe(true); s.next(again); } }
     }));

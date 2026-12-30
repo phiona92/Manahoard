@@ -304,6 +304,13 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **The turbo scanner stays loaded while the camera sleeps or changes.** It knows the cards on the table. Before, it started counting at one again, so new cards were taken for old ones. After opening the scanner, cards that were scanned within the last ten minutes and still lie there are not counted again; the app says how many. In the normal mode, it asks.
 - **Only printed versions can be chosen.** With another printing, foil stays only if that printing exists in foil.
 - **Lying on its side, the panel of the scanner stands beside the picture,** so the whole card can be seen on tablets and phones.
+- **Set and number beat the name when a list is read.** Shops add “(Borderless)” or “Token” to names. The closest name used to win over the right set and number, and was accepted unasked. Only an exact name of another card outweighs them now. A name that was only similar is marked as `guessed` everywhere, also if several printings fit.
+- **A folder is only brought in line as far as the file is clear.** Lines that are left open keep cards of that name where they are. The dialog lists what would be taken away. A file with the lines left open is added, never matched.
+- **What a file says and the app does not understand is named:** unknown conditions and languages, and lines without a number of copies. Tables without a known heading are no longer taken for lists of names; the user says what the columns hold.
+- **Long lists are matched in parts,** with progress and a way to stop. Files are read in UTF-8, UTF-16 and the old Windows encoding.
+- **A list without headings can still have parts:** 99 and 1, 98 and 2 cards make a commander, 60 or more and up to 15 a sideboard. Anything else stays one list.
+- **Answers of assistants come in many shapes.** `plainLine` takes off bold print, links, numbers and boxes. The halves of an upgrade may stand in separate code blocks or in a table below some talk. A remark after a dash is cut off only if the whole line is no card. A dash before the names makes a list, not a minus.
+- **Every entry of a backup is checked before anything makes way for it.** Backups before big steps are counted apart from the daily ones and cannot push them out.
 
 ## Still to be checked
 

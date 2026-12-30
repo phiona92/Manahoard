@@ -60,6 +60,16 @@ describe('talking to an AI', () => {
   });
 });
 
+describe('what assistants answer', () => {
+  const both = (s: string) => { const p = splitUpgrade(s); return [readList(p.in), readList(p.out)].map((l) => l.rows.map((r) => `${r.qty} ${r.short ?? r.name}`)); };
+  it('takes the halves from two code blocks, with the heading above', () => expect(both('Here you go!\n\n**Out**\n```\n1 Opt\n```\nand\n\n**In (1):**\n```\n1 Shock\n```\nHave fun.')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('reads a table below some talk', () => expect(both('My swaps:\n\n| Out | In |\n|---|---|\n| **Opt** | 1 Shock |\n\nThey are faster.')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('reads numbered lines with reasons', () => expect(both('Cards to add:\n1. **Shock** – cheap\n\nCards to remove:\n1. **Opt** – slow')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('does not take the dashes of a list for a minus', () => expect(splitUpgrade('- 1 Opt\n- 1 Shock')).toMatchObject({ in: '', out: '' }));
+  it('knows a card called Cut', () => expect(splitUpgrade('1 Cut\n1 Opt')).toMatchObject({ in: '', out: '' }));
+  it('keeps suggestions for the maybeboard apart', () => expect(halves([], items(['Bolt', 1, 'maybe']), []).maybe).toMatchObject([{ name: 'Bolt' }]));
+});
+
 describe('planning an upgrade', () => {
   it('finds the board a card leaves, and names what is not there', () => {
     const h = halves(list('A', ['Opt', 1], ['Opt', 1, 'side'], ['Duress', 1, 'maybe']), items(['Shock'], ['Bolt', 1, 'maybe']), items(['Opt', 3], ['Duress'], ['Ghost']));
@@ -80,9 +90,9 @@ describe('planning an upgrade', () => {
     expect(planned('A', upgradeOf([...l, ...once], 'A'), { ins: items(['Bolt']), outs: [] }, true).map((s) => [s.name, !!s.deleted])).toEqual([['Shock', true], ['Opt', true], ['Bolt', false]]);
   });
   it('forgets what has left the list by other ways', () => expect(upgradeOf([...list('A', ['Opt']), ...list(OUT + 'A', ['Opt', 2], ['Gone'])], 'A').outs.map((s) => [s.name, s.qty])).toEqual([['Opt', 1]]));
-  it('leads from any list to any other', () => {
+  it('leads from any list to any other', async () => {
     const some = fc.uniqueArray(fc.tuple(fc.constantFrom('a', 'b', 'c', 'd'), fc.integer({ min: 1, max: 4 }), fc.constantFrom<Board>('main', 'commander', 'side')), { selector: (x) => x[0] + x[2] });
-    fc.assert(fc.property(some, some, (a, b) => {
+    await fc.assert(fc.property(some, some, (a, b) => {
       const l = list('A', ...a), next = items(...b, ['z', 1, 'commander'], ['z', 1, 'side']), d = difference(l, next), out = new Map(l.map((s) => [s.id, s.qty]));
       for (const s of listAfter('A', l, d.ins, d.outs)) out.set(s.id, s.qty);
       expect([...out].filter(([, n]) => n > 0).sort()).toEqual(next.map((x): [string, number] => [`A|${x.board}|${x.name}`, x.qty]).sort());

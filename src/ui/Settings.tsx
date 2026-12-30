@@ -86,7 +86,7 @@ function Data() {
   const [safe, setSafe] = useState<boolean | null>(null);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [ask, setAsk] = useState<{ d: Snapshot; label: string } | null>(null);
-  const [bad, setBad] = useState(false);
+  const [bad, setBad] = useState<'badBackup' | 'newBackup' | 'restoreFailed' | null>(null);
   useEffect(() => {
     void navigator.storage?.persisted?.().then(setSafe);
     void db.backups.orderBy('id').reverse().toArray().then(setBackups);
@@ -100,8 +100,9 @@ function Data() {
     else await saveFile(`manahoard-${stamp()}.txt`, toList(stacks, (s) => at.get(s.key)?.name ?? s.name ?? ''), 'text/plain');
   };
   const file = async (f?: File) => {
-    setBad(false);
-    try { if (f) setAsk({ d: readSnapshot(await f.text()), label: f.name }); } catch { setBad(true); }
+    setBad(null);
+    setAsk(null);
+    try { if (f) setAsk({ d: readSnapshot(await f.text()), label: f.name }); } catch (e) { setBad((e as Error).message === 'version' ? 'newBackup' : 'badBackup'); }
   };
   return (
     <section className="panel">
@@ -119,9 +120,9 @@ function Data() {
         <ul className="choices">{backups.map((b) => <li key={b.id}><button onClick={() => setAsk({ d: b.data, label: when(b.at) })}>{when(b.at)}, {cardsText(b.cards)}</button></li>)}</ul>
         <label className="btn file"><input type="file" accept=".json,application/json" onChange={(e) => void file(e.target.files?.[0])} />{t('restoreFile')}</label>
       </details>
-      {bad && <p className="hint warn flat" role="alert">{t('badBackup')}</p>}
+      {bad && <p className="hint warn flat" role="alert">{t(bad)}</p>}
       {ask && <div className="hint flat"><p>{t('restoreAsk')} {linked && t('delSynced')}</p><p><b>{ask.label}</b></p><div className="wrap"><button className="btn" onClick={() => setAsk(null)}>{t('cancel')}</button>
-        <button className="btn primary" onClick={() => void restore(ask.d).then(() => { close(); show({ kind: 'all' }); toast(t('restored')); })}>{t('restoreIt')}</button></div></div>}
+        <button className="btn primary" onClick={() => void restore(ask.d).then(() => { close(); show({ kind: 'all' }); toast(t('restored')); }).catch(() => setBad('restoreFailed'))}>{t('restoreIt')}</button></div></div>}
     </section>
   );
 }

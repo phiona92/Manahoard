@@ -254,7 +254,8 @@ export async function rankDecks(ids: string[], label: string) {
 
 /* ---------- backups ---------- */
 
-const KEPT = 10;
+/** Saves before something big are counted apart, so that many of them cannot push out the daily ones. */
+const KEPT = 10, BEFORE = 5;
 export async function snapshot(): Promise<Snapshot> {
   return { app: 'manahoard', v: 1, at: new Date().toISOString(), ...await current() };
 }
@@ -264,8 +265,8 @@ export async function backup(day: string) {
   const cards = [...stockOf(data.moves).values()].reduce((n, s) => n + s.qty, 0);
   await db.transaction('rw', db.backups, async () => {
     await db.backups.add({ day, at: Date.now(), cards, data });
-    const old = await db.backups.orderBy('id').reverse().offset(KEPT).primaryKeys();
-    await db.backups.bulkDelete(old);
+    const all = (await db.backups.orderBy('id').reverse().keys()) as number[], before = new Set(await db.backups.where('day').equals('before').primaryKeys());
+    await db.backups.bulkDelete([...all.filter((id) => before.has(id)).slice(BEFORE), ...all.filter((id) => !before.has(id)).slice(KEPT)]);
   });
 }
 /** One backup per day, renewed whenever the app goes to the background after a change. */
@@ -282,8 +283,13 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 
 export function readSnapshot(text: string): Snapshot {
   const d = JSON.parse(text) as Snapshot;
-  if (d?.app !== 'manahoard' || !Array.isArray(d.moves) || !Array.isArray(d.batches) || !Array.isArray(d.locations)) throw new Error('format');
-  if (d.v !== 1) throw new Error('version');
+  if (d?.app !== 'manahoard') throw new Error('format');
+  if (typeof d.v === 'number' && d.v > 1) throw new Error('version');
+  // Every entry is looked at before anything here makes way for it.
+  const str = (x: unknown) => typeof x === 'string', num = (x: unknown) => typeof x === 'number' && Number.isFinite(x), loc = (x: unknown) => x === null || str(x);
+  const list = <T extends { id: string; at: string }>(l: T[] | undefined, good: (x: T) => boolean) => Array.isArray(l) && l.every((x) => !!x && str(x.id) && str(x.at) && good(x)) && new Set(l.map((x) => x.id)).size === l.length;
+  if (d.v !== 1 || !list(d.moves, (m) => str(m.batch) && num(m.qty) && loc(m.from) && loc(m.to)) || !list(d.batches, (b) => str(b.kind)) || !list(d.locations, (l) => str(l.name) && str(l.kind))
+    || (d.slots !== undefined && !list(d.slots, (s) => str(s.deck) && str(s.name) && str(s.board) && num(s.qty)))) throw new Error('format');
   return d;
 }
 

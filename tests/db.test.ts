@@ -209,5 +209,10 @@ describe('stored collection', () => {
     expect(readSnapshot(JSON.stringify(await snapshot())).moves).toHaveLength(1);
     expect(() => readSnapshot('{"app":"other"}')).toThrow();
     expect(() => readSnapshot('nonsense')).toThrow();
+    // Damaged entries are found before anything makes way for them, and a newer version says so.
+    const good = await snapshot();
+    expect(() => readSnapshot(JSON.stringify({ ...good, moves: [{ ...good.moves[0], qty: null }] }))).toThrow('format');
+    expect(() => readSnapshot(JSON.stringify({ ...good, moves: [good.moves[0], good.moves[0]] }))).toThrow('format');
+    expect(() => readSnapshot(JSON.stringify({ ...good, v: 2 }))).toThrow('version');
   });
 });

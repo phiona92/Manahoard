@@ -175,14 +175,17 @@ export class Catalog {
 
   /** Names in any installed language that look like the given one, closest first. */
   near(name: string, limit = 10): { o: number; name: string; lang: string; off: number }[] {
+    // Longer than any card is called. It would take ages and find nothing.
+    if (name.length > 160) return [];
     const match = trigrams(name);
     if (!match) return [];
     const best = new Map<number, { o: number; name: string; lang: string; off: number }>();
     for (const d of ['main', ...this.langs]) {
-      const rows = this.all<{ o: number; name: string }>(
-        `SELECT t.o, c.name FROM (SELECT rowid o FROM ${d}.tri WHERE tri MATCH ? ORDER BY rank LIMIT 150) t JOIN ${d === 'main' ? 'main.oracle c ON c.id' : `${d}.card c ON c.o`} = t.o`, [match]);
+      const rows = this.all<{ o: number; name: string; kind: number }>(
+        `SELECT t.o, c.name, k.kind FROM (SELECT rowid o FROM ${d}.tri WHERE tri MATCH ? ORDER BY rank LIMIT 150) t JOIN ${d === 'main' ? 'main.oracle c ON c.id' : `${d}.card c ON c.o`} = t.o JOIN main.oracle k ON k.id = t.o`, [match]);
       for (const r of rows) {
-        const off = Math.min(...[r.name, ...r.name.split(' // ')].map((x) => dissimilar(name, x)));
+        // Art cards and other oddities carry the names of real cards and are hardly ever meant.
+        const off = Math.min(...[r.name, ...r.name.split(' // ')].map((x) => dissimilar(name, x))) + (r.kind === 2 ? 0.02 : 0);
         if (off <= 0.4 && off < (best.get(r.o)?.off ?? 1)) best.set(r.o, { ...r, lang: d === 'main' ? 'en' : d, off });
       }
     }
@@ -409,13 +412,19 @@ export class Catalog {
         if (hit) return sure(hit.p, null, r.lang || db === 'main' ? undefined : db);
       }
     }
-    const set = r.set || (r.setName ? this.all<{ code: string }>('SELECT code FROM main.sets WHERE name = ? COLLATE NOCASE', [r.setName])[0]?.code ?? '' : '');
-    const exact = this.byName(r.name);
+    // The List goes by two codes, and some columns called "expansion" hold the code after all.
+    const set = (r.set === 'plist' ? 'plst' : r.set) || (r.setName ? this.all<{ code: string }>('SELECT code FROM main.sets WHERE name = ?1 COLLATE NOCASE OR code = lower(?1) LIMIT 1', [r.setName])[0]?.code ?? '' : '');
+    // Shops write the version behind the name: "(Borderless)", "Token". What follows a dash may be a remark, but the whole comes first.
+    const bare = r.name.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/\s+Token$/i, '').trim() || r.name;
+    let exact = this.byName(r.name), name = r.name;
+    if (!exact.length && bare !== r.name) { exact = this.byName(bare); name = bare; if (/\sToken\b/i.test(r.name)) exact.sort((a, b) => Number(b.kind === 1) - Number(a.kind === 1)); }
+    if (!exact.length && r.short) { exact = this.byName(r.short); if (exact.length) name = r.short; }
     // 2. Set and number, as long as the name does not contradict.
     if (set && r.cn) {
       const hit = this.print(set, r.cn);
       if (hit && (!r.name || exact.some((x) => x.o === hit.o))) return sure(hit.p, null, exact.find((x) => x.o === hit.o)?.lang);
-      if (hit && this.near(r.name, 20).some((x) => x.o === hit.o)) return sure(hit.p, 'spelling');
+      // A name nobody knows says less than set and number, unless it is that of another card.
+      if (hit && !exact.length) return sure(hit.p, 'spelling');
     }
     // 3. The name, first within the set.
     const of = (cards: { o: number; lang: string }[], problem: Resolved['problem']): Resolved | null => {
@@ -428,17 +437,18 @@ export class Catalog {
       const clear = options.length === 1 && (inSet || !set);
       return { match: options[0]!, problem: clear ? problem : problem === 'spelling' && options.length === 1 ? problem : 'several', options: options.slice(0, 200), ...(cards[0]!.lang !== 'en' ? { lang: cards[0]!.lang } : {}) };
     };
-    return of(exact.slice(0, 1), null) ?? of(this.near(r.name, 1), 'spelling') ?? { match: null, problem: 'missing', options: [] };
+    const like = exact.length ? [] : this.near(name, 1), found = of(exact.slice(0, 1), null) ?? of(like, 'spelling');
+    return (found && like.length ? { ...found, guessed: true } : found) ?? { match: null, problem: 'missing', options: [] };
   }
 
   /** Exact names in any language, also just the front of a double-faced card. */
-  private byName(name: string): { o: number; lang: string }[] {
+  private byName(name: string): { o: number; lang: string; kind: number }[] {
     const words = (name.match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
     if (!words) return [];
     const n = fold(name);
     return ['main', ...this.langs].flatMap((d) =>
       this.all<{ o: number; name: string; kind: number }>(`SELECT o.id o, ${d === 'main' ? 'o.name' : 'c.name'} name, o.kind FROM main.oracle o ${d === 'main' ? '' : `JOIN ${d}.card c ON c.o = o.id`} WHERE o.id IN (SELECT rowid FROM ${d}.fts WHERE fts MATCH ?) ORDER BY o.kind, o.rank`, [`name : "${words}"`])
-        .filter((x) => fold(x.name) === n || fold(x.name.split(' // ')[0]!) === n || fold(x.name.replace(' // ', '/')) === n).map((x) => ({ o: x.o, lang: d === 'main' ? 'en' : d })));
+        .filter((x) => fold(x.name) === n || fold(x.name.split(' // ')[0]!) === n || fold(x.name.replace(' // ', '/')) === n).map((x) => ({ o: x.o, lang: d === 'main' ? 'en' : d, kind: x.kind }))).sort((a, b) => a.kind - b.kind);
   }
 
   /** Card of every look, in the order of the scanner's file. */

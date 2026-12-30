@@ -231,6 +231,16 @@ describe('matching lists', () => {
     expect(look({ name: 'den mother' })).toMatchObject({ match: { name: 'Den Mother' }, problem: null });
     expect(look({ name: 'Thunder Bolt', setName: 'second set' })).toMatchObject({ match: { set: 'bbb', cn: '11' } });
   });
+  it('trusts set and number over a name with something behind it', () => {
+    expect(look({ set: 'aaa', cn: '10', name: 'Thunder Bolt (Borderless)' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: null });
+    expect(look({ set: 'aaa', cn: '10', name: 'Something in Klingon' })).toMatchObject({ match: { cn: '10' }, problem: 'spelling' });
+    expect(look({ name: 'Moss Fox Token' })).toMatchObject({ match: { name: 'Moss Fox' } });
+    expect(look({ name: 'Den Mother – protects the board', short: 'Den Mother' })).toMatchObject({ match: { name: 'Den Mother' }, problem: null });
+  });
+  it('says when a name was only similar, even if several printings fit', () => {
+    expect(look({ name: 'Thunder Blot' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: 'several', guessed: true });
+    expect(look({ name: 'Thunder Bolt' }).guessed).toBeUndefined();
+  });
   it('asks when it is not sure', () => {
     expect(look({ name: 'Thunder Bolt' })).toMatchObject({ problem: 'several', options: { length: 3 } });
     expect(look({ name: 'Den Mothre' })).toMatchObject({ match: { name: 'Den Mother' }, problem: 'spelling' });
