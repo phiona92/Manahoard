@@ -2,20 +2,22 @@ import { useLiveQuery } from './live.ts';
 import { ArrowRight, CameraOff, ChevronUp, Flashlight, Minus, Pencil, Plus, Settings2, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { create } from 'zustand';
 import type { Quad } from '../../scanner/image.ts';
 import { look as lookUp, versions } from '../data/client.ts';
 import type { Look, Versions } from '../data/client.ts';
 import { commit, db, openCollection, useCollection } from '../data/db.ts';
 import { imprint, oldImprint } from '../../scanner/imprint.ts';
 import { isBasic } from '../domain/decks.ts';
-import { choose, priceOf, settle, startFinish, sumUp, tierOf, unsettled } from '../domain/scans.ts';
+import { choose, fitFinish, priceOf, settle, startFinish, sumUp, tierOf, unsettled } from '../domain/scans.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import { UNSORTED, keyOf } from '../domain/stock.ts';
 import { euro, num, t } from '../i18n.ts';
-import { show, toast, up, usePrefs } from '../store.ts';
+import { layer, show, toast, up, usePrefs } from '../store.ts';
 import type { ScanPrefs } from '../store.ts';
 import { placeName } from './actions.ts';
 import { useScanner } from './camera.ts';
+import { Note, useMedia } from './controls.tsx';
 import { CheckResult, useVerdict } from './Check.tsx';
 import { labelShots } from './scanShots.ts';
 import { useSizes } from './gestures.ts';
@@ -35,9 +37,21 @@ import { beep, chime, hush, wake } from './sound.ts';
 
 export const setScan = (p: Partial<ScanPrefs>) => usePrefs.setState((s) => ({ scan: { ...s.scan, ...p } }));
 const KEPT_PHOTOS = 100;
+/** See the same words in styles.css. */
+const SIDE = '(orientation: landscape) and (min-width: 600px)';
 const NONE: ScanItem[] = [];
 
 export const patch = (x: ScanItem, p: Partial<ScanItem>) => db.scans.update(x.id!, p);
+/** One more or less than there are by now, however quickly it is tapped. */
+export const bump = (x: ScanItem, by: 1 | -1) => db.scans.where('id').equals(x.id!).modify((y) => { y.qty = Math.max(1, y.qty + by); });
+/** What was taken out of the pile last, with the way back. */
+const useGone = create<{ items: ScanItem[]; at: number }>(() => ({ items: [], at: 0 }));
+export async function discard(items: ScanItem[]) {
+  await db.scans.bulkDelete(items.map((x) => x.id!));
+  useGone.setState({ items, at: Date.now() });
+}
+/** How long ago a card may have been scanned to be taken for the one that lies there when the scanner opens. */
+const STILL_THERE = 10 * 60_000;
 
 /** An entry in the pile that belongs to a mark of the turbo scanner, and what was written there without a person. */
 interface Marked { id: number; look?: Look; wrote?: Pick<ScanItem, 'set' | 'cn' | 'lang' | 'finish'> }
@@ -67,7 +81,7 @@ export default function Scan({ check }: { check?: string }) {
   const { cards: prefer, prices, target, scan } = usePrefs();
   const places = useCollection((s) => s.places);
   // The check of a deck keeps its own pile, so the two never mix.
-  const pile = useLiveQuery(() => db.scans.orderBy('id').reverse().filter((x) => x.check === check).toArray(), [check]);
+  const pile = useLiveQuery(() => db.scans.orderBy('id').reverse().filter((x) => x.check === check && !x.used).toArray(), [check]);
   const [result, setResult] = useState(false);
   const [sorting, setSorting] = useState(false);
   const [list, setList] = useState(false);
@@ -81,15 +95,22 @@ export default function Scan({ check }: { check?: string }) {
   pileRef.current = pile;
   useEffect(() => { void openCollection(); addEventListener('pointerdown', wake); return () => { removeEventListener('pointerdown', wake); hush(); }; }, []);
   useEffect(() => { if (scan.sound) wake(); else hush(); }, [scan.sound]);
+  const gone = useGone();
+  useEffect(() => { if (!gone.items.length) return; const id = setTimeout(() => useGone.setState({ items: [] }), 7000); return () => clearTimeout(id); }, [gone]);
+  useEffect(() => () => useGone.setState({ items: [] }), []);
   const say = (s: string) => { setNote(s); setTimeout(() => setNote(''), 2200); };
 
+  /** Until the first card since opening. It may be the last one of the time before, still lying there. */
+  const first = useRef(true);
   const onCard = useCallback(async (p: Photo, repeat: boolean, read: Read) => {
     const now = pileRef.current ?? [], o = usePrefs.getState().scan;
     const last = now[0];
     const found = await lookUp(p.seen.look!, usePrefs.getState().cards);
     if (!found) return;
     // The same card again is either a second copy or just a hand that passed by. Only its owner knows.
-    if (repeat && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(); return; }
+    const lay = first.current && !!last && Date.now() - last.at < STILL_THERE;
+    first.current = false;
+    if ((repeat || lay) && last && last.name === found.name) { setAgain(last.id!); if (o.sound) beep(); return; }
     setAgain(null);
     const { print, open, lang, foil, r, tongue } = await refine(found, { ...choose(found.prints, o.set, now), lang: o.lang, foil: o.foil }, p.strip, read);
     const finish = startFinish(print.flags, foil);
@@ -110,6 +131,8 @@ export default function Scan({ check }: { check?: string }) {
 
   /** What the marks of the turbo scanner stand for. */
   const marks = useRef(new Map<number, Marked>());
+  /** Cards scanned shortly before the scanner was opened. The first look tells which of them still lie there. */
+  const lying = useRef<{ until: number; left: { id: number; name: string }[] } | null>(null);
   const onNews = useCallback(async (n: News) => {
     const { scan: o, cards: prefer, prices } = usePrefs.getState();
     // Something had no name yet, and now the scanner knows it. If a person was faster, their answer stays.
@@ -129,10 +152,13 @@ export default function Scan({ check }: { check?: string }) {
       await db.scans.delete(goes.id);
     }
     const base = { at: Date.now(), lang: o.lang, cond: 'NM' as const, ...(check ? { check } : {}) }, now = [...pileRef.current ?? []];
-    let tier: 0 | 1 | 2 | 3 = 0;
+    let tier: 0 | 1 | 2 | 3 = 0, again = 0;
     for (const f of n.fresh) {
       const look = marks.current.has(f.key) ? null : await lookUp(f.look, prefer);
       if (!look) continue;
+      const lies = lying.current ??= { until: Date.now() + 4000, left: now.flatMap((x) => (x.name && Date.now() - x.at < STILL_THERE ? Array.from({ length: x.qty }, () => ({ id: x.id!, name: x.name })) : [])) };
+      const same = Date.now() < lies.until ? lies.left.findIndex((x) => x.name === look.name) : -1;
+      if (same >= 0) { marks.current.set(f.key, { id: lies.left.splice(same, 1)[0]!.id }); again++; continue; }
       const { print, open: some } = choose(look.prints, o.set, now), finish = startFinish(print.flags, o.foil), open = some || (f.rival && print.set !== o.set);
       const x: ScanItem = { ...base, name: look.name, local: look.local, set: print.set, cn: print.cn, sid: print.sid, eur: print.eur, eurFoil: print.eurFoil, finish, qty: 1, open: open && !check };
       marks.current.set(f.key, { id: await db.scans.add(x), look, wrote: { set: x.set, cn: x.cn, lang: x.lang, finish } });
@@ -143,6 +169,7 @@ export default function Scan({ check }: { check?: string }) {
       const doubt = (await Promise.all(u.looks.map((l) => lookUp(l, prefer)))).flatMap((l) => { const p = l?.prints[0]; return l && p ? [{ name: l.name, local: l.local, set: p.set, cn: p.cn, sid: p.sid }] : []; });
       marks.current.set(u.key, { id: await db.scans.add({ ...base, name: '', local: null, set: '', cn: '', sid: '', eur: null, eurFoil: null, finish: 'nonfoil', qty: 1, open: false, doubt, line: u.photo }) });
     }
+    if (again) say(t(again === 1 ? 'stillThere1' : 'stillThere', { n: num(again) }));
     if (o.sound && tier) chime(tier);
     if (tier) navigator.vibrate?.(35);
   }, [check]);
@@ -168,8 +195,8 @@ export default function Scan({ check }: { check?: string }) {
     const m = marks.current.get(key), x = m?.look && pileRef.current?.find((y) => y.id === m.id);
     return !m?.look ? 0 : x && !x.open ? CLOSED : OPEN;
   }, []);
-  const layer = useRef<SVGSVGElement>(null);
-  const tb = useTurbo({ on: turbo && c.state === 'on', paused: halt, video: c.video, layer, onNews, onSmall, wanted, touch: c.touch });
+  const drawn = useRef<SVGSVGElement>(null);
+  const tb = useTurbo({ on: turbo, live: c.state === 'on', onStart: () => { marks.current.clear(); lying.current = null; }, paused: halt, video: c.video, layer: drawn, onNews, onSmall, wanted, touch: c.touch });
   const forget = () => { c.forget(); tb.forget(); marks.current.clear(); };
 
   useEffect(() => { if (c.state === 'asleep') hush(); }, [c.state]);
@@ -207,11 +234,14 @@ export default function Scan({ check }: { check?: string }) {
     if (p?.card && p.frame) { await db.shots.add({ at: Date.now(), card: p.card, line: p.line, frame: p.frame, info: { verdict: 'missed', score: p.seen.score, lead: p.seen.lead, hits: p.seen.hits, quad: p.quad.map((q) => [Math.round(q.x), Math.round(q.y)]), video: p.video, camera: p.camera, agent: navigator.userAgent } }).catch(() => undefined); say(t('missedSaved')); }
   };
 
-  const size = list ? 'list' : last && scan.slim ? 'slim' : 'full';
+  /** Lying on its side, the panel stands beside the picture instead of in front of it, and has room for everything. */
+  const side = useMedia(SIDE), size = list ? 'list' : last && scan.slim && !side ? 'slim' : 'full';
   const app = useRef<HTMLDivElement>(null), dock = useRef<HTMLElement>(null);
   const fold = () => { setAsk(false); setScan({ slim: true }); }, unfold = () => setScan({ slim: false }), toList = () => { setAsk(false); setList(true); };
-  const down = size === 'list' ? () => setList(false) : size === 'full' && last ? fold : undefined, larger = size === 'slim' ? unfold : size === 'full' && last ? toList : undefined;
-  const go = useSizes(dock, size, list, down, larger);
+  const down = side ? undefined : size === 'list' ? () => setList(false) : size === 'full' && last ? fold : undefined, larger = side ? undefined : size === 'slim' ? unfold : size === 'full' && last ? toList : undefined;
+  const glide = useSizes(dock, size, list, down, larger), go = side ? (f: () => void) => f() : glide;
+  // Going back closes the list first, not the scanner.
+  useEffect(() => (list ? layer(() => setList(false)) : undefined), [list]);
   // Without a single card there is no list to close either.
   useEffect(() => { if (pile && !pile.length) setList(false); }, [pile]);
   // The picture ends where the panel begins, so nothing the camera sees is hidden. The list covers it for a moment only.
@@ -225,7 +255,7 @@ export default function Scan({ check }: { check?: string }) {
   const count = verdict ? t('checkCount', { a: num(verdict.found), b: num(verdict.want) }) : total.cards === 1 ? t('oneCard') : t('nCards', { n: num(total.cards) });
   const about = verdict ? verdict.extra.length > 0 && t('checkOdd', { n: num(verdict.extra.reduce((n, x) => n + x.qty, 0)) }) : [prices && total.value > 0 && euro(total.value), unclear.length > 0 && t(doubts.length ? 'nUnclear' : 'nOpen', { n: num(unclear.length) })].filter(Boolean).join(', ');
   const goesTo = (x: ScanItem) => shareOf(x).map((s) => `${shareOf(x).length > 1 ? `${s.qty}× ` : ''}${placeName(places.get(s.to))}`).join(', ');
-  const question = last && again === last.id && <Again onAnswer={(yes) => { if (yes) void patch(last, { qty: last.qty + 1 }); setAgain(null); }} />;
+  const question = last && again === last.id && <Again onAnswer={(yes) => { if (yes) void bump(last, 1); setAgain(null); }} />;
   const wrong = odd && <span className="meta wrong">{t('notInDeck')}</span>;
 
   const q = c.seen?.quad;
@@ -236,7 +266,7 @@ export default function Scan({ check }: { check?: string }) {
     <div className="app scan" ref={app}>
       <div className="stage">
         <video ref={c.video} playsInline muted />
-        {c.state === 'on' && turbo && !list && tb.seen && <Marks ref={layer} seen={tb.seen} size={tb.size} of={(key) => pile?.find((x) => x.id === marks.current.get(key)?.id)} onPick={(x) => setEdit(x.id!)} />}
+        {c.state === 'on' && turbo && !list && tb.seen && <Marks ref={drawn} seen={tb.seen} size={tb.size} of={(key) => pile?.find((x) => x.id === marks.current.get(key)?.id)} onPick={(x) => setEdit(x.id!)} />}
         {c.state === 'on' && !turbo && !list && <svg viewBox={`0 0 ${c.size[0]} ${c.size[1]}`} preserveAspectRatio="xMidYMid slice" aria-hidden>{q && <path d={brackets(q, 1 / c.scale)} data-sure={c.seen?.sure || undefined} />}</svg>}
         {c.state === 'asleep' && <button className="asleep" onClick={() => { wake(); void c.resume(); }}><CameraOff aria-hidden /><b>{t('camAsleep')}</b><span>{t('camWake')}</span></button>}
         {flash > 0 && <span key={flash} className="flash" aria-hidden />}
@@ -256,8 +286,9 @@ export default function Scan({ check }: { check?: string }) {
         {(c.state === 'starting' || c.state === 'loading') && <p className="scan-hint">{t(c.state === 'loading' ? 'scanLoad' : 'camStart')}</p>}
         {c.trouble && <div className="scan-hint big" role="alert"><p>{t(c.trouble)}</p><button className="btn primary" onClick={() => void c.start(null)}>{t('retry')}</button></div>}
       </div>
+      {gone.items.length > 0 && <div className="toasts"><Note key={gone.at} act={{ text: t('undo'), go: () => { if (Date.now() - gone.at < 350) return; const back = gone.items; useGone.setState({ items: [] }); void db.scans.bulkPut(back); } }} onClose={() => useGone.setState({ items: [] })}>{gone.items.length === 1 ? t('outOfPile1', { c: gone.items[0]!.local || gone.items[0]!.name || t('unknownCard') }) : t('outOfPile', { n: num(gone.items.length) })}</Note></div>}
       <section className="dockbar" data-size={size} ref={dock}>
-        {last && <button className="grip" aria-expanded={size !== 'slim'} aria-label={t(size === 'slim' ? 'morePanel' : 'lessPanel')} onClick={() => go(size === 'slim' ? unfold : down!)} />}
+        {last && !side && <button className="grip" aria-expanded={size !== 'slim'} aria-label={t(size === 'slim' ? 'morePanel' : 'lessPanel')} onClick={() => go(size === 'slim' ? unfold : down!)} />}
         {size === 'slim' && last ? question || <button className="slim" onClick={() => go(unfold)}><CardArt sid={last.sid} name={last.local ?? last.name} type="" size="thumb" />
           <span>{auto ? <><b>→ {goesTo(last)}</b><span className="meta">{last.local ?? last.name}</span></> : <><b>{last.local ?? last.name}</b>{wrong || (last.open ? <span className="meta wrong">{t('whichOne')}</span> : <Meta x={last} prices={prices} />)}</>}</span>
           <span><b>{count}</b><span className="meta">{about}</span></span><ChevronUp aria-hidden /></button>
@@ -278,7 +309,7 @@ export default function Scan({ check }: { check?: string }) {
       {sorting && <SortDialog items={queue} scanned={queue.map((x) => x.id!)} onClose={() => setSorting(false)} onDone={async () => { await labelShots(items); show({ kind: 'all' }); }} />}
       {result && check && <CheckResult deck={check} items={items} onClose={() => setResult(false)} />}
       {editing && (editing.doubt ? <ScanDoubt key={editing.id} x={editing} prefer={prefer} onClose={shut} onNext={walk.current ? step : undefined} /> : <ScanEdit key={editing.id} x={editing} prefer={prefer} onClose={shut} onNext={walk.current ? step : undefined} />)}
-      {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await db.scans.bulkDelete((pile ?? []).map((x) => x.id!)); forget(); setMenu(false); }} count={pile?.length ?? 0} />}
+      {menu && <ScanMenu cam={c.cam} onCamera={(id) => { setScan({ camera: id }); void c.start(id); }} onClose={() => setMenu(false)} onClear={async () => { await discard(pile ?? []); forget(); setMenu(false); }} count={pile?.length ?? 0} />}
     </div>
   );
 }
@@ -326,25 +357,30 @@ function Destination({ x, shares }: { x: ScanItem; shares: Share[] }) {
 
 /** The same card again is either a second copy or a hand that passed by. */
 function Again({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
-  return <div className="quick ask"><span>{t('sameAgain')}</span><button className="btn" onClick={() => onAnswer(false)}>{t('no')}</button><button className="btn primary" onClick={() => onAnswer(true)}>{t('oneMore')}</button></div>;
+  const since = useRef(Date.now()), answer = (yes: boolean) => { if (Date.now() - since.current > 250) onAnswer(yes); };
+  return <div className="quick ask"><span>{t('sameAgain')}</span><button className="btn" onClick={() => answer(false)}>{t('no')}</button><button className="btn primary" onClick={() => answer(true)}>{t('oneMore')}</button></div>;
 }
 
 /** The card just scanned, with everything that is often wrong one tap away. Questions take the place of buttons, so the picture above never jumps. */
 function Last({ x, prefer, info, question, onEdit }: { x: ScanItem; prefer: string; info: ReactNode; question: ReactNode; onEdit: () => void }) {
   const [v, setV] = useState<Versions | null>(null);
-  useEffect(() => { let live = true; if (x.open) void versions(x.set, x.cn, prefer).then((r) => { if (live) setV(r); }); return () => { live = false; }; }, [x.open, x.set, x.cn, prefer]);
+  useEffect(() => { let live = true; void versions(x.set, x.cn, prefer).then((r) => { if (live) setV(r); }); return () => { live = false; }; }, [x.set, x.cn, prefer]);
+  const now = v?.prints.find((p) => p.set === x.set && p.cn === x.cn), other = x.finish === 'nonfoil' ? 'foil' : 'nonfoil';
+  /** A second tap right after the answer or the end of a card is meant for what was there before. */
+  const since = useRef(Date.now()), meant = () => Date.now() - since.current > 350;
+  useEffect(() => { since.current = Date.now(); }, [!!question]);
   const guess = (p: { set: string; cn: string }) => p.set === x.set && p.cn === x.cn;
   // The guess comes first, as only a few fit without scrolling.
   const same = (v?.prints.filter((p) => p.same) ?? []).sort((a, b) => Number(guess(b)) - Number(guess(a)));
   return (
     <div className="last">
       <button className="last-card" onClick={onEdit}><CardArt sid={x.sid} name={x.local ?? x.name} type="" size="thumb" /><span><b>{x.local ?? x.name}</b>{info}</span></button>
-      <span className="stepper"><button className="btn icon" aria-label={t('minus1')} onClick={() => void (x.qty > 1 ? patch(x, { qty: x.qty - 1 }) : db.scans.delete(x.id!))}><Minus /></button><output>{x.qty}</output><button className="btn icon" aria-label={t('plus1')} onClick={() => void patch(x, { qty: x.qty + 1 })}><Plus /></button></span>
+      <span className="stepper"><button className="btn icon" aria-label={t('minus1')} onClick={() => { if (x.qty > 1) void bump(x, -1); else if (meant()) void discard([x]); }}><Minus /></button><output>{x.qty}</output><button className="btn icon" aria-label={t('plus1')} onClick={() => void bump(x, 1)}><Plus /></button></span>
       {question || <div className="quick">
         <button className="btn" onClick={() => { const all = languages(), lang = all[(all.indexOf(x.lang) + 1) % all.length]!; void patch(x, { lang }); setScan({ lang }); }} aria-label={`${t('langs')}: ${x.lang.toUpperCase()}`}>{x.lang.toUpperCase()}</button>
-        <button className="btn" aria-pressed={x.finish === 'foil'} onClick={() => void patch(x, { finish: x.finish === 'foil' ? 'nonfoil' : 'foil' })}>{t('foil')}</button>
-        {x.open && same.length > 1 ? <div className="versions" role="radiogroup" aria-label={t('whichPrint')}>{same.map((p) => <button key={p.p} className="btn" role="radio" aria-checked={guess(p)} title={p.setName} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false })}><b>{p.set.toUpperCase()}</b><span>{same.filter((y) => y.set === p.set).length > 1 ? p.cn : p.released.slice(0, 4)}</span></button>)}</div>
-          : <button className="btn wide" onClick={onEdit}>{t('changeIt')}</button>}
+        <button className="btn" aria-pressed={x.finish === 'foil'} disabled={!!now && fitFinish(now.flags, other) !== other} onClick={() => void patch(x, { finish: other })}>{t('foil')}</button>
+        {x.open && same.length > 1 ? <div className="versions" role="radiogroup" aria-label={t('whichPrint')}>{same.map((p) => <button key={p.p} className="btn" role="radio" aria-checked={guess(p)} title={p.setName} onClick={() => void patch(x, { set: p.set, cn: p.cn, sid: p.sid, eur: p.eur, eurFoil: p.eurFoil, open: false, finish: fitFinish(p.flags, x.finish) })}><b>{p.set.toUpperCase()}</b><span>{same.filter((y) => y.set === p.set).length > 1 ? p.cn : p.released.slice(0, 4)}</span></button>)}</div>
+          : <button className="btn wide" onClick={() => { if (meant()) onEdit(); }}>{t('changeIt')}</button>}
       </div>}
     </div>
   );

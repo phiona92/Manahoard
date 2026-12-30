@@ -1,7 +1,7 @@
 import { ShoppingCart } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import { euro, num, t } from '../i18n.ts';
-import { show, usePrefs } from '../store.ts';
+import { open, show, usePrefs } from '../store.ts';
 import { copyText, errands, fetchCards, toBuy } from './deckActions.ts';
 import { placeName } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
@@ -43,7 +43,7 @@ export function ListsPage() {
     <Page>
       <PageTitle>{t('pullList')}</PageTitle>
       {some ? <div className="two-cols"><section className="panel"><p className="soft">{t('pullHint')}</p><PullList /></section><section className="panel"><BuyList /></section></div>
-        : <div className="empty"><p><b>{t('noLists')}</b></p><p>{t('noListsHint')}</p>{[...places.values()].filter((l) => l.kind === 'deck').slice(0, 3).map((l) => <button key={l.id} className="btn" onClick={() => show({ kind: 'place', id: l.id })}>{l.name}</button>)}</div>}
+        : <div className="empty"><p><b>{t('noLists')}</b></p><p>{t('noListsHint')}</p>{[...places.values()].filter((l) => l.kind === 'deck').slice(0, 3).map((l) => <button key={l.id} className="btn" onClick={() => show({ kind: 'place', id: l.id })}>{l.name}</button>)}<button className="btn primary" onClick={() => open({ type: 'location', kind: 'deck' })}>{t('newDeck')}</button></div>}
     </Page>
   );
 }

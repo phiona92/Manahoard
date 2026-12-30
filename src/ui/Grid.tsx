@@ -1,13 +1,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { ownedRows, rows } from '../data/client.ts';
 import type { Found, OwnedFound, OwnedRow, Row } from '../data/catalog.ts';
 import type { Tile } from '../domain/stock.ts';
 import { stylesOf } from '../data/schema.ts';
 import { euro, t } from '../i18n.ts';
-import { usePrefs } from '../store.ts';
+import { PHONE, usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
+import { useMedia } from './controls.tsx';
 import { OwnedTile } from './OwnedTile.tsx';
 import { useHere, useKeptScroll } from './Pages.tsx';
 
@@ -28,11 +29,11 @@ function Virtual<R>({ count, of, at, shape, load, children }: { count: number; /
     return () => o.disconnect();
   }, []);
 
-  const phone = width < 600;
+  const phone = useMedia(PHONE) || width < 600;
   const gap = phone ? 6 : shape.gap;
   const pad = phone ? 14 : 24;
   const inner = Math.max(0, width - 2 * pad);
-  const cols = phone ? 3 : Math.max(2, Math.floor((inner + gap) / (shape.min + gap)));
+  const cols = phone ? Math.max(3, Math.floor(inner / 124)) : Math.max(2, Math.floor((inner + gap) / (shape.min + gap)));
   const cell: Cell = { w: (inner - gap * (cols - 1)) / cols, phone };
   const rowH = Math.round(shape.height(cell));
   const v = useVirtualizer({ count: Math.ceil(count / cols), getScrollElement: () => box.current, estimateSize: () => rowH, overscan: 3 });
@@ -105,12 +106,13 @@ const OWNED: Shape = { min: 216, gap: 0, height: ({ w, phone }) => ((phone ? w -
 
 export function OwnedGrid({ at, found, tiles, place }: { at: string; found: OwnedFound; tiles: Map<string, Tile>; place: string | null }) {
   const [load] = useState(() => new WeakMap<OwnedFound, (a: number, b: number) => Promise<(OwnedRow | null)[]>>());
+  const piles = useMemo(() => found.piles && new Set(found.piles), [found]);
   if (!load.has(found)) load.set(found, (a, b) => ownedRows(found.tiles.slice(a, b).map((id) => found.groups?.[id]?.tiles[0] ?? id)));
   return (
     <Virtual<OwnedRow | null> at={at} count={found.tiles.length} of={found} shape={OWNED} load={load.get(found)!}>
       {(i, r, cell) => {
         const tile = tiles.get(found.tiles[i]!);
-        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} cell={cell} order={found.tiles} /> : null;
+        return tile ? <OwnedTile key={tile.id} tile={tile} row={r ?? undefined} group={found.groups?.[tile.id]} place={place} piles={piles} cell={cell} order={found.tiles} /> : null;
       }}
     </Virtual>
   );

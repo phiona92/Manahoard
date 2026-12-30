@@ -35,7 +35,8 @@ describe('who gets which card', () => {
   it('offers what lies unlisted in another deck, and names what does not belong', () => {
     const a = run([...list('A', ['Ring']), ...list('B', ['Bolt'])], own(['Ring', 'B', 2], ['Bolt', 'B']), places(deck('A'), deck('B')));
     expect(row(a, 'A', 'Ring')).toEqual([0, ['1 B'], [], 0]);
-    expect(a.decks.get('B')!.extra.map((x) => [x.stack.name, x.qty])).toEqual([['Ring', 1]]);
+    // Both lie there without being listed, even if one of them is promised to the other deck.
+    expect(a.decks.get('B')!.extra.map((x) => [x.stack.name, x.qty])).toEqual([['Ring', 2]]);
   });
   it('does not call a copy busy that it already offers', () => {
     const a = run([...list('A', ['Ring', 2]), ...list('B', ['Bolt'])], own(['Ring', 'B'], ['Bolt', 'B']), places(deck('A'), deck('B')));

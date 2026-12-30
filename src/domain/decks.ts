@@ -25,7 +25,7 @@ export const byRank = (a: Location, b: Location) => (a.rank ?? 1e9) - (b.rank ??
 export interface Pull { stack: Stack; qty: number }
 export interface Row {
   slot: Slot;
-  /** Lying in the deck. */ here: number;
+  /** Lying in the deck. */ here: number; /** The copies meant by that. */ lies: Pull[];
   /** Basic lands nobody keeps track of; taken as given. */ basic: number;
   /** Free elsewhere and set aside for this deck. */ pulls: Pull[];
   /** Owned, but busy: needed by another deck or lent. */ busy: { loc: string; qty: number }[];
@@ -76,10 +76,12 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
   for (const d of decks) {
     const list = (lists.get(d.id) ?? []).sort((a, b) => BOARDS.indexOf(a.board) - BOARDS.indexOf(b.board) || a.name.localeCompare(b.name));
     states.set(d.id, {
-      rows: list.map((x) => ({ slot: x, here: x.board === 'maybe' ? 0 : sum(take(d, x, x.qty, (c) => c.s.loc === d.id)), basic: 0, pulls: [], busy: [], missing: 0 })),
+      rows: list.map((x) => { const lies = x.board === 'maybe' ? [] : take(d, x, x.qty, (c) => c.s.loc === d.id); return { slot: x, here: sum(lies), lies, basic: 0, pulls: [], busy: [], missing: 0 }; }),
       extra: [], want: 0, here: 0, basic: 0, free: 0, busy: 0, missing: 0,
     });
   }
+  // What a list does not ask for is still in the deck, even if another deck is promised it below.
+  for (const list of pool.values()) for (const c of list) if (c.kind === 'deck' && c.left > 0 && lists.has(c.s.loc)) states.get(c.s.loc)?.extra.push({ stack: c.s, qty: c.left });
   // 2. Free copies go to the decks in their order; so do cards another deck holds without listing them.
   for (const d of decks) for (const r of states.get(d.id)!.rows) {
     if (r.slot.board === 'maybe') continue;
@@ -119,7 +121,6 @@ export function allocate(slots: Slot[], stock: Iterable<Stack>, places: Map<stri
   }
   const short = new Set<string>();
   for (const [name, n] of wanted) { const own = (pool.get(name) ?? []).reduce((k, c) => k + c.s.qty, 0); if (own > 0 && n > own) short.add(name); }
-  for (const list of pool.values()) for (const c of list) if (c.kind === 'deck' && c.left > 0 && lists.has(c.s.loc)) states.get(c.s.loc)?.extra.push({ stack: c.s, qty: c.left });
   return { decks: states, planned, short };
 }
 
@@ -134,9 +135,9 @@ export function unlisted(deck: string, st: DeckState | undefined, stock: Iterabl
 /** What a deck shows: the lines of its list or, without one, the cards that lie in it. */
 export function rowsOf(deck: string, st: DeckState | undefined, stock: Iterable<Stack>): Row[] {
   if (st?.rows.length) return st.rows;
-  const by = new Map<string, number>();
-  for (const s of lyingIn(deck, stock)) by.set(nameOf(s), (by.get(nameOf(s)) ?? 0) + s.qty);
-  return [...by].map(([name, qty]) => ({ slot: { ...slot(deck, 'main', name, qty), at: '' }, here: qty, basic: 0, pulls: [], busy: [], missing: 0 }));
+  const by = new Map<string, Pull[]>();
+  for (const s of lyingIn(deck, stock)) by.set(nameOf(s), [...(by.get(nameOf(s)) ?? []), { stack: s, qty: s.qty }]);
+  return [...by].map(([name, lies]) => { const qty = lies.reduce((n, x) => n + x.qty, 0); return { slot: { ...slot(deck, 'main', name, qty), at: '' }, here: qty, lies, basic: 0, pulls: [], busy: [], missing: 0 }; });
 }
 
 /** The printing to show for a line of a list: one that lies in the deck, else one from elsewhere in the collection, else the one the list names. */

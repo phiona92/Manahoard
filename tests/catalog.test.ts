@@ -85,6 +85,28 @@ describe('search', () => {
     expect(names('set:aaa is:foil')).toEqual([]);
     expect(names('-set:bbb t:creature')).toEqual(['Den Mother']);
   });
+  it('joins two filters with "or", and leaves the word alone in names', () => {
+    expect(names('t:instant or is:commander').sort()).toEqual(['Den Mother', 'Thunder Bolt']);
+    expect(names('t:instant oder is:commander c:g')).toEqual(['Den Mother']);
+    expect(names('bolt OR crane').sort()).toEqual(['Paper Crane', 'Thunder Bolt']);
+    expect(names('t:instant or set:zzz')).toEqual(['Thunder Bolt']);
+    expect(names('bolt or crane')).toEqual([]);
+  });
+  it('knows years, power and toughness', () => {
+    expect(names('t:instant jahr:2020')).toEqual(['Thunder Bolt']);
+    expect(names('t:instant year<2000')).toEqual([]);
+    expect(names('t:token stärke>=1 widerstand=1')).toEqual(['Moss Fox']);
+    expect(names('t:token pow>1')).toEqual([]);
+    // Cards without power are neither weak nor strong.
+    expect(names('t:instant pow<5')).toEqual([]);
+  });
+  it('tells symbols from letters', () => { expect(names('o:"{T}"')).toEqual([]); expect(names('o:+1/+1')).toEqual([]); });
+  it('takes an unknown filter for a name first', () => expect(c.search('paper:crane', 'en')).toMatchObject({ ids: [expect.any(Number)], unknown: [] }));
+  it('denies versions one by one within a set', () => {
+    const at = (q: string) => c.search(q, 'en', { each: true }).ids.length;
+    expect(at('bolt -is:foil') + at('bolt is:foil')).toBe(at('bolt'));
+    expect(names('bolt -is:foil')).toEqual([]);
+  });
   it('hides tokens unless asked and cards that only exist on screens', () => {
     expect(names('')).not.toContain('Moss Fox');
     expect(names('t:token')).toEqual(['Moss Fox']);
@@ -161,7 +183,7 @@ describe('own cards', () => {
   const tile = (id: string, x: Partial<OwnedTile> = {}): OwnedTile => ({ id, set: 'aaa', cn: '10', lang: 'en', finish: 'nonfoil', qty: 1, added: '1', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }], ...x });
   const find = (q: string, place: string | null = null, sort: Sort = 'added', desc = orderBy(sort).desc) => c.searchOwned(q, place, { by: sort, desc }, 'en');
   beforeAll(() => c.setOwned([
-    tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }, { loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2, planned: 0 }] }),
+    tile('bolt', { qty: 3, added: '3', stacks: [{ loc: 'box', place: 'Röte Box', kind: 'box', code: '', cond: 'NM', traits: '', qty: 1, planned: 0 }, { key: 'bolt-d', loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'PL', traits: '', qty: 2, planned: 0 }] }),
     tile('foil', { finish: 'foil', lang: 'de', added: '2', stacks: [{ loc: 'd', place: 'Foxes', kind: 'deck', code: 'FO', cond: 'NM', traits: 'proxy', qty: 1, planned: 0 }] }),
     tile('lost', { set: 'zzz', cn: '99', name: 'Gone From Catalogue' }),
   ]));
@@ -169,7 +191,8 @@ describe('own cards', () => {
     expect(find('').tiles).toEqual(['bolt', 'foil', 'lost']);
     expect(find('donnerschlag').tiles).toEqual(['bolt', 'foil']);
     expect(find('frei:ja').tiles).toEqual(['bolt', 'lost']);
-    expect(find('frei:nein').tiles).toEqual(['foil']);
+    // Two of the three bolts are not free, for they lie in a deck.
+    expect(find('frei:nein')).toMatchObject({ tiles: ['bolt', 'foil'], cards: 3 });
     expect(find('in:fo').tiles).toEqual(['bolt', 'foil']);
     expect(find('ort:"rote box"').tiles).toEqual(['bolt', 'lost']);
     expect(find('menge>2').tiles).toEqual(['bolt']);
@@ -180,6 +203,17 @@ describe('own cards', () => {
     expect(find('Tunder Bolt').tiles).toEqual(['bolt', 'foil']);
     expect(c.search('frei:ja', 'en').unknown).toEqual(['frei:ja']);
   });
+  it('asks one and the same pile for place, condition and number', () => {
+    expect(find('zustand:pl', 'box').tiles).toEqual([]);
+    expect(find('menge>=2', 'box').tiles).toEqual([]);
+    expect(find('zustand:pl')).toMatchObject({ tiles: ['bolt'], cards: 2, piles: ['bolt-d'] });
+    expect(find('in:fo -zustand:nm').tiles).toEqual(['bolt']);
+    expect(find('').piles).toBeNull();
+    // Stacked by name, all versions of a card count together.
+    expect(c.searchOwned('menge>=4', null, { by: 'added', desc: true }, 'en', true)).toMatchObject({ cards: 4 });
+    expect(find('menge>=4').tiles).toEqual([]);
+  });
+  it('sorts by the name on the card, umlauts and all', () => expect(find('', null, 'name').tiles).toEqual(['foil', 'lost', 'bolt']));
   it('counts and values what is shown, but not proxies', () => {
     expect(find('')).toMatchObject({ cards: 5, value: 7.5 });
     expect(find('', 'd')).toMatchObject({ tiles: ['bolt', 'foil'], cards: 3, value: 5 });
@@ -230,6 +264,16 @@ describe('matching lists', () => {
     expect(look({ set: 'aaa', cn: '10', name: 'Donnerschlag' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: null, lang: 'de' });
     expect(look({ name: 'den mother' })).toMatchObject({ match: { name: 'Den Mother' }, problem: null });
     expect(look({ name: 'Thunder Bolt', setName: 'second set' })).toMatchObject({ match: { set: 'bbb', cn: '11' } });
+  });
+  it('trusts set and number over a name with something behind it', () => {
+    expect(look({ set: 'aaa', cn: '10', name: 'Thunder Bolt (Borderless)' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: null });
+    expect(look({ set: 'aaa', cn: '10', name: 'Something in Klingon' })).toMatchObject({ match: { cn: '10' }, problem: 'spelling' });
+    expect(look({ name: 'Moss Fox Token' })).toMatchObject({ match: { name: 'Moss Fox' } });
+    expect(look({ name: 'Den Mother – protects the board', short: 'Den Mother' })).toMatchObject({ match: { name: 'Den Mother' }, problem: null });
+  });
+  it('says when a name was only similar, even if several printings fit', () => {
+    expect(look({ name: 'Thunder Blot' })).toMatchObject({ match: { name: 'Thunder Bolt' }, problem: 'several', guessed: true });
+    expect(look({ name: 'Thunder Bolt' }).guessed).toBeUndefined();
   });
   it('asks when it is not sure', () => {
     expect(look({ name: 'Thunder Bolt' })).toMatchObject({ problem: 'several', options: { length: 3 } });

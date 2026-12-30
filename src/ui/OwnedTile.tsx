@@ -41,7 +41,7 @@ function Tabs({ stacks, places, max }: { stacks: Stack[]; places: Map<string, Lo
 }
 
 export function ScopeButton({ scope, qty, n }: { scope: Scope; qty: number; n: number }) {
-  return <button className="btn scope" disabled={qty < 2} onClick={() => nextScope(qty)} aria-label={t('scope', { n, m: qty })}>{scope === 'all' ? t('all') : scope}</button>;
+  return <button className="btn scope" disabled={qty < 2} onClick={() => nextScope(qty)} aria-label={`${scope === 'all' ? t('all') : scope}, ${t('scope', { n, m: qty })}`}>{scope === 'all' ? t('all') : scope}</button>;
 }
 
 /** Last known details, so a changed number does not make pictures blink. */
@@ -49,7 +49,7 @@ const seen = new Map<string, OwnedRow>();
 
 export interface Group { tiles: string[]; low: number | null; high: number | null }
 
-export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /** All tiles as shown, to mark a range. */ order: string[]; tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
+export function OwnedTile({ tile, row: fresh, place, piles, cell, group, order }: { /** Those that match the search; null for all. */ piles: ReadonlySet<string> | null; /** All tiles as shown, to mark a range. */ order: string[]; tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
   if (fresh) seen.set(tile.id, fresh);
   const row = fresh ?? seen.get(tile.id);
   const places = useCollection((s) => s.places);
@@ -61,11 +61,12 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
   const scope = useUi((s) => (s.tile === tile.id ? s.scope : 'all'));
   useUi((s) => (s.tile === tile.id ? s.pile : null));
   const name = row ? row.local ?? row.name : tile.name ?? '';
-  const stacks = place ? tile.stacks.filter((s) => s.loc === place) : tile.stacks;
+  const stacks = tile.stacks.filter((s) => (!place || s.loc === place) && (!piles || piles.has(s.key)));
   const qty = stacks.reduce((n, s) => n + s.qty, 0);
   const pick = on ? chosen() : null;
   const several = group && group.tiles.length > 1 ? group : null;
-  const price = several ? several.low === null ? null : several.low === several.high ? euro(several.low) : t('fromPrice', { p: euro(several.low) }) : row?.eur != null ? euro(row.eur) : null;
+  // A proxy is worth nothing, whatever the real card costs.
+  const price = stacks.length && stacks.every((s) => s.traits.includes('proxy')) ? t('proxy') : several ? several.low === null ? null : several.low === several.high ? euro(several.low) : t('fromPrice', { p: euro(several.low) }) : row?.eur != null ? euro(row.eur) : null;
   const w = cell.phone ? cell.w - 18 : Math.min(cell.w - 72, 160);
   const style = !several && row ? stylesOf(row.flags)[0] : undefined;
   const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : style ? t(`style_${style}`) : '';
@@ -83,8 +84,8 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
     <article className="owned" data-on={on || undefined} data-mark={mark || undefined}>
       {!cell.phone && <div className="rail" role="toolbar" aria-label={name}>{pick && <>
         <ScopeButton scope={scope} qty={pick.pile.qty} n={pick.n} />
-        <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={t('plus1')}>+1</button>
-        <button className="btn" onClick={() => void minusOne(pick.pile, name)} aria-label={t('minus1')}>−1</button>
+        <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={`+1, ${t('plus1')}`}>+1</button>
+        <button className="btn" onClick={() => void minusOne(pick.pile, name)} aria-label={`−1, ${t('minus1')}`}>−1</button>
         <button className="btn" onClick={() => open({ type: 'move', to: 'deck' })} aria-label={t('toDeck')}>{t('deckShort')}</button>
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}

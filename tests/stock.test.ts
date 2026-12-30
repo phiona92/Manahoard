@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Clock, timeOf } from '../src/domain/clock.ts';
-import { UNSORTED, change, copiesOf, copyOf, history, inverse, keyOf, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
+import { UNSORTED, change, conflicts, copiesOf, copyOf, history, inverse, keyOf, settle, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
 import type { Batch, Copy, Draft, Location, Move } from '../src/domain/stock.ts';
 
 const copy = (x: Partial<Copy> = {}): Copy => ({ set: 'aaa', cn: '1', lang: 'en', finish: 'nonfoil', cond: 'NM', traits: [], loc: 'box', ...x });
@@ -94,6 +94,13 @@ describe('undo and redo', () => {
     expect(ids([b('1'), b('2', 'undo', '1'), b('3')])).toEqual(['3', undefined]);
     expect(history([b('1'), b('2', 'undo', '1')]).redo!.label).toBe('1');
   });
+  it('lists what can be taken back, latest first', () => {
+    const b = (id: string, undoes?: string): Batch => ({ id, at: id, kind: undoes ? 'undo' : 'add', label: `step ${id}`, undoes });
+    const ids = (l: Batch[]) => history(l).steps.map((x) => [x.id, x.label, x.kind]);
+    expect(ids([b('1'), b('2'), b('3', '2')])).toEqual([['1', 'step 1', 'add']]);
+    // Done again, a step is carried by its redo, which holds the moves, and still says what it was.
+    expect(ids([b('1'), b('2'), b('3', '2'), b('4', '3')])).toEqual([['4', 'step 2', 'add'], ['1', 'step 1', 'add']]);
+  });
 });
 
 describe('clock', () => {
@@ -107,4 +114,26 @@ describe('clock', () => {
     c.see(new Clock('other', () => 9e12).next());
     expect(timeOf(c.next())).toBe(9e12);
   });
+});
+
+describe('the same cards moved on two devices', () => {
+  const at = (loc: string) => keyOf(copy({ loc })), qty = (m: Move[], loc: string) => stockOf(m).get(at(loc))?.qty ?? 0;
+  it('lie where their owner says', () => {
+    const both = moves(put(4), { qty: 4, from: at('box'), to: at('a') }, { qty: 4, from: at('box'), to: at('b') });
+    const [c] = conflicts(stockOf(both).values());
+    expect([c!.missing, c!.others.map((s) => s.loc)]).toEqual([4, ['a', 'b']]);
+    const after = [...both, ...moves(...settle(c!, at('b')))];
+    expect([qty(after, 'box'), qty(after, 'a'), qty(after, 'b'), conflicts(stockOf(after).values())]).toEqual([0, 0, 4, []]);
+  });
+  it('are still there or not, if only one place is left', () => {
+    const one = moves({ qty: 1, from: at('unsorted'), to: at('a') });
+    const [c] = conflicts(stockOf(one).values());
+    expect(total([...one, ...moves(...settle(c!, at('a')))])).toBe(1);
+    expect(stockOf([...one, ...moves(...settle(c!, null))]).size).toBe(0);
+  });
+  it('are never below zero afterwards', () => fc.assert(fc.property(fc.array(anyMove, { maxLength: 12 }), fc.nat(), (d, pick) => {
+    let all = moves(...d);
+    for (let i = 0; i < 40; i++) { const [c] = conflicts(stockOf(all).values()); if (!c) break; all = [...all, ...moves(...settle(c, c.others[pick % (c.others.length || 1)]?.key ?? null))]; }
+    expect(conflicts(stockOf(all).values())).toEqual([]);
+  })));
 });

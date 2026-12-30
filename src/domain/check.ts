@@ -40,6 +40,8 @@ export interface Repair { drafts: Draft[]; /** Printing, language or finish corr
  * the deck, the same card in the deck but recorded as another version, exactly so in a folder, and only
  * then it counts as new. What is left over in the deck goes to "unsorted", so no card is lost.
  */
+/** NM is what the scanner writes by itself; anything else was said by a person. */
+const seenAs = (x: Seen) => (x.cond !== 'NM' ? { cond: x.cond } : {});
 export function repair(seen: Seen[], deck: string, stock: Iterable<Stack>, places: Map<string, Location>, easy: boolean): Repair {
   const pool = [...stock].filter((s) => s.qty > 0).map((s) => ({ s, left: s.qty }));
   const inDeck = pool.filter((x) => x.s.loc === deck), loose = pool.filter((x) => x.s.loc !== deck && !['deck', 'lent'].includes(places.get(x.s.loc)?.kind ?? ''));
@@ -56,8 +58,8 @@ export function repair(seen: Seen[], deck: string, stock: Iterable<Stack>, place
     }
   };
   take(inDeck, same, () => undefined);
-  take(inDeck, (s, x) => s.name === x.name, (s, x, n) => { r.fixed += n; r.drafts.push(...change(s, n, { set: x.set, cn: x.cn, lang: x.lang, finish: x.finish })); });
-  take(loose, same, (s, _, n) => { r.moved += n; r.drafts.push(...change(s, n, { loc: deck })); });
+  take(inDeck, (s, x) => s.name === x.name, (s, x, n) => { r.fixed += n; r.drafts.push(...change(s, n, { set: x.set, cn: x.cn, lang: x.lang, finish: x.finish, ...seenAs(x) })); });
+  take(loose, same, (s, x, n) => { r.moved += n; r.drafts.push(...change(s, n, { loc: deck, ...seenAs(x) })); });
   for (const { x, left } of open) if (left > 0) { r.fresh += left; r.drafts.push({ qty: left, from: null, to: keyOf({ set: x.set, cn: x.cn, lang: x.lang, finish: x.finish, cond: x.cond, traits: [], loc: deck }), name: x.name }); }
   for (const p of inDeck) if (p.left > 0 && !(easy && isBasic(p.s.name ?? ''))) { r.out += p.left; r.drafts.push(...change(p.s, p.left, { loc: UNSORTED.id })); }
   return r;

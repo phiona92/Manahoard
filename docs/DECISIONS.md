@@ -288,6 +288,51 @@ Requested on 27 December 2026 as a second mode; the scanner for single cards sta
 - **Sync is always in sight at the bottom of the navigation,** level with the bar of actions, which now begins beside the navigation. It is not part of that bar, because the bar is missing in the catalogue and on lists. Below 1100 pixels, the entry is called “Sync” in German, too.
 - **A double click opens the details of an own card** on large screens (requested on 27 December 2026). A single click still selects at once, without waiting for a second one. The card stays selected. While marking and on the phone, nothing changes.
 
+### After the big test of 30 December 2026
+
+A test of the whole app with a collection of 3,236 cards found the following. Every fix has a test or was repeated in the browser.
+
+- **Undo asks the database, not the screen.** What was done last is looked up in the same transaction that takes it back. Before, two quick taps or a second tab took the same step back twice, and an undo right after a change hit the change before it.
+- **Steps that count from what is there wait for one another** (`inTurn`). “One more on the list” tapped twice is two more, not the same number twice.
+- **What changes nothing is no step.** `commit` drops entries of lists and places that say the same as before and returns null if nothing is left. Undo is only offered for what was really recorded.
+- **New folders, new names, settings of decks and their order are steps, too.** Putting cards into a new folder is one step together with the folder.
+- **A card that comes back through undo keeps the day it came,** and an import taken back leaves no price behind.
+- **Two devices that meet for the first time keep everything.** “Empty the collection” and “Restore” only ever applied to the devices that shared the collection then. If one of two had been emptied before, pairing used to empty the other as well. Now such a reset takes nothing away at the first meeting; what is older than the reset of the other side gets new times (`meet`). If both sides hold cards and one of them was reset, the user is asked, as with two different collections. A backup is saved before every first meeting.
+- **A backup is saved whenever a move of this device goes,** not only if there are fewer than before.
+- **If the browser cannot save, the app says so,** and dialogs stay open with what was typed.
+- **The pile of the scanner comes back with undo.** Its entries are set aside for a day without their photos instead of being deleted. Entries taken out by hand have an undo as well.
+- **The turbo scanner stays loaded while the camera sleeps or changes.** It knows the cards on the table. Before, it started counting at one again, so new cards were taken for old ones. After opening the scanner, cards that were scanned within the last ten minutes and still lie there are not counted again; the app says how many. In the normal mode, it asks.
+- **Only printed versions can be chosen.** With another printing, foil stays only if that printing exists in foil.
+- **Lying on its side, the panel of the scanner stands beside the picture,** so the whole card can be seen on tablets and phones.
+- **Set and number beat the name when a list is read.** Shops add “(Borderless)” or “Token” to names. The closest name used to win over the right set and number, and was accepted unasked. Only an exact name of another card outweighs them now. A name that was only similar is marked as `guessed` everywhere, also if several printings fit.
+- **A folder is only brought in line as far as the file is clear.** Lines that are left open keep cards of that name where they are. The dialog lists what would be taken away. A file with the lines left open is added, never matched.
+- **What a file says and the app does not understand is named:** unknown conditions and languages, and lines without a number of copies. Tables without a known heading are no longer taken for lists of names; the user says what the columns hold.
+- **Long lists are matched in parts,** with progress and a way to stop. Files are read in UTF-8, UTF-16 and the old Windows encoding.
+- **A list without headings can still have parts:** 99 and 1, 98 and 2 cards make a commander, 60 or more and up to 15 a sideboard. Anything else stays one list.
+- **Answers of assistants come in many shapes.** `plainLine` takes off bold print, links, numbers and boxes. The halves of an upgrade may stand in separate code blocks or in a table below some talk. A remark after a dash is cut off only if the whole line is no card. A dash before the names makes a list, not a minus.
+- **Every entry of a backup is checked before anything makes way for it.** Backups before big steps are counted apart from the daily ones and cannot push them out.
+- **One pile has to meet every wish of a search.** “Foil, German, in the red box” used to find cards of which one copy was foil and another German. Editing, pulling and taking out now only touch the piles that match, and the count says so.
+- **“or” joins its two neighbours.** Written small it only counts between two filters, because it is also part of card names. Year, power, toughness and `banned:` can be searched as well.
+- **An unknown word before a colon is looked for as a name first.** “Circle of Protection: Red” is a card, not a filter.
+- **Numbers are read as people write them:** 1.234,50 and 1,234.50 are the same. What is no number is marked instead of ignored.
+- **Taking cards out says which other decks want them** and can send them there. Every copy above the list counts as left over, even if another deck lacks it.
+- **Proxies have no price** on tiles, in the statistics or in the trend.
+- **Cards moved on two devices at once can be cleared up.** Below zero stays visible, as decided before, but now there is a note, and its dialog asks where the cards lie. The other place gives them back.
+- **Only the tab where someone asks for an update loads anew.** The others may hold a pasted list. If such a tab later misses a file of the old version, it loads anew by itself.
+- **Every file of the catalogue is kept as soon as it has arrived,** and without storage the catalogue still opens.
+- **“Delete everything” leaves the app itself in place.** With a second tab open, its service worker lived on without files and the app no longer started offline.
+- **Pairing holds together over tabs,** warns if the clock of a device is ten minutes off or more, and does not send again what the server found too large. The server now shows its time to web pages, so that warning needs the new server.
+- **A phone on its side uses the layout for phones,** with the tabs along the left edge. It used to get the one for large screens, where notes and filters left no height for the cards. The rule: at most 1,000 px wide and 500 px high.
+- **Between phone and wide screen, buttons at the top lose their words, never their place.** Importing used to vanish on tablets.
+- **From 1,100 px the filters stand beside the cards,** so one sees what a filter does.
+- **The note about data safety is one line,** the steps unfold.
+- **Pasted lists outlive their dialog** until they are used or the app starts anew, so closing it by accident costs nothing. No question before closing.
+- **Closing a dialog gives the focus back** to the button it came from.
+- **A search ends when another folder is opened,** on large screens as on phones.
+- **There is a history,** and any step can be taken back together with all that came after it. Taking back one from the middle would leave a state nobody ever saw.
+- **Another printing keeps what was chosen,** such as condition and number of copies.
+- **Missing type lines are put together from the words of other cards** (`pipeline/types.ts`). Held against 5,639 German lines that exist, 89 per cent come out the same letter by letter; the rest are old wordings such as “Beschwörung eines Zauberers”, where the new one is the better.
+
 ## Still to be checked
 
 - Swiping on the real iPhone, in the browser and installed: do the system gesture at the edge and our own gesture work cleanly side by side? Does nothing move twice when going back at the edge?

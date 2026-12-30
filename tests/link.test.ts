@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commit, db, deleteCollection, openCollection, snapshot, useCollection } from '../src/data/db.ts';
-import { endPairing, joinPairing, leavePairing, linkNow, relay, renewPairing, startPairing, useLink } from '../src/data/link.ts';
+import { endPairing, followTabs, joinPairing, leavePairing, linkNow, relay, renewPairing, startPairing, useLink } from '../src/data/link.ts';
 import { choose, disconnect, saved, useSync } from '../src/data/sync.ts';
 import { join, split } from '../src/domain/frames.ts';
 import { fromCode, gather, keysOf, learn, linkIn, news, seal, slices, toCode, unseal } from '../src/domain/link.ts';
@@ -108,6 +108,17 @@ describe('paired devices', () => {
     await p.sync();
     expect(p.cards()).toEqual(['1', '2', '3']);
     expect(state()).toEqual([true, null]);
+  });
+  it('go along when another tab pairs or leaves', async () => {
+    await add('1'); await startPairing();
+    const row = (await db.meta.get('link'))!;
+    const tab = followTabs();
+    // As another tab would do it: only the database knows.
+    await db.meta.delete('link');
+    await vi.waitFor(() => expect(useLink.getState().on).toBe(false));
+    await db.meta.put(row);
+    await vi.waitFor(() => expect([useLink.getState().on, useLink.getState().code]).toEqual([true, JSON.parse(row.value).code]));
+    tab.unsubscribe();
   });
   it('pass on something older that came in another way', async () => {
     await add('1'); await startPairing();

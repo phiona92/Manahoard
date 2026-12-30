@@ -32,6 +32,25 @@ export function merge(a: State, b: State): State {
   };
 }
 
+/**
+ * The first time two collections meet. Emptying one of them, or going back to a backup, was only meant for the devices
+ * that shared it then, so that takes nothing away on either side. What the other side would take for long gone gets new
+ * times from `next`, in the old order; the same entry on both sides counts as the other side has it.
+ */
+export function meet(here: State, there: State, next: () => string): State {
+  const { resetAt: _, ...mine } = here, gone = there.resetAt ?? '';
+  const old = [...new Set(PARTS.flatMap((k) => (mine[k] as Entry[]).flatMap((x) => (x.at <= gone ? [x.at] : []))))].sort();
+  if (!old.length) return merge(mine, there);
+  const stamps = new Map(old.map((at) => [at, next()]));
+  const ids = Object.fromEntries(PARTS.map((k) => [k, new Set((there[k] as Entry[]).map((x) => x.id))])) as Record<(typeof PARTS)[number], Set<string>>;
+  const fresh = <T extends Entry>(l: T[], known: (x: T) => boolean) => l.flatMap((x) => (x.at > gone ? [x] : known(x) ? [] : [{ ...x, at: stamps.get(x.at)! }]));
+  return merge({
+    // A step belongs together, so its moves follow what becomes of it.
+    moves: fresh(mine.moves, (m) => ids.moves.has(m.id) || ids.batches.has(m.batch)), batches: fresh(mine.batches, (b) => ids.batches.has(b.id)),
+    locations: fresh(mine.locations, (l) => ids.locations.has(l.id)), slots: fresh(mine.slots, (s) => ids.slots.has(s.id)),
+  }, there);
+}
+
 export const PARTS = ['moves', 'batches', 'locations', 'slots'] as const;
 export function same(a: State, b: State): boolean {
   return (a.resetAt ?? '') === (b.resetAt ?? '') && PARTS.every((k) => {
@@ -63,11 +82,16 @@ export function print(s: State): string {
   return n ? `${n.toString(36)}.${a.toString(36)}.${b.toString(36)}` : '';
 }
 
-/** Both hold cards and have nothing in common: perhaps the same cards entered twice, which only the user can tell. */
+/**
+ * Both hold cards, and only the user can tell what is meant: they have nothing in common, so perhaps the same cards were
+ * entered twice. Or one of the two was emptied or put back to a backup since they last had anything to do with each other.
+ */
 export function strangers(a: State, b: State): boolean {
   if (!a.moves.length || !b.moves.length) return false;
   const known = new Set(a.batches.map((x) => x.id));
-  return !b.batches.some((x) => known.has(x.id));
+  if (!b.batches.some((x) => known.has(x.id))) return true;
+  const kept = merge(a, b).moves.length;
+  return kept < merge({ ...a, resetAt: undefined }, { ...b, resetAt: undefined }).moves.length;
 }
 
 /**

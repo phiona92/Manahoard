@@ -1,7 +1,7 @@
 /** Read access to the card catalogue. Runs inside the worker and, for tests, in Node. */
 import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { asksCopies, dissimilar, fold, parse, trigrams } from '../domain/query.ts';
-import type { Cond, Param } from '../domain/query.ts';
+import type { Cond, Param, Parsed } from '../domain/query.ts';
 import { deniesLands, givesTurns } from '../domain/bracket.ts';
 import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
@@ -27,13 +27,14 @@ export interface Row {
 const byNumber = (d: 'ASC' | 'DESC') => `CAST(p.cn AS INTEGER) ${d}, length(p.cn) ${d}, p.cn ${d}`;
 
 /** What the catalogue is told about a tile of the collection. */
-export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number; /** Of these, set aside for decks. */ planned: number }[] }
+export interface OwnedTile { id: string; set: string; cn: string; lang: string; finish: string; qty: number; added: string; name?: string; stacks: { key?: string; loc: string; place: string; kind: string; code: string; cond: string; traits: string; qty: number; /** Of these, set aside for decks. */ planned: number }[] }
 /** Tiles are named by id: positions shift with every change, and a late answer would describe the wrong card. */
 export interface OwnedFound {
   tiles: string[];
   /** With `group`: the tiles behind each entry, the one to show first, and their cheapest and dearest price. */
   groups: Record<string, { tiles: string[]; low: number | null; high: number | null }> | null;
-  unknown: string[]; cards: number; value: number }
+  unknown: string[]; cards: number; value: number;
+  /** If the search asks for certain piles, such as a condition or a place: their keys. The others of a tile do not count. */ piles: string[] | null }
 /** Which cards of a deck match: tiles with a copy in it, and names of cards that are only on its list. */
 export interface DeckFound { tiles: string[]; names: string[]; unknown: string[] }
 export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null; flags: number }
@@ -55,6 +56,7 @@ export interface Line { id: string; o: number | null; p: number | null; name: st
 export interface Browse { set?: string; tokens?: boolean; /** Every version on its own instead of one per card. */ each?: boolean; order?: Order<CatalogSort> }
 export interface Found { /** Within a set: "set/number", several joined by "|" where one card stands for its versions. Tokens count from 1 again, so the number alone would be ambiguous. */ cns?: string[]; ids: number[]; prints: number[]; unknown: string[]; fuzzy: boolean }
 
+const compare = (a: number, op: string, b: number) => (op === '=' ? a === b : op === '!=' ? a !== b : op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b);
 const join = (c: Cond[]) => ({ sql: c.map((x) => x.sql).join(' AND '), args: c.flatMap((x) => x.args) });
 
 export class Catalog {
@@ -69,9 +71,12 @@ export class Catalog {
     this.load('main', core, patch && ((db) => applyCore(db, patch)));
     // eur(print, finish); without a finish, whichever is cheaper.
     this.db.createFunction('eur', (_: number, p: unknown, finish: unknown) => (p === null ? null : this.price(Number(p), finish as string | null)), { arity: 2, deterministic: false });
+    // SQLite itself knows capital letters only from A to Z, and no umlauts. Every name is folded once.
+    const folded = new Map<string, string>();
+    this.db.createFunction('fold', (_: number, x: unknown) => { if (typeof x !== 'string') return null; let y = folded.get(x); if (y === undefined) folded.set(x, y = fold(x).replace(/ \/\/ /g, ' ')); return y; }, { arity: 1, deterministic: true });
     this.db.exec(`ATTACH ':memory:' AS own;
       CREATE TABLE own.tile(i INTEGER PRIMARY KEY, id TEXT UNIQUE, p INTEGER, o INTEGER, lang TEXT, finish TEXT, qty INTEGER, added TEXT, name TEXT);
-      CREATE TABLE own.stack(i INTEGER, loc TEXT, place TEXT, kind TEXT, code TEXT, cond TEXT, traits TEXT, qty INTEGER, planned INTEGER);
+      CREATE TABLE own.stack(i INTEGER, loc TEXT, place TEXT, kind TEXT, code TEXT, cond TEXT, traits TEXT, qty INTEGER, planned INTEGER, k TEXT);
       CREATE INDEX own.stack_i ON stack(i);`);
   }
 
@@ -123,17 +128,26 @@ export class Catalog {
 
   /** All hits as bare numbers; the list fetches what it shows. */
   search(text: string, prefer: string, o: Browse = {}): Found {
-    const q = parse(text, this.langs), { set, tokens, each, order: { by: sort, desc } = orderBy(set ? 'number' : 'popular') } = o;
+    const q = parse(text, this.langs);
+    // Names have colons, too. What is no filter is looked for as a name before it is dropped.
+    if (q.unknown.some((x) => /[:=<>]/.test(x))) { const loose = this.find(text, parse(text, this.langs, false, { loose: true }), prefer, o); if (loose.ids.length && !loose.fuzzy) return loose; }
+    return this.find(text, q, prefer, o);
+  }
+  private find(text: string, q: Parsed, prefer: string, o: Browse): Found {
+    const { set, tokens, each, order: { by: sort, desc } = orderBy(set ? 'number' : 'popular') } = o;
     const conds = [...q.card];
     if (tokens) conds.push({ sql: 'o.kind = 1', args: [] });
     else if (!q.kinds) conds.push({ sql: 'o.kind = 0', args: [] });
     // Tokens have a set code of their own, but nobody thinks of them as another set.
     if (set) q.print.push(tokens ? { sql: 'p.set_ IN (?, ?)', args: [set, `t${set}`] } : { sql: 'p.set_ = ?', args: [set] });
+    // Of one set, or with every version on its own, what is not wanted is a matter of the print. Otherwise of the whole card.
+    const single = each || q.print.length > 0;
+    if (single) q.print.push(...q.without.map((c) => ({ sql: `NOT (${c.sql})`, args: c.args }))); else conds.push(...this.without(q.without));
     const print = join(q.print);
     const lang = this.langs.includes(prefer) ? prefer : null;
-    const n = q.name.toLowerCase(), like = n.replace(/[%_\\]/g, '\\$&');
+    const n = fold(q.name).replace(/ \/\/ /g, ' '), like = n.replace(/[%_\\]/g, '\\$&');
     const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
-    const byName = `${lang ? `ifnull(${lang}c.name, o.name)` : 'o.name'} COLLATE NOCASE`;
+    const byName = `fold(${lang ? `ifnull(${lang}c.name, o.name)` : 'o.name'})`;
     const d = desc ? 'DESC' : 'ASC', number = byNumber('ASC');
     const orders: Record<CatalogSort, string> = {
       // Rank 1 is the most popular. Cards without a rank or a price come last either way.
@@ -155,7 +169,7 @@ export class Catalog {
       return { ids: rows.map((x) => x[0]), prints: rows.map((x) => x[1]), ...(set ? { cns: rows.map((x) => x[2]) } : {}) };
     };
     const order = n
-      ? [`(${names.map((x) => `lower(${x}) IS ?`).join(' OR ')}) DESC`, `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC`, orders[sort]].join(', ')
+      ? [`(${names.map((x) => `fold(${x}) IS ?`).join(' OR ')}) DESC`, `(${names.map((x) => `ifnull(fold(${x}) LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC`, orders[sort]].join(', ')
       : orders[sort];
     const hits = run(conds, order, n ? [...names.map(() => n), ...names.map(() => `${like}%`)] : []);
     if (hits.ids.length || !n || q.name.length < 3) return { ...hits, unknown: q.unknown, fuzzy: false };
@@ -163,26 +177,27 @@ export class Catalog {
     // Nothing found: maybe a slip of the finger. Every other filter still applies.
     const near = this.near(q.name, 40);
     if (!near.length) return { ids: [], prints: [], unknown: q.unknown, fuzzy: false };
-    const rest = parse(this.withoutNames(text), this.langs), place = new Map(near.map((x, i) => [x.o, i]));
-    const allowed = run([...rest.card, { sql: q.kinds || tokens ? '1' : 'o.kind = 0', args: [] }, { sql: `o.id IN (${near.map((x) => x.o).join(',')})`, args: [] }], 'o.id');
+    const rest = parse(text, this.langs, false, { names: false }), place = new Map(near.map((x, i) => [x.o, i]));
+    const allowed = run([...rest.card, ...(single ? [] : this.without(rest.without)), { sql: q.kinds || tokens ? '1' : 'o.kind = 0', args: [] }, { sql: `o.id IN (${near.map((x) => x.o).join(',')})`, args: [] }], 'o.id');
     const at = allowed.ids.map((id, i) => ({ id, i })).sort((a, b) => place.get(a.id)! - place.get(b.id)! || a.i - b.i);
     return { ids: at.map((x) => x.id), prints: at.map((x) => allowed.prints[x.i]!), ...(allowed.cns ? { cns: at.map((x) => allowed.cns![x.i]!) } : {}), unknown: q.unknown, fuzzy: at.length > 0 };
   }
 
-  private withoutNames(text: string) {
-    return (text.match(/-?[\p{L}]+(?::|<=|>=|!=|=|<|>)(?:"[^"]*"?|[^\s"]+)/gu) ?? []).join(' ');
-  }
+  private without = (l: Cond[]): Cond[] => l.map((c) => ({ sql: `NOT EXISTS (SELECT 1 FROM main.print p WHERE p.o = o.id AND ${c.sql})`, args: c.args }));
 
   /** Names in any installed language that look like the given one, closest first. */
   near(name: string, limit = 10): { o: number; name: string; lang: string; off: number }[] {
+    // Longer than any card is called. It would take ages and find nothing.
+    if (name.length > 160) return [];
     const match = trigrams(name);
     if (!match) return [];
     const best = new Map<number, { o: number; name: string; lang: string; off: number }>();
     for (const d of ['main', ...this.langs]) {
-      const rows = this.all<{ o: number; name: string }>(
-        `SELECT t.o, c.name FROM (SELECT rowid o FROM ${d}.tri WHERE tri MATCH ? ORDER BY rank LIMIT 150) t JOIN ${d === 'main' ? 'main.oracle c ON c.id' : `${d}.card c ON c.o`} = t.o`, [match]);
+      const rows = this.all<{ o: number; name: string; kind: number }>(
+        `SELECT t.o, c.name, k.kind FROM (SELECT rowid o FROM ${d}.tri WHERE tri MATCH ? ORDER BY rank LIMIT 150) t JOIN ${d === 'main' ? 'main.oracle c ON c.id' : `${d}.card c ON c.o`} = t.o JOIN main.oracle k ON k.id = t.o`, [match]);
       for (const r of rows) {
-        const off = Math.min(...[r.name, ...r.name.split(' // ')].map((x) => dissimilar(name, x)));
+        // Art cards and other oddities carry the names of real cards and are hardly ever meant.
+        const off = Math.min(...[r.name, ...r.name.split(' // ')].map((x) => dissimilar(name, x))) + (r.kind === 2 ? 0.02 : 0);
         if (off <= 0.4 && off < (best.get(r.o)?.off ?? 1)) best.set(r.o, { ...r, lang: d === 'main' ? 'en' : d, off });
       }
     }
@@ -235,14 +250,14 @@ export class Catalog {
     this.db.exec('BEGIN; DELETE FROM own.tile; DELETE FROM own.stack;');
     const find = this.db.prepare('SELECT id, o FROM main.print WHERE set_ = ? AND cn = ?');
     const tile = this.db.prepare('INSERT INTO own.tile VALUES(?,?,?,?,?,?,?,?,?)');
-    const stack = this.db.prepare('INSERT INTO own.stack VALUES(?,?,?,?,?,?,?,?,?)');
+    const stack = this.db.prepare('INSERT INTO own.stack VALUES(?,?,?,?,?,?,?,?,?,?)');
     try {
       tiles.forEach((t, i) => {
         find.bind([t.set, t.cn]);
         const [p, o] = find.step() ? (find.get([]) as [number, number]) : [null, null];
         find.reset();
         tile.bind([i, t.id, p, o, t.lang, t.finish, t.qty, t.added, t.name ?? null]).stepReset();
-        for (const x of t.stacks) stack.bind([i, x.loc, fold(x.place), x.kind, x.code.toLowerCase(), x.cond, x.traits, x.qty, x.planned]).stepReset();
+        for (const x of t.stacks) stack.bind([i, x.loc, fold(x.place), x.kind, x.code.toLowerCase(), x.cond, x.traits, x.qty, x.planned, x.key ?? '']).stepReset();
       });
     } finally { for (const st of [find, tile, stack]) st.finalize(); this.db.exec('COMMIT'); }
   }
@@ -250,30 +265,42 @@ export class Catalog {
   /** `place` narrows to one location; its copies alone then count. */
   searchOwned(text: string, place: string | null, { by: sort, desc }: Order<Sort>, prefer: string, group = false): OwnedFound {
     const q = parse(text, this.langs, true);
-    const qty = place ? '(SELECT sum(y.qty) FROM own.stack y WHERE y.i = x.i AND y.loc = ?)' : 'x.qty';
+    // One pile has to meet all that is asked of piles, and only such piles count.
+    const mine = join([{ sql: 'y.i = x.i', args: [] }, ...(place ? [{ sql: 'y.loc = ?', args: [place] }] : []), ...q.stack]), some = !!place || q.stack.length > 0;
+    const qty = some ? `(SELECT sum(y.qty) FROM own.stack y WHERE ${mine.sql})` : 'x.qty';
     const n = fold(q.name);
-    const local = this.langs.includes(prefer) ? `ifnull(${prefer}c.name, ifnull(o.name, x.name))` : 'ifnull(o.name, x.name)';
+    // Sorted by the name that is shown, which is that of the card at hand.
+    const local = `CASE x.lang ${this.langs.map((l) => `WHEN '${l}' THEN ifnull(${l}c.name, o.name)`).join(' ')} WHEN '' THEN o.name ELSE ifnull(o.name, x.name) END`;
     const d = desc ? 'DESC' : 'ASC';
     const order: Record<Sort, string> = {
-      added: `x.added ${d}, x.i`, name: `${local} COLLATE NOCASE ${d}, p.set_`, value: `eur(p.id, x.finish) ${d} NULLS LAST, x.i`, qty: `n ${d}, x.i`,
+      added: `x.added ${d}, x.i`, name: `fold(${local}) ${d}, p.set_`, value: `eur(p.id, x.finish) ${d} NULLS LAST, x.i`, qty: `n ${d}, x.i`,
       set: `s.released ${d} NULLS LAST, p.set_, ${byNumber('ASC')}`, number: `p.set_ ${d} NULLS LAST, ${byNumber(d)}`,
     };
     const run = (conds: Cond[], first = '', firstArgs: Param[] = []) => {
-      const w = join(place ? [...conds, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }] : conds);
-      return this.db.selectArrays(`SELECT x.id, ${qty} n, eur(p.id, x.finish), (SELECT ifnull(sum(y.qty),0) FROM own.stack y WHERE y.i = x.i AND y.traits LIKE '%proxy%' ${place ? 'AND y.loc = ?' : ''}), x.o, x.lang = ?, p.ord FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o
+      const w = join(some ? [...conds, { sql: `EXISTS (SELECT 1 FROM own.stack y WHERE ${mine.sql})`, args: mine.args }] : conds);
+      return this.db.selectArrays(`SELECT x.id, ${qty} n, eur(p.id, x.finish), (SELECT ifnull(sum(y.qty),0) FROM own.stack y WHERE ${mine.sql} AND y.traits LIKE '%proxy%'), x.o, x.lang = ?, p.ord FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o
         LEFT JOIN main.sets s ON s.code = p.set_ ${this.langs.map((l) => `LEFT JOIN ${l}.card ${l}c ON ${l}c.o = x.o`).join(' ')}
-        ${w.sql && `WHERE ${w.sql}`} ORDER BY ${first} ${order[sort]}`, [...(place ? [place, place] : []), prefer, ...w.args, ...firstArgs]) as [string, number, number | null, number, number | null, number, number | null][];
+        ${w.sql && `WHERE ${w.sql}`} ORDER BY ${first} ${order[sort]}`, [...(some ? mine.args : []), ...mine.args, prefer, ...w.args, ...firstArgs]) as [string, number, number | null, number, number | null, number, number | null][];
     };
     const names = ['o.name', ...this.langs.map((l) => `${l}c.name`)];
-    let hits = run(q.card, n ? `(${names.map((x) => `ifnull(${x} LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC,` : '', n ? names.map(() => `${q.name.replace(/[%_\\]/g, '\\$&')}%`) : []);
+    const conds = [...q.card, ...q.without.map((c) => ({ sql: `NOT (${c.sql})`, args: c.args }))];
+    let hits = run(conds, n ? `(${names.map((x) => `ifnull(fold(${x}) LIKE ? ESCAPE '\\',0)`).join(' OR ')}) DESC,` : '', n ? names.map(() => `${n.replace(/[%_\\]/g, '\\$&')}%`) : []);
     if (!hits.length && q.name.length > 2) {
       const near = this.near(q.name, 60);
-      if (near.length) hits = run([...parse(this.withoutNames(text), this.langs, true).card, { sql: `x.o IN (${near.map((x) => x.o).join(',')})`, args: [] }]);
+      if (near.length) hits = run([...parse(text, this.langs, true, { names: false }).card, { sql: `x.o IN (${near.map((x) => x.o).join(',')})`, args: [] }]);
     }
+    if (q.qty.length) {
+      // With all versions of a card on one pile, that pile is counted.
+      const sums = new Map<string, number>(), key = (h: (typeof hits)[number]) => (group && h[4] !== null ? `o${h[4]}` : h[0]);
+      for (const h of hits) sums.set(key(h), (sums.get(key(h)) ?? 0) + h[1]);
+      hits = hits.filter((h) => q.qty.every((c) => compare(sums.get(key(h))!, c.op, c.n) !== c.neg));
+    }
+    const found = new Set(q.stack.length ? hits.map((h) => h[0]) : []);
+    const piles = q.stack.length ? (this.db.selectArrays(`SELECT x.id, y.k FROM own.tile x JOIN own.stack y ON y.i = x.i WHERE ${mine.sql}`, mine.args) as [string, string][]).flatMap(([id, k]) => (found.has(id) ? [k] : [])) : null;
     let cards = 0, value = 0;
     // Proxies are cards, but worth nothing.
     for (const [, k, eur, proxies] of hits) { cards += k; value += Math.max(0, k - proxies) * (eur ?? 0); }
-    if (!group) return { tiles: hits.map((x) => x[0]), groups: null, unknown: q.unknown, cards, value };
+    if (!group) return { tiles: hits.map((x) => x[0]), groups: null, unknown: q.unknown, cards, value, piles };
 
     const by = new Map<string, typeof hits>();
     for (const h of hits) { const id = h[4] === null ? h[0] : `name|${h[4]}`; const g = by.get(id); if (g) g.push(h); else by.set(id, [h]); }
@@ -287,24 +314,25 @@ export class Catalog {
       const shown = [...g].sort((a, b) => b[5] - a[5] || (a[6] ?? 1e9) - (b[6] ?? 1e9) || (a[0] < b[0] ? -1 : 1));
       groups[id] = { tiles: shown.map((h) => h[0]), low: eur.length ? Math.min(...eur) : null, high: eur.length ? Math.max(...eur) : null };
     }
-    return { tiles: entries.map(([id]) => id), groups, unknown: q.unknown, cards, value };
+    return { tiles: entries.map(([id]) => id), groups, unknown: q.unknown, cards, value, piles };
   }
 
   /** Cards of a deck that match. Copies lying in it are looked at as they are; for cards that are not there, by name in `away`, any printing will do. */
   searchDeck(text: string, place: string, away: string[]): DeckFound {
     const own = parse(text, this.langs, true), ids = this.exactly(away), at = new Map(away.flatMap((n): [number, string][] => { const o = ids(n); return o === null ? [] : [[o, n]]; }));
     const run = (words: string, near?: number[]) => {
-      const mine = join([...parse(words, this.langs, true).card, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }, ...(near ? [{ sql: `x.o IN (${near.join()})`, args: [] }] : [])]);
+      const m = parse(words, this.langs, true, { names: !near }), here = join([{ sql: 'y.i = x.i AND y.loc = ?', args: [place] }, ...m.stack]);
+      const mine = join([...m.card, ...m.without.map((c) => ({ sql: `NOT (${c.sql})`, args: c.args })), { sql: `EXISTS (SELECT 1 FROM own.stack y WHERE ${here.sql})`, args: here.args }, ...m.qty.map((c) => ({ sql: `${c.neg ? 'NOT ' : ''}((SELECT sum(y.qty) FROM own.stack y WHERE ${here.sql}) ${c.op} ?)`, args: [...here.args, c.n] })), ...(near ? [{ sql: `x.o IN (${near.join()})`, args: [] }] : [])]);
       const tiles = this.db.selectValues(`SELECT x.id FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o WHERE ${mine.sql}`, mine.args.length ? mine.args : undefined) as string[];
       const some = asksCopies(words) ? [] : [...at.keys()].filter((o) => !near || near.includes(o));
       if (!some.length) return { tiles, names: [] };
-      const q = parse(words, this.langs), print = join(q.print), card = join([...q.card, { sql: `o.id IN (${some.join()})`, args: [] }, ...(print.sql ? [{ sql: `EXISTS (SELECT 1 FROM main.print p WHERE p.o = o.id AND ${print.sql})`, args: print.args }] : [])]);
+      const q = parse(words, this.langs, false, { names: !near }), print = join(q.print), card = join([...q.card, ...this.without(q.without), { sql: `o.id IN (${some.join()})`, args: [] }, ...(print.sql ? [{ sql: `EXISTS (SELECT 1 FROM main.print p WHERE p.o = o.id AND ${print.sql})`, args: print.args }] : [])]);
       return { tiles, names: (this.db.selectValues(`SELECT o.id FROM main.oracle o WHERE ${card.sql}`, card.args.length ? card.args : undefined) as number[]).map((o) => at.get(o)!) };
     };
     let hits = run(text);
     if (!hits.tiles.length && !hits.names.length && own.name.length > 2) {
       const near = this.near(own.name, 60);
-      if (near.length) hits = run(this.withoutNames(text), near.map((x) => x.o));
+      if (near.length) hits = run(text, near.map((x) => x.o));
     }
     return { ...hits, unknown: own.unknown };
   }
@@ -409,13 +437,19 @@ export class Catalog {
         if (hit) return sure(hit.p, null, r.lang || db === 'main' ? undefined : db);
       }
     }
-    const set = r.set || (r.setName ? this.all<{ code: string }>('SELECT code FROM main.sets WHERE name = ? COLLATE NOCASE', [r.setName])[0]?.code ?? '' : '');
-    const exact = this.byName(r.name);
+    // The List goes by two codes, and some columns called "expansion" hold the code after all.
+    const set = (r.set === 'plist' ? 'plst' : r.set) || (r.setName ? this.all<{ code: string }>('SELECT code FROM main.sets WHERE name = ?1 COLLATE NOCASE OR code = lower(?1) LIMIT 1', [r.setName])[0]?.code ?? '' : '');
+    // Shops write the version behind the name: "(Borderless)", "Token". What follows a dash may be a remark, but the whole comes first.
+    const bare = r.name.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/\s+Token$/i, '').trim() || r.name;
+    let exact = this.byName(r.name), name = r.name;
+    if (!exact.length && bare !== r.name) { exact = this.byName(bare); name = bare; if (/\sToken\b/i.test(r.name)) exact.sort((a, b) => Number(b.kind === 1) - Number(a.kind === 1)); }
+    if (!exact.length && r.short) { exact = this.byName(r.short); if (exact.length) name = r.short; }
     // 2. Set and number, as long as the name does not contradict.
     if (set && r.cn) {
       const hit = this.print(set, r.cn);
       if (hit && (!r.name || exact.some((x) => x.o === hit.o))) return sure(hit.p, null, exact.find((x) => x.o === hit.o)?.lang);
-      if (hit && this.near(r.name, 20).some((x) => x.o === hit.o)) return sure(hit.p, 'spelling');
+      // A name nobody knows says less than set and number, unless it is that of another card.
+      if (hit && !exact.length) return sure(hit.p, 'spelling');
     }
     // 3. The name, first within the set.
     const of = (cards: { o: number; lang: string }[], problem: Resolved['problem']): Resolved | null => {
@@ -428,17 +462,18 @@ export class Catalog {
       const clear = options.length === 1 && (inSet || !set);
       return { match: options[0]!, problem: clear ? problem : problem === 'spelling' && options.length === 1 ? problem : 'several', options: options.slice(0, 200), ...(cards[0]!.lang !== 'en' ? { lang: cards[0]!.lang } : {}) };
     };
-    return of(exact.slice(0, 1), null) ?? of(this.near(r.name, 1), 'spelling') ?? { match: null, problem: 'missing', options: [] };
+    const like = exact.length ? [] : this.near(name, 1), found = of(exact.slice(0, 1), null) ?? of(like, 'spelling');
+    return (found && like.length ? { ...found, guessed: true } : found) ?? { match: null, problem: 'missing', options: [] };
   }
 
   /** Exact names in any language, also just the front of a double-faced card. */
-  private byName(name: string): { o: number; lang: string }[] {
+  private byName(name: string): { o: number; lang: string; kind: number }[] {
     const words = (name.match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
     if (!words) return [];
     const n = fold(name);
     return ['main', ...this.langs].flatMap((d) =>
       this.all<{ o: number; name: string; kind: number }>(`SELECT o.id o, ${d === 'main' ? 'o.name' : 'c.name'} name, o.kind FROM main.oracle o ${d === 'main' ? '' : `JOIN ${d}.card c ON c.o = o.id`} WHERE o.id IN (SELECT rowid FROM ${d}.fts WHERE fts MATCH ?) ORDER BY o.kind, o.rank`, [`name : "${words}"`])
-        .filter((x) => fold(x.name) === n || fold(x.name.split(' // ')[0]!) === n || fold(x.name.replace(' // ', '/')) === n).map((x) => ({ o: x.o, lang: d === 'main' ? 'en' : d })));
+        .filter((x) => fold(x.name) === n || fold(x.name.split(' // ')[0]!) === n || fold(x.name.replace(' // ', '/')) === n).map((x) => ({ o: x.o, lang: d === 'main' ? 'en' : d, kind: x.kind }))).sort((a, b) => a.kind - b.kind);
   }
 
   /** Card of every look, in the order of the scanner's file. */

@@ -22,7 +22,7 @@ Section 2 of the brief and the mockups in `design/` apply. Overboard will be ada
 - Touch targets are at least 44 px, even where the mockups show 34 to 40 px.
 - Small tiles carry at most three deck markers, otherwise two plus `+n`. A fourth would touch the copyright line on the phone.
 - The `×N` badge sticks out above the corner of the card, so that the mana cost stays readable.
-- On the phone, messages appear at the top, because the buttons for the next step are at the bottom.
+- Messages float right above the bar at the bottom, over nothing but cards, so they cover neither the search nor any button. Each of them can be closed. (Until 30 December 2026, they were at the top on the phone and hid the search.)
 
 **Tile and stack are not the same thing.** The brief equates the two, but the mockups show “4 in decks, 2 Red Box” and NM next to EX on one tile. In this plan: a tile combines all stacks with the same printing, language and finish, and the stacks appear as lines by place and condition. If a place is filtered, the tile counts only the copies there. `−1` takes from “Unsorted” first, then from free copies. The chosen stack is always visible in the bar and can be switched there.
 

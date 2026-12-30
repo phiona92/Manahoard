@@ -46,17 +46,18 @@ function sharpness({ rgba, w, h }: Strip): number {
  * Many cards at once. A worker looks for them as fast as it can, and in between this follows how the picture moves, so
  * the marks stick to their cards. `layer` is what the marks are drawn in; it is moved directly, without React.
  */
-export function useTurbo({ on, paused, video, layer, onNews, onSmall, wanted, touch }: { on: boolean; paused: boolean; video: RefObject<HTMLVideoElement | null>; layer: RefObject<SVGSVGElement | null>; onNews: (n: News) => Promise<void>; /** The small print of a card. Returns whether nothing is left to find out. */ onSmall: (s: Small) => Promise<boolean>; wanted: Wanted; touch: () => void }) {
+export function useTurbo({ on, live: running, onStart, paused, video, layer, onNews, onSmall, wanted, touch }: { on: boolean; /** The camera delivers pictures. */ live: boolean; /** The worker starts counting anew, so its numbers mean other cards. */ onStart: () => void; paused: boolean; video: RefObject<HTMLVideoElement | null>; layer: RefObject<SVGSVGElement | null>; onNews: (n: News) => Promise<void>; /** The small print of a card. Returns whether nothing is left to find out. */ onSmall: (s: Small) => Promise<boolean>; wanted: Wanted; touch: () => void }) {
   const [state, setState] = useState<'loading' | 'on' | 'none' | 'failed'>('loading');
   const [seen, setSeen] = useState<Glance | null>(null);
   const [size, setSize] = useState<[number, number]>([4, 3]);
   /** Seconds without a single card in sight, and whether cards are too small to tell their printing. */
   const [idle, setIdle] = useState(0), [far, setFar] = useState(false);
   const worker = useRef<Worker | null>(null);
-  const now = useRef({ paused, onNews, onSmall, wanted, touch });
-  now.current = { paused, onNews, onSmall, wanted, touch };
+  const now = useRef({ paused, onNews, onSmall, wanted, touch, onStart });
+  now.current = { paused, onNews, onSmall, wanted, touch, onStart };
 
   // Loaded when it is switched on, and gone again when it is switched off: it takes a few dozen megabytes.
+  // It stays while the camera sleeps or changes. It knows the cards on the table, so they are not counted again.
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -64,6 +65,7 @@ export function useTurbo({ on, paused, video, layer, onNews, onSmall, wanted, to
     void catalogReady().then(turboIndex).then((ix) => {
       if (!live) return;
       if (!ix) return setState('none');
+      now.current.onStart();
       const w = worker.current = new Worker(new URL('../data/turboWorker.ts', import.meta.url), { type: 'module' });
       w.onmessage = ({ data }: MessageEvent<FromTurbo>) => { if (live && data.type !== 'seen') setState(data.type === 'ready' ? 'on' : 'failed'); };
       w.onerror = () => { if (live) setState('failed'); };
@@ -74,7 +76,7 @@ export function useTurbo({ on, paused, video, layer, onNews, onSmall, wanted, to
 
   useEffect(() => {
     const w = worker.current, v = video.current;
-    if (!on || state !== 'on' || !w || !v) return;
+    if (!on || !running || state !== 'on' || !w || !v) return;
     let live = true, busy = false, sharp = false, quiet = 0, sent = 0, hope = Infinity, skip = false, fresh = false, found = performance.now(), before: Mat = UNIT, handle = 0;
     const follow = new Follow(), still = new Still(), work = canvas(2, 2), full = canvas(2, 2), tiny = canvas(2, 2);
     /** From the picture the worker has to the current one, and from the one whose marks are shown to that. Null if lost. */
@@ -169,8 +171,8 @@ export function useTurbo({ on, paused, video, layer, onNews, onSmall, wanted, to
     };
     w.addEventListener('message', hear);
     next();
-    return () => { live = false; w.removeEventListener('message', hear); if ('requestVideoFrameCallback' in v) v.cancelVideoFrameCallback(handle); else cancelAnimationFrame(handle); };
-  }, [on, state, video, layer]);
+    return () => { live = false; setSeen(null); w.removeEventListener('message', hear); if ('requestVideoFrameCallback' in v) v.cancelVideoFrameCallback(handle); else cancelAnimationFrame(handle); };
+  }, [on, running, state, video, layer]);
 
   const forget = useCallback(() => { worker.current?.postMessage({ type: 'forget' } satisfies ToTurbo); }, []);
   return { state, seen, size, idle, far, forget };

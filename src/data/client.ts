@@ -53,6 +53,18 @@ export const ownedRows = (ids: string[]) => call<(OwnedRow | null)[]>('ownedRows
 export const facts = (names: string[], prefer: string) => call<Facts[]>('facts', names, prefer);
 export const printInfo = (prints: [string, string][]) => call<(PrintInfo | null)[]>('printInfo', prints);
 export const resolve = (rows: Lookup[]) => call<Resolved[]>('resolve', rows);
+/** The same in parts, so that long lists show how far they are and can be stopped. Null once `go` says no. */
+export async function resolveAll(rows: Lookup[], go: (done: number) => boolean): Promise<Resolved[] | null> {
+  const out: Resolved[] = [];
+  // Names that are only similar take a hundred times longer, so the parts follow the clock.
+  for (let size = 50; out.length < rows.length;) {
+    if (!go(out.length)) return null;
+    const at = performance.now();
+    out.push(...await resolve(rows.slice(out.length, out.length + size)));
+    size = Math.min(1000, Math.max(5, Math.round((size * 300) / Math.max(20, performance.now() - at))));
+  }
+  return go(out.length) ? out : null;
+}
 export type Look = NonNullable<ReturnType<import('./catalog.ts').Catalog['look']>>;
 export const look = (id: number, prefer: string) => call<Look | null>('look', id, prefer);
 export type Versions = NonNullable<ReturnType<import('./catalog.ts').Catalog['versions']>>;

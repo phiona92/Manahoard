@@ -1,8 +1,8 @@
 import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
-import type { Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
-import { nameOf, rowsOf, slot } from '../domain/decks.ts';
-import type { SlotDraft } from '../domain/decks.ts';
-import { commit, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
+import type { Batch, Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
+import { rowsOf, slot } from '../domain/decks.ts';
+import type { Pull, SlotDraft } from '../domain/decks.ts';
+import { commit, inTurn, locationOf, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { ownedRows } from '../data/client.ts';
 import { open, toast, useUi } from '../store.ts';
@@ -19,10 +19,12 @@ export function tileOf(id: string | null): Tile | null {
 }
 
 export function chosen(): { tile: Tile; piles: Stack[]; pile: Stack; n: number } | null {
-  const { tile: id, pile: key, scope, view } = useUi.getState();
+  const { tile: id, pile: key, scope, view, piles: only } = useUi.getState();
   const tile = tileOf(id);
   if (!tile) return null;
-  const piles = view.kind === 'place' ? tile.stacks.filter((s) => s.loc === view.id) : tile.stacks;
+  const here = view.kind === 'place' ? tile.stacks.filter((s) => s.loc === view.id) : tile.stacks, fits = only && here.filter((s) => only.has(s.key));
+  // What was just changed may no longer match, but it stays chosen.
+  const piles = fits?.length ? [...fits, ...here.filter((s) => s.key === key && !only!.has(key))] : here;
   const pile = piles.find((s) => s.key === key) ?? piles[0];
   if (!pile) return null;
   return { tile, piles, pile, n: scope === 'all' ? Math.max(0, pile.qty) : Math.min(scope, Math.max(0, pile.qty)) };
@@ -38,19 +40,21 @@ export async function plusOne(s: Stack, label: string) {
 }
 export async function minusOne(s: Stack, label: string) {
   if (s.qty < 1) return;
-  await commit('remove', label, [{ qty: 1, from: s.key, to: null, name: s.name }]);
-  toast(t('removed', { n: 1, c: label }), true);
+  if (await commit('remove', label, [{ qty: 1, from: s.key, to: null, name: s.name }])) toast(t('removed', { n: 1, c: label }), true);
 }
-export async function moveTo(s: Stack, n: number, loc: string, place: string, label: string) {
-  await commit('move', label, change(s, n, { loc }));
+/** A place that already exists, or one that is made in the same step as the cards go there. */
+export type Goal = string | ReturnType<typeof locationOf>;
+const goalOf = (g: Goal) => (typeof g === 'string' ? { loc: g } : { loc: g.id, locations: [g] });
+export async function moveTo(s: Stack, n: number, goal: Goal, place: string, label: string) {
+  const { loc, locations } = goalOf(goal), step = await commit('move', label, change(s, n, { loc }), { locations });
   useUi.setState({ pile: null, scope: 'all' });
-  toast(t('moved', { n, c: label, p: place }), true);
+  if (step) toast(t('moved', { n, c: label, p: place }), true);
 }
 export async function edit(s: Stack, n: number, patch: Partial<Copy>, label: string) {
   const drafts = change(s, n, patch);
   if (!drafts.length) return;
   const to = copyOf(drafts[0]!.to!);
-  await commit('edit', label, drafts);
+  if (!await commit('edit', label, drafts)) return;
   // A tile for all printings stays the same tile, whatever its cards turn into.
   useUi.setState((u) => ({ tile: u.tile && u.groups[u.tile] ? u.tile : tileId(to), pile: drafts[0]!.to, scope: 'all' }));
   toast(t('changed', { n, c: label }), true);
@@ -63,58 +67,64 @@ function grown(loc: string, name: string | undefined, n: number): SlotDraft[] {
   const want = list.filter((s) => s.name === name).reduce((k, s) => k + s.qty, 0), old = list.find((s) => s.name === name && s.board === 'main');
   return here > want ? [slot(loc, 'main', name, (old?.qty ?? 0) + here - want, old?.pin)] : [];
 }
-export async function bringIn(s: Stack, n: number, loc: string, label: string) {
-  await commit('move', label, change(s, n, { loc }), { slots: grown(loc, s.name, n) });
-}
+export const bringIn = (s: Stack, n: number, loc: string, label: string) => inTurn(async () => {
+  // The copies meant when it was tapped may have gone with the tap before.
+  const now = useCollection.getState().stock.get(s.key), drafts = now ? change(now, n, { loc }) : [];
+  if (drafts.length) await commit('move', label, drafts, { slots: grown(loc, s.name, drafts[0]!.qty) });
+});
 
 /* ---------- several cards at once ---------- */
 
-/** All copies in a deck of the entries chosen on its list. */
-function picked(deck: string, picks: string[]): Stack[] {
-  const { decks, stock } = useCollection.getState(), names = new Set(rowsOf(deck, decks.decks.get(deck), stock.values()).filter((r) => picks.includes(r.slot.id) && r.slot.board !== 'maybe').map((r) => r.slot.name));
-  return [...stock.values()].filter((s) => s.loc === deck && s.qty > 0 && names.has(nameOf(s)));
+/** The copies in a deck that stand for the entries chosen on its list. The same card on another board keeps its own. */
+function picked(deck: string, picks: string[]): Pull[] {
+  const { decks, stock } = useCollection.getState(), out = new Map<string, Pull>();
+  for (const r of rowsOf(deck, decks.decks.get(deck), stock.values())) if (picks.includes(r.slot.id)) for (const { stack, qty } of r.lies) out.set(stack.key, { stack, qty: qty + (out.get(stack.key)?.qty ?? 0) });
+  return [...out.values()];
 }
 /** The copies behind the marked tiles: those in the open folder, or everywhere but in decks unless asked for. */
-export function marked(): { piles: Stack[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
-  const { marks, picks, view, markAll } = useUi.getState(), { places } = useCollection.getState();
+export function marked(): { piles: Pull[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
+  const { marks, picks, view, markAll, piles: only } = useUi.getState(), { places } = useCollection.getState();
   if (picks && view.kind === 'place') { const piles = picked(view.id, picks); return { piles, cards: piles.reduce((n, s) => n + s.qty, 0), bound: 0 }; }
-  const all = (marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id));
-  const isBound = (s: Stack) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
-  const sum = (l: Stack[]) => l.reduce((n, s) => n + s.qty, 0);
+  // Marked one by one and then as a pile of all versions, a card would be there twice. Of a filtered tile, only what matches is meant.
+  const all = [...new Map((marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).map((s) => [s.key, s])).values()].filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id) && (!only || only.has(s.key))).map((stack): Pull => ({ stack, qty: stack.qty }));
+  const isBound = ({ stack: s }: Pull) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
+  const sum = (l: Pull[]) => l.reduce((n, s) => n + s.qty, 0);
   const piles = markAll ? all : all.filter((s) => !isBound(s));
   return { piles, cards: sum(piles), bound: sum(all.filter(isBound)) };
 }
-async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n: string) => string) {
+async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n: string) => string, locations?: ReturnType<typeof locationOf>[]) {
   const n = drafts.reduce((k, d) => k + d.qty, 0);
   useUi.setState({ marks: null, markAll: false, picks: null });
   if (!n) return;
-  await commit(kind, cardsText(n), drafts);
-  toast(text(num(n)), true);
+  if (await commit(kind, cardsText(n), drafts, { locations })) toast(text(num(n)), true);
 }
-export const moveMany = (loc: string, place: string) => many('move', marked().piles.flatMap((s) => change(s, s.qty, { loc })), (n) => t('manyMoved', { n, p: place }));
-export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((s) => change(s, s.qty, patch)), (n) => t('manyChanged', { n }));
-export const removeMany = () => many('remove', marked().piles.map((s) => ({ qty: s.qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
+export const moveMany = (goal: Goal, place: string) => { const { loc, locations } = goalOf(goal); return many('move', marked().piles.flatMap((p) => change(p.stack, p.qty, { loc })), (n) => t('manyMoved', { n, p: place }), locations); };
+export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((p) => change(p.stack, p.qty, patch)), (n) => t('manyChanged', { n }));
+export const removeMany = () => many('remove', marked().piles.map(({ stack: s, qty }) => ({ qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
 
-export async function add(c: Copy, n: number, name: string, label: string) {
+export const add = (c: Copy, n: number, name: string, label: string) => inTurn(async () => {
   await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }], { slots: grown(c.loc, name, n) });
   toast(t('added', { n: num(n), c: label }), true);
-}
+});
 /** Opens the printing the pile consists of. */
 export async function openCard(s: Stack) {
   const [r] = await ownedRows([tileId(s)]);
   if (r?.o) open({ type: 'card', o: r.o, p: r.p! });
 }
+/** A step in a few words, such as "Added: Sol Ring". Some already say it themselves. */
+export function stepText(b: Batch): string {
+  const [p] = b.places ?? [], l = b.label;
+  if (b.kind === 'edit' && p && !p.before && !p.after.deleted) return t('step_made', { l });
+  if (p?.after.deleted) return t('step_gone', { l });
+  return l.includes(': ') || b.kind === 'undo' ? l : t(`step_${b.kind}`, { l });
+}
 export async function undo() {
-  const b = useCollection.getState().undo;
-  if (!b) return;
-  await dbUndo();
-  toast(t('undone', { l: b.label }), 'redo');
+  const b = await dbUndo();
+  if (b) toast(t('undone', { l: stepText(b) }), 'redo');
 }
 export async function redo() {
-  const b = useCollection.getState().redo;
-  if (!b) return;
-  await dbRedo();
-  toast(t('redone', { l: b.label }));
+  const b = await dbRedo();
+  if (b) toast(t('redone', { l: stepText(b) }));
 }
 
 /** Today, for file names. */

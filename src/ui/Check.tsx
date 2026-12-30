@@ -16,7 +16,7 @@ export function useVerdict(deck: string | undefined, items: ScanItem[]) {
   const { slots, stock } = useCollection(), easy = usePrefs((s) => s.basics);
   return useMemo(() => (deck ? compare(items, deck, slots, stock.values(), easy) : null), [deck, items, slots, stock, easy]);
 }
-export const clearCheck = async (deck: string) => { await db.scans.bulkDelete((await db.scans.toArray()).filter((x) => x.check === deck).map((x) => x.id!)); };
+export const clearCheck = async (deck: string) => { await db.scans.bulkDelete((await db.scans.toArray()).filter((x) => x.check === deck && !x.used).map((x) => x.id!)); };
 
 /** What the scan of a deck has shown, and one button to make the records match the table. */
 export function CheckResult({ deck, items, onClose }: { deck: string; items: ScanItem[]; onClose: () => void }) {

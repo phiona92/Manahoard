@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { sets } from '../data/client.ts';
 import { COLORS, FORMATS, RARITIES } from '../data/schema.ts';
 import { NO_FILTERS } from '../domain/filters.ts';
+import { readNumber } from '../domain/number.ts';
 import type { Filters } from '../domain/filters.ts';
 import { CONDITIONS, FINISHES } from '../domain/stock.ts';
 import { t } from '../i18n.ts';
@@ -21,11 +22,12 @@ const Chip = ({ on, set, children }: { on: boolean; set: () => void; children: R
 export function FilterPane({ own }: { own: boolean }) {
   const f = useUi((s) => s.filters);
   const set = (p: Partial<Filters>) => useUi.setState({ filters: { ...f, ...p } });
-  const range = (label: string, a: 'mvMin' | 'eurMin', b: 'mvMax' | 'eurMax', step: 'numeric' | 'decimal') => (
+  const odd = (s: string) => (s.trim() && readNumber(s) === null) || undefined;
+  const range = (label: string, a: 'mvMin' | 'eurMin' | 'yearMin' | 'powMin' | 'touMin', b: 'mvMax' | 'eurMax' | 'yearMax' | 'powMax' | 'touMax', step: 'numeric' | 'decimal') => (
     <Group label={label}><div className="range">
-      <input className="text" inputMode={step} value={f[a]} placeholder={t('from2')} aria-label={`${label}, ${t('from2')}`} onChange={(e) => set({ [a]: e.target.value })} />
+      <input className="text" inputMode={step} value={f[a]} aria-invalid={odd(f[a])} placeholder={t('from2')} aria-label={`${label}, ${t('from2')}`} onChange={(e) => set({ [a]: e.target.value })} />
       <span aria-hidden>–</span>
-      <input className="text" inputMode={step} value={f[b]} placeholder={t('upTo')} aria-label={`${label}, ${t('upTo')}`} onChange={(e) => set({ [b]: e.target.value })} />
+      <input className="text" inputMode={step} value={f[b]} aria-invalid={odd(f[b])} placeholder={t('upTo')} aria-label={`${label}, ${t('upTo')}`} onChange={(e) => set({ [b]: e.target.value })} />
     </div></Group>
   );
   return (
@@ -35,13 +37,16 @@ export function FilterPane({ own }: { own: boolean }) {
           {[...COLORS].map((l) => <Chip key={l} on={f.colors.includes(l.toLowerCase())} set={() => set({ colors: flip(f.colors.filter((c) => c !== 'c'), l.toLowerCase()) })}><span className="mana" data-c={l} aria-hidden>{l}</span>{t(l as Key)}</Chip>)}
           <Chip on={f.colors.includes('c')} set={() => set({ colors: f.colors.includes('c') ? [] : ['c'] })}><span className="mana" aria-hidden>C</span>{t('colourless')}</Chip>
         </div>
-        {f.colors.length > 0 && !f.colors.includes('c') && <div className="wrap">{(['any', 'exact', 'identity'] as const).map((m) => <Chip key={m} on={f.colorMode === m} set={() => set({ colorMode: m })}>{t(`mode_${m}`)}</Chip>)}</div>}
+        {f.colors.length > 0 && (f.colorMode === 'identity' || !f.colors.includes('c')) && <div className="wrap">{(['any', 'exact', 'identity'] as const).map((m) => <Chip key={m} on={f.colorMode === m} set={() => set({ colorMode: m })}>{t(`mode_${m}`)}</Chip>)}</div>}
       </Group>
       <Group label={t('type')} wide><div className="wrap">{TYPES.map((x) => <Chip key={x} on={f.types.includes(x)} set={() => set({ types: flip(f.types, x) })}>{t(x)}</Chip>)}</div></Group>
       <Group label={t('rules')}><input className="text" value={f.text} placeholder={t('rulesHint')} aria-label={t('rules')} onChange={(e) => set({ text: e.target.value })} /></Group>
       <Group label={t('set')}><SetPicker value={f.set} onPick={(v) => set({ set: v })} /></Group>
       {range(t('manaValue'), 'mvMin', 'mvMax', 'numeric')}
       {range(t('priceEur'), 'eurMin', 'eurMax', 'decimal')}
+      {range(t('year'), 'yearMin', 'yearMax', 'numeric')}
+      {range(t('powerN'), 'powMin', 'powMax', 'numeric')}
+      {range(t('toughN'), 'touMin', 'touMax', 'numeric')}
       <Group label={t('format')}><select value={f.format} aria-label={t('format')} onChange={(e) => set({ format: e.target.value })}><option value="">{t('any')}</option>{FORMATS.map((x) => <option key={x} value={x}>{x[0]!.toUpperCase() + x.slice(1)}</option>)}</select></Group>
       <Group label={t('rarity')}><div className="wrap">{(RARITIES.slice(0, 4) as ('common' | 'uncommon' | 'rare' | 'mythic')[]).map((x) => <Chip key={x} on={f.rarity.includes(x)} set={() => set({ rarity: flip(f.rarity, x) })}>{t(x)}</Chip>)}</div></Group>
       <Group label={t('version')}><select value={f.version} aria-label={t('version')} onChange={(e) => set({ version: e.target.value })}><option value="">{t('any')}</option><option value="plain">{t('plainOnes')}</option><option value="special">{t('specialOnes')}</option>{(['borderless', 'showcase', 'extended', 'retro', 'fullart', 'specialFoil', 'chase', 'serialized'] as const).map((x) => <option key={x} value={x.toLowerCase()}>{t(`style_${x}`)}</option>)}</select></Group>

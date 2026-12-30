@@ -18,13 +18,22 @@ export function sqlite(file: string): Store {
 export async function serve(o: Partial<Options> & { file?: string; port?: number; host?: string; origins?: string; /** Behind a proxy that names the real address. */ proxy?: boolean } = {}) {
   const hub = new Hub({ ...o, store: o.store ?? sqlite(o.file ?? ':memory:'), defaults: { daily: 1e9, ...o.defaults } });
   const server = createServer((q, a) => void (async () => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const c of q as AsyncIterable<Buffer>) { size += c.length; if (size > LIMITS.box + 1e5) { a.writeHead(413, { Connection: 'close' }).end(); q.destroy(); return; } chunks.push(c); }
     const headers = new Headers();
     for (const [k, v] of Object.entries(q.headers)) if (v !== undefined) headers.set(k, String(v));
-    const req = new Request(`http://${q.headers.host ?? 'localhost'}${q.url ?? '/'}`, { method: q.method, headers, ...(size ? { body: Buffer.concat(chunks) } : {}) });
-    const { answer, dress } = doorman(req, o.origins);
+    // Whoever compares addresses has to know the one people typed, not the one behind the proxy.
+    const scheme = o.proxy && String(q.headers['x-forwarded-proto'] ?? '').split(',').at(-1)?.trim() === 'https' ? 'https' : 'http';
+    const make = (body?: Buffer<ArrayBuffer>) => { try { return new Request(`${scheme}://${q.headers.host ?? 'localhost'}${q.url ?? '/'}`, { method: q.method, headers, ...(body ? { body } : {}) }); } catch { return null; } };
+    const head = make();
+    if (!head) { a.writeHead(400, { Connection: 'close' }).end(); return; }
+    const { answer, dress } = doorman(head, o.origins);
+    const chunks: Buffer<ArrayBuffer>[] = [];
+    let size = 0;
+    for await (const c of q as AsyncIterable<Buffer<ArrayBuffer>>) {
+      size += c.length;
+      if (size > LIMITS.box + 1e5) { const r = dress(Response.json({ why: 'big' }, { status: 413 })); a.writeHead(413, { ...Object.fromEntries(r.headers), Connection: 'close' }).end(await r.text()); q.resume(); return; }
+      chunks.push(c);
+    }
+    const req = size && q.method !== 'GET' && q.method !== 'HEAD' ? make(Buffer.concat(chunks))! : head;
     const address = (o.proxy && String(q.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim()) || (q.socket.remoteAddress ?? '');
     const r = dress(answer ?? await hub.handle(req, address));
     a.writeHead(r.status, Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()));

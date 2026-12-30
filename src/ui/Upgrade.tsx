@@ -9,8 +9,9 @@ import { deckSlots, read, readList } from '../domain/import.ts';
 import type { Wanted } from '../domain/import.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
-import { GONE, IN, STAY, arriving, difference, dropped, guess, halves, lacking, listAfter, outcome, planned, rowOf, sendOff, sizeOf, splitUpgrade, upgradeOf } from '../domain/upgrade.ts';
+import { GONE, IN, STAY, WANTED, arriving, difference, dropped, guess, halves, lacking, listAfter, outcome, planned, rowOf, sendOff, sizeOf, splitUpgrade, upgradeOf } from '../domain/upgrade.ts';
 import type { Halves, Item, Meaning } from '../domain/upgrade.ts';
+import { decode } from '../domain/text.ts';
 import { change } from '../domain/stock.ts';
 import { euro, many, num, t } from '../i18n.ts';
 import { close, peek, toast, usePrefs, useUi } from '../store.ts';
@@ -24,13 +25,13 @@ import { Status } from './DeckView.tsx';
 import { useFactsOf } from './useFacts.ts';
 
 /** Where cards go that leave a deck. */
-export function WherePick({ value, stay = true, onChange }: { value: string; /** Whether leaving them there makes sense, because something else changes. */ stay?: boolean; onChange: (to: string) => void }) {
+export function WherePick({ value, stay = true, wanted, onChange }: { /** Other decks want some of them. */ wanted?: boolean; value: string; /** Whether leaving them there makes sense, because something else changes. */ stay?: boolean; onChange: (to: string) => void }) {
   const places = useCollection((s) => s.places);
   const folders = [...places.values()].filter((p) => p.kind === 'box' || p.kind === 'binder').sort((a, b) => a.name.localeCompare(b.name));
   return (
     <label className="stack">{t('cardsGoTo')}<select value={value} onChange={(e) => onChange(e.target.value)}>
       {[UNSORTED, ...folders].map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}
-      {stay && <option value={STAY}>{t('staysThere')}</option>}<option value={GONE}>{t('leavesAll')}</option>
+      {wanted && <option value={WANTED}>{t('toWanting')}</option>}{stay && <option value={STAY}>{t('staysThere')}</option>}<option value={GONE}>{t('leavesAll')}</option>
     </select></label>);
 }
 
@@ -38,7 +39,7 @@ const sum = (l: { qty: number }[]) => l.reduce((n, x) => n + x.qty, 0);
 const times = (n: number) => (n > 1 ? `${num(n)}× ` : '');
 type Mode = 'plan' | 'paste' | 'in' | 'out';
 /** What came of a pasted list, so nothing goes missing unnoticed. */
-interface Note { lost: string[]; guessed: string[]; absent: string[] }
+interface Note { lost: string[]; guessed: string[]; absent: string[]; maybe?: Item[] }
 
 /** Plans an upgrade of a deck: reads lists, lets them be adjusted and puts them into effect. */
 export function UpgradeDialog({ id, paste }: { id: string; paste?: boolean }) {
@@ -51,7 +52,7 @@ export function UpgradeDialog({ id, paste }: { id: string; paste?: boolean }) {
   const back = mode === 'plan' || (mode === 'paste' && !some) ? undefined : () => setMode(some ? 'plan' : 'paste');
   const save = (add: Pick<Halves, 'ins' | 'outs'>, fresh = false) => commit('edit', t('upgradeFor', { d: l.name }), [], { slots: planned(id, plan, add, fresh) });
   const title = <>{t(mode === 'in' ? 'upPickIn' : mode === 'out' ? 'upPickOut' : 'upgrade')}<small>{l.name}</small></>;
-  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste list={list} planned={some} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent }); setMode('plan'); }} /></Modal>;
+  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste list={list} planned={some} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent, maybe: h.maybe }); setMode('plan'); }} /></Modal>;
   if (mode !== 'plan') return <Modal wide title={title} back={back} onClose={close}><Pick key={mode} side={mode} list={list} ins={plan.ins} outs={plan.outs} onPick={(x, name) => {
     const old = (mode === 'in' ? plan.ins : plan.outs).find((s) => s.name === x.name && s.board === x.board);
     void save({ ins: [], outs: [], [mode === 'in' ? 'ins' : 'outs']: [{ ...x, qty: (old?.qty ?? 0) + 1 }] }).then(() => toast(t(mode === 'in' ? 'upInAdded' : 'upOutAdded', { c: name }), true));
@@ -65,7 +66,7 @@ type Read = { name: string; qty: number; board: Slot['board']; pin?: Slot['pin']
 async function match(rows: Wanted[], n: Note): Promise<Read[]> {
   if (!rows.length) return [];
   const found = await resolve(rows);
-  rows.forEach((r, i) => { const m = found[i]!; if (!m.match) n.lost.push(r.name); else if (m.problem === 'spelling') n.guessed.push(`${r.name} → ${m.match.name}`); });
+  rows.forEach((r, i) => { const m = found[i]!; if (!m.match) n.lost.push(r.name); else if (m.guessed || m.problem === 'spelling') n.guessed.push(`${r.name} → ${m.match.name}`); });
   const cards = deckSlots('', rows.flatMap((row, i) => (found[i]!.match ? [{ row, match: found[i]!.match! }] : []))).map(({ name, qty, board, pin }) => ({ name, qty, board, pin }));
   // A heading above the commander may not say where its part ends. What cannot lead belongs to the deck.
   const first = cards.filter((c) => c.board === 'commander').map((c) => c.name);
@@ -76,12 +77,13 @@ async function match(rows: Wanted[], n: Note): Promise<Read[]> {
 function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a plan already. */ planned: boolean; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
   const ready = useCatalog((s) => s.state === 'ready');
   const [text, setText] = useState('');
-  const [state, setState] = useState<'idle' | 'busy' | 'empty'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'empty' | 'failed'>('idle');
   /** A list that does not say what it means. */
   const [open_, setOpen] = useState<{ cards: Read[]; note: Note } | null>(null);
   const [as, setAs] = useState<Meaning>('in'), [anew, setAnew] = useState(false);
   const load = async (s: string) => {
     setState('busy');
+    try {
     const parts = splitUpgrade(s), note: Note = { lost: [], guessed: [], absent: [] }, signs = !!(parts.in.trim() || parts.out.trim());
     const ins = await match(readList(parts.in).rows, note), outs = await match(readList(parts.out).rows, note);
     if (signs) {
@@ -96,6 +98,7 @@ function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a
     setAs(guess(cards, list));
     setOpen({ cards, note });
     setState('idle');
+    } catch { setState('failed'); }
   };
   const take = () => { setState('busy'); const { cards, note } = open_!; void onRead(as === 'whole' ? difference(list, cards) : as === 'out' ? halves(list, [], cards) : halves(list, cards, []), anew || as === 'whole', note); };
   if (open_) {
@@ -114,7 +117,8 @@ function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a
     {planned && <label className="check"><input type="checkbox" checked={anew} onChange={(e) => setAnew(e.target.checked)} /><span>{t('upAnew')}</span></label>}
     {/^https?:\/\//.test(text.trim()) && <p className="hint warn flat">{t('noLinks')}</p>}
     {state === 'empty' && <p className="hint warn flat" role="alert">{t('unreadable')}</p>}
-    <div className="foot"><label className="btn file"><input type="file" accept=".txt,.csv,.dek,.dec,text/plain,text/csv" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size < 5e6) void f.text().then(load); }} />{t('pick')}</label><button className="btn primary" disabled={!text.trim() || !ready || state === 'busy'} onClick={() => void load(text)}>{t(state === 'busy' ? 'reading' : 'readIt')}</button></div>
+    {state === 'failed' && <p className="hint warn flat" role="alert">{t('readFailed')}</p>}
+    <div className="foot"><label className="btn file"><input type="file" accept=".txt,.csv,.dek,.dec,text/plain,text/csv" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size < 5e6) void f.arrayBuffer().then((b) => { const s = decode(b); return s === null ? setState('empty') : load(s); }); }} />{t('pick')}</label><button className="btn primary" disabled={!text.trim() || !ready || state === 'busy'} onClick={() => void load(text)}>{t(state === 'busy' ? 'reading' : 'readIt')}</button></div>
     <div className="up-or"><p className="soft">{t('upOr')}</p><div className="wrap"><button className="btn" onClick={() => onPick('in')}><Plus />{t('upPickIn')}</button><button className="btn" onClick={() => onPick('out')}><Minus />{t('upPickOut')}</button></div></div>
   </>;
 }
@@ -143,6 +147,7 @@ function Pick({ side, list, ins, outs, onPick }: { side: 'in' | 'out'; list: Slo
 
 function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: Slot[]; ins: Slot[]; outs: Slot[]; note: Note | null; title: ReactNode; onMode: (m: Mode) => void }) {
   const { slots, stock, places } = useCollection(), { basics, prices } = usePrefs();
+  const [kept, setKept] = useState(false);
   /** Entries that stay in the plan for later. */
   const [later, setLater] = useState<string[]>([]);
   const [to, setTo] = useState(UNSORTED.id), [fetch_, setFetch] = useState(true), [busy, setBusy] = useState(false);
@@ -169,7 +174,7 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
   const drop = (s: Slot) => void commit('edit', name(s.name), [], { slots: [slot(s.deck, s.board, s.name, 0, s.pin)] });
   const go = async () => {
     setBusy(true);
-    const moves = [...sendOff(then.leaving, to), ...(fetch_ ? coming.flatMap((p) => change(p.stack, p.qty, { loc: l.id })) : [])];
+    const moves = [...sendOff(then.leaving, to, then.wanted), ...(fetch_ ? coming.flatMap((p) => change(p.stack, p.qty, { loc: l.id })) : [])];
     await commit(moves.length ? 'move' : 'edit', t('upgradeFor', { d: l.name }), moves, { slots: [...changed, ...dropped({ ins: goIn, outs: goOut })] });
     useUi.setState({ deckTab: 'list' });
     close();
@@ -190,7 +195,8 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
         <button className="link" onClick={() => onMode(side)}>{t(side === 'in' ? 'upPickIn' : 'upPickOut')}</button>
       </section>);
   };
-  const nothing = !goIn.length && !goOut.length;
+  const nothing = !goIn.length && !goOut.length, maybe = (note?.maybe ?? []).filter((x) => !list.some((s) => s.name === x.name));
+  const keep = () => { setKept(true); void commit('edit', l.name, [], { slots: maybe.map((x) => slot(l.id, 'maybe', x.name, x.qty, x.pin)) }).then(() => toast(t('upMaybeDone'), true)); };
   return (
     <Modal wide title={title} onClose={close} foot={<div className="foot">
       <button className="btn danger" onClick={() => { close(); void commit('edit', t('upgradeFor', { d: l.name }), [], { slots: dropped({ ins, outs }) }).then(() => toast(t('upDropped'), true)); }}>{t('upDiscard')}</button>
@@ -200,13 +206,15 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
       {note && note.lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{note.lost.join(', ')}</b></span></p>}
       {note && note.absent.length > 0 && <p className="hint warn flat"><span>{t('upAbsent')}: <b>{note.absent.map(name).join(', ')}</b></span></p>}
       {note && note.guessed.length > 0 && <p className="soft">{t('upGuessed')}: {note.guessed.join(', ')}</p>}
+      {!kept && maybe.length > 0 && <div className="hint flat"><p>{t('upMaybe')}: <b>{maybe.map((x) => name(x.name)).join(', ')}</b></p><button className="btn small" onClick={keep}>{t('upMaybeKeep')}</button></div>}
+      {sum(goOut) > now.n * 0.4 && <p className="hint warn flat"><span>{t('upBig', { n: num(sum(goOut)), a: num(now.n) })}</span></p>}
       {issues.map((i) => <p key={i.kind} className="hint warn flat"><span>{say(i, facts, format!)}</span></p>)}
       <div className="two-cols up-cols">{half('out', outs)}{half('in', ins)}</div>
       {buy.length > 0 && <div className="hint flat up-buy"><p>{many('upLack', sum(buy))}{prices && price > 0 && ` ${t('upCost', { p: euro(price) })}`}</p><span className="wrap">
         <button className="btn small" onClick={() => void copyText(buy.map((x) => `${x.qty} ${x.name}`).join('\n'), t('copied'))}><Copy />{t('copyCardmarket')}</button>
         <button className="btn small" onClick={() => flip(lackingIds, lackingIds.some((x) => !later.includes(x)))}>{t(lackingIds.every((x) => later.includes(x)) ? 'upAllAgain' : 'upOnlyOwn')}</button></span></div>}
       {(then.leaving.length > 0 || coming.length > 0) && <section className="panel up-cards"><h3>{t('upCards')}</h3>
-        {then.leaving.length > 0 && <div><p>{many('upLeaving', sum(then.leaving))}</p><WherePick value={to} onChange={setTo} /></div>}
+        {then.leaving.length > 0 && <div><p>{many('upLeaving', sum(then.leaving))}</p><WherePick value={to} wanted={then.wanted.size > 0} onChange={setTo} /></div>}
         {coming.length > 0 && <label className="check"><input type="checkbox" checked={fetch_} onChange={(e) => setFetch(e.target.checked)} /><span>{many('upComing', sum(coming))}</span></label>}</section>}
     </Modal>
   );

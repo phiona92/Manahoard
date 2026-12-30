@@ -137,3 +137,17 @@ describe('operating it', () => {
     expect((await go()).headers.get('X-Poll')).toBe('600');
   });
 });
+
+describe('the server on a machine of one\'s own', () => {
+  it('knows the address people typed, even behind a proxy that does the encryption', async () => {
+    const own = await serve({ admin: ADMIN, origins: 'https://app.example', proxy: true });
+    const ask = (proto?: string) => fetch(`${own.url}/v1/admin`, { headers: { Authorization: `Bearer ${ADMIN}`, Origin: own.url.replace('http:', 'https:'), ...(proto ? { 'X-Forwarded-Proto': proto } : {}) } });
+    expect([(await ask('https')).status, (await ask()).status]).toEqual([200, 403]);
+    await own.close();
+  });
+  it('tells a web page that something is too large, and tells its own time', async () => {
+    const r = await fetch(`${url}/v1/box/${box()}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'X-Base': 'new', Origin: 'https://app.example' }, body: new Uint8Array(LIMITS.box + 2e5) });
+    expect([r.headers.get('Access-Control-Allow-Origin'), await why(r)]).toEqual(['https://app.example', [413, 'big']]);
+    expect((await call('GET', box())).headers.get('Date')).toBeTruthy();
+  });
+});

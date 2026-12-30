@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { TypeWords } from './types.ts';
 import { CORE_INDEX_SQL, CORE_SQL, FLAG, FORMATS, LANG_INDEX_SQL, LANG_SQL, RARITIES, colorMask } from '../src/data/schema.ts';
 
 export interface SfFace {
@@ -32,10 +33,14 @@ const imageOf = (c: SfCard) => (c.image_status === 'highres_scan' ? 2 : c.image_
 
 const numbers = (f: SfFace) => f.power !== undefined ? `${f.power}/${f.toughness}` : f.loyalty ?? f.defense ?? '';
 const canLead = (c: SfCard) => {
+  // The big half of two melded cards only exists on the battlefield.
+  if (c.layout === 'meld' && c.all_parts?.some((p) => p.id === c.id && p.component === 'meld_result')) return false;
   const front = faces(c)[0]!;
   const type = front.type_line ?? c.type_line ?? '';
   return (/Legendary/.test(type) && (/Creature/.test(type) || (/Vehicle|Spacecraft/.test(type) && !!front.power)))
-    || faces(c).some((f) => /can be your commander/.test(f.oracle_text ?? '')) || /Background/.test(type);
+    || faces(c).some((f) => /can be your commander/.test(f.oracle_text ?? '')) || /Background/.test(type)
+    // Grist is a creature wherever it matters.
+    || (/Legendary/.test(type) && faces(c).some((f) => /isn['’]t on the battlefield, it['’]s an? [^.]*creature/i.test(f.oracle_text ?? '')));
 };
 
 /** Plain, readable versions first: they represent the card until someone picks another print. */
@@ -76,6 +81,7 @@ export function styleOf(c: SfCard): number {
 export class CoreBuilder {
   db: DatabaseSync;
   private oracle = new Map<string, number>();
+  readonly types = new Map<number, string>();
   /** Scryfall id of any print to oracle row, to resolve "makes this token". */
   private bySid = new Map<string, number>();
   private prints = new Map<number, { id: number; plain: number; released: string }[]>();
@@ -106,6 +112,7 @@ export class CoreBuilder {
       o = this.oracle.size + 1;
       this.oracle.set(oid, o);
       const type = (c.layout === 'reversible_card' ? undefined : c.type_line) ?? f.map((x) => x.type_line ?? '').join(JOIN);
+      this.types.set(o, type);
       const text = f.map((x) => x.oracle_text ?? '').join('\n//\n');
       const colors = c.colors ?? f.flatMap((x) => x.colors ?? []);
       const legal = FORMATS.map((k) => (c.legalities[k] ?? 'not_legal')[0]).join('');
@@ -214,6 +221,10 @@ export class LangBuilder {
 
   finish(): DatabaseSync {
     for (const [o, p] of this.top) this.db.prepare('INSERT INTO best VALUES(?,?)').run(o, p);
+    // A German text under an English type looks like a mistake, so the missing ones are put together from the others.
+    const { types } = this.core, known = new TypeWords();
+    for (const [o, x] of this.best) if (x.type) known.learn(types.get(o) ?? '', x.type);
+    for (const [o, x] of this.best) if (!x.type) x.type = known.translate(types.get(o) ?? '');
     for (const [o, x] of this.best) {
       this.db.prepare('INSERT INTO card VALUES(?,?,?,?)').run(o, x.name, x.type, x.text);
       this.db.prepare('INSERT INTO fts(rowid,name,type,text) VALUES(?,?,?,?)').run(o, x.name, x.type, x.text);

@@ -5,7 +5,7 @@ import type { Board, Slot } from '../src/domain/decks.ts';
 import { readList } from '../src/domain/import.ts';
 import { UNSORTED, stockOf } from '../src/domain/stock.ts';
 import type { Location } from '../src/domain/stock.ts';
-import { GONE, IN, OUT, STAY, arriving, difference, guess, halves, lacking, listAfter, outcome, planText, planned, rowOf, sendOff, sizeOf, splitUpgrade, talkText, upgradeOf } from '../src/domain/upgrade.ts';
+import { GONE, IN, OUT, STAY, WANTED, arriving, difference, guess, halves, lacking, listAfter, outcome, planText, planned, rowOf, sendOff, sizeOf, splitUpgrade, talkText, upgradeOf } from '../src/domain/upgrade.ts';
 import type { Item } from '../src/domain/upgrade.ts';
 
 const list = (d: string, ...c: [name: string, qty?: number, board?: Board][]): Slot[] => c.map(([n, q = 1, b = 'main']) => ({ ...slot(d, b, n, q), at: '' }));
@@ -60,6 +60,17 @@ describe('talking to an AI', () => {
   });
 });
 
+describe('what assistants answer', () => {
+  const both = (s: string) => { const p = splitUpgrade(s); return [readList(p.in), readList(p.out)].map((l) => l.rows.map((r) => `${r.qty} ${r.short ?? r.name}`)); };
+  it('takes the halves from two code blocks, with the heading above', () => expect(both('Here you go!\n\n**Out**\n```\n1 Opt\n```\nand\n\n**In (1):**\n```\n1 Shock\n```\nHave fun.')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('reads a table below some talk', () => expect(both('My swaps:\n\n| Out | In |\n|---|---|\n| **Opt** | 1 Shock |\n\nThey are faster.')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('reads numbered lines with reasons', () => expect(both('Cards to add:\n1. **Shock** – cheap\n\nCards to remove:\n1. **Opt** – slow')).toEqual([['1 Shock'], ['1 Opt']]));
+  it('reads a heading and its card on one line', () => { expect(both('Raus: Opt\nRein: Shock; Bolt')).toEqual([['1 Shock', '1 Bolt'], ['1 Opt']]); expect(both('Take out:\n1 Opt\nPut in:\n1 Shock')).toEqual([['1 Shock'], ['1 Opt']]); });
+  it('does not take the dashes of a list for a minus', () => expect(splitUpgrade('- 1 Opt\n- 1 Shock')).toMatchObject({ in: '', out: '' }));
+  it('knows a card called Cut', () => expect(splitUpgrade('1 Cut\n1 Opt')).toMatchObject({ in: '', out: '' }));
+  it('keeps suggestions for the maybeboard apart', () => expect(halves([], items(['Bolt', 1, 'maybe']), []).maybe).toMatchObject([{ name: 'Bolt' }]));
+});
+
 describe('planning an upgrade', () => {
   it('finds the board a card leaves, and names what is not there', () => {
     const h = halves(list('A', ['Opt', 1], ['Opt', 1, 'side'], ['Duress', 1, 'maybe']), items(['Shock'], ['Bolt', 1, 'maybe']), items(['Opt', 3], ['Duress'], ['Ghost']));
@@ -80,9 +91,9 @@ describe('planning an upgrade', () => {
     expect(planned('A', upgradeOf([...l, ...once], 'A'), { ins: items(['Bolt']), outs: [] }, true).map((s) => [s.name, !!s.deleted])).toEqual([['Shock', true], ['Opt', true], ['Bolt', false]]);
   });
   it('forgets what has left the list by other ways', () => expect(upgradeOf([...list('A', ['Opt']), ...list(OUT + 'A', ['Opt', 2], ['Gone'])], 'A').outs.map((s) => [s.name, s.qty])).toEqual([['Opt', 1]]));
-  it('leads from any list to any other', () => {
+  it('leads from any list to any other', async () => {
     const some = fc.uniqueArray(fc.tuple(fc.constantFrom('a', 'b', 'c', 'd'), fc.integer({ min: 1, max: 4 }), fc.constantFrom<Board>('main', 'commander', 'side')), { selector: (x) => x[0] + x[2] });
-    fc.assert(fc.property(some, some, (a, b) => {
+    await fc.assert(fc.property(some, some, (a, b) => {
       const l = list('A', ...a), next = items(...b, ['z', 1, 'commander'], ['z', 1, 'side']), d = difference(l, next), out = new Map(l.map((s) => [s.id, s.qty]));
       for (const s of listAfter('A', l, d.ins, d.outs)) out.set(s.id, s.qty);
       expect([...out].filter(([, n]) => n > 0).sort()).toEqual(next.map((x): [string, number] => [`A|${x.board}|${x.name}`, x.qty]).sort());
@@ -98,6 +109,12 @@ describe('putting it into effect', () => {
     expect(sendOff(o.leaving, 'box').map((d) => d.to)).toEqual(['aaa|Opt|en|nonfoil|NM||box']);
     expect(sendOff(o.leaving, GONE)).toMatchObject([{ to: null, qty: 1 }]);
     expect(sendOff(o.leaving, STAY)).toEqual([]);
+  });
+  it('also names what another deck is waiting for, and can send it there', () => {
+    const o = run([...list('A', ['Opt'], ['Shock']), ...list('B', ['Opt'])], own(['Opt', 'A'], ['Shock', 'A']), [], items(['Opt'], ['Shock']));
+    expect(o.leaving.map((p) => p.stack.name).sort()).toEqual(['Opt', 'Shock']);
+    expect([...o.wanted.values()]).toEqual([[{ deck: 'B', qty: 1 }]]);
+    expect(sendOff(o.leaving, WANTED, o.wanted).map((d) => d.to!.split('|').at(-1)).sort()).toEqual(['B', 'unsorted']);
   });
   it('can empty a deck to the last card', () => expect(run(list('A', ['Opt']), own(['Opt', 'A']), [], items(['Opt'])).leaving).toHaveLength(1));
   it('keeps a card in the deck that only changes its board', () => expect(run(list('A', ['Opt']), own(['Opt', 'A']), items(['Opt', 1, 'side']), items(['Opt'])).leaving).toEqual([]));

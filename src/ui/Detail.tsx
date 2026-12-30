@@ -30,6 +30,7 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
   const prices = usePrefs((s) => s.prices);
   const wished = useCollection((s) => s.slots.some((x) => x.deck === WISH && x.name === c?.name));
   useEffect(() => { let live = true; void card(o).then((x) => { if (live) setCard(x); }); return () => { live = false; }; }, [o]);
+  const [big, setBig] = useState(false);
   if (!c) return null;
   const local = c.local.find((x) => x.lang === prefer);
   const name = local?.name ?? c.name;
@@ -44,8 +45,8 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
   return (
     <Modal wide foot={<div className="add-bar" ref={setFoot} />} back={adding ? () => open({ type: 'add', text: useUi.getState().addText, place, from: 'new' }) : goBack} title={<>{name}{local && local.name !== c.name && <small>{c.name}</small>}</>} onClose={onClose}>
       <div className={adding ? 'detail adding' : deck ? 'detail decked' : 'detail'}>
-        <div className="detail-art">
-          <CardArt sid={own?.sid ?? print.sid} name={name} type={local?.type || c.type} size="display" back={back && !!(print.flags & FLAG.backFace)} img={!!own || print.img > 0} />
+        <div className="detail-art" data-big={big || undefined}>
+          <button className="enlarge" aria-expanded={big} aria-label={t(big ? 'smaller' : 'larger')} onClick={() => setBig(!big)}><CardArt sid={own?.sid ?? print.sid} name={name} type={local?.type || c.type} size="display" back={back && !!(print.flags & FLAG.backFace)} img={!!own || print.img > 0} /></button>
           {(print.flags & FLAG.backFace) !== 0 && <button className="btn" onClick={() => setBack(!back)}><RotateCw />{t('turn')}</button>}
           <p className="soft">{print.setName}, {print.set.toUpperCase()} {print.cn}, {print.released.slice(0, 4)}{stylesOf(print.flags).length > 0 && <><br /><b>{stylesOf(print.flags).map((x) => t(`style_${x}`)).join(', ')}</b></>}<br />{t('artist', { a: print.artist })}</p>
           <WishButton name={c.name} label={name} pin={{ set: print.set, cn: print.cn }} special={stylesOf(print.flags).length > 0} on={wished} />
@@ -60,7 +61,7 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
           {!bar && <button className="link add-another" onClick={() => setBuying(true)}><Plus aria-hidden />{t('addAnother')}</button>}
-          {bar && <AddBox key={print.p} foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />}
+          {bar && <AddBox foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />}
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">
@@ -90,7 +91,9 @@ function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: 
   const finishes = (['nonfoil', 'foil', 'etched'] as Finish[]).filter((f) => print.flags & FLAG[f]);
   const [n, setN] = useState(1);
   const [done, setDone] = useState(false);
-  const [v, set] = useState<{ lang: string; finish: Finish; cond: Condition; traits: Trait[] }>({ lang, finish: finishes[0] ?? 'nonfoil', cond: 'NM', traits: [] });
+  // What was chosen stays when looking at another printing, as far as that one was made like this.
+  const [picked, set] = useState<{ lang?: string; finish?: Finish; cond: Condition; traits: Trait[] }>({ cond: 'NM', traits: [] });
+  const v = { ...picked, lang: picked.lang ?? lang, finish: picked.finish && finishes.includes(picked.finish) ? picked.finish : finishes[0] ?? 'nonfoil' };
   const [more, setMore] = useState(false);
   const [chosen, setTo] = useState<string>(), to = chosen ?? into;
   const loc = to && places.has(to) ? to : places.has(target) ? target : UNSORTED.id;
@@ -98,14 +101,15 @@ function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: 
   // Whoever owns the card in another printing does own it.
   const have = count([print]), total = count(all);
   useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1600); return () => clearTimeout(id); }, [done, have]);
-  const go = async () => { await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
+  const [busy, setBusy] = useState(false);
+  const go = async () => { if (busy) return; setBusy(true); await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label).finally(() => setBusy(false)); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
   return <>
     {foot && createPortal(<>
-      {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
+      {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...picked, ...p })} />
         <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div></div>}
       <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{!total ? t('notOwned') : have === total ? t('owned', { n: num(have) }) : have ? t('ownedSome', { n: num(total), m: num(have) }) : t('ownedOther', { n: num(total) })}</em></button>
       <span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output aria-label={t('copies')}>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span>
-      <button className="btn primary" onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
+      <button className="btn primary" disabled={busy} onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
     </>, foot)}
   </>;
 }

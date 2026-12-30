@@ -1,4 +1,4 @@
-import { Redo2, Undo2 } from 'lucide-react';
+import { History, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ownedRows } from '../data/client.ts';
@@ -8,7 +8,7 @@ import { cardsText, euro, num, t } from '../i18n.ts';
 import { open, usePrefs, useUi } from '../store.ts';
 import { tileId } from '../domain/stock.ts';
 import type { Stack, Tile } from '../domain/stock.ts';
-import { chosen, marked, minusOne, openCard, placeName, plusOne, redo, undo } from './actions.ts';
+import { chosen, marked, minusOne, openCard, placeName, plusOne, redo, stepText, undo } from './actions.ts';
 import { DeckMark } from './Nav.tsx';
 import { usePull } from './gestures.ts';
 import { ScopeButton } from './OwnedTile.tsx';
@@ -42,10 +42,11 @@ function traits(s: Stack, tile: Tile): string {
 export const describe = (s: Stack, printing = true) => [...(printing ? [`${s.set.toUpperCase()} ${s.cn}`, s.lang.toUpperCase(), ...(s.finish === 'nonfoil' ? [] : [t(s.finish)])] : []), s.cond, ...s.traits.map((x) => t(x))].join(', ');
 
 export function UndoButtons({ text }: { text?: boolean }) {
-  const u = useCollection((s) => s.undo), r = useCollection((s) => s.redo);
+  const u = useCollection((s) => s.undo), r = useCollection((s) => s.redo), steps = useCollection((s) => s.steps);
   return <>
-    <button className={text ? 'btn' : 'btn icon'} disabled={!u} onClick={() => void undo()} aria-label={t('undo')} title={u?.label}><Undo2 />{text && t('undo')}</button>
+    <button className={text ? 'btn' : 'btn icon'} disabled={!u} onClick={() => void undo()} aria-label={t('undo')} title={steps[0] && stepText(steps[0])}><Undo2 />{text && <span className="lbl">{t('undo')}</span>}</button>
     <button className="btn icon" disabled={!r} onClick={() => void redo()} aria-label={t('redo')} title={r?.label}><Redo2 /></button>
+    {text && <button className="btn icon" disabled={!steps.length} onClick={() => open({ type: 'history' })} aria-label={t('historyTitle')} title={t('historyTitle')}><History /></button>}
   </>;
 }
 
@@ -79,7 +80,7 @@ export function BulkBar({ shown }: { shown: string[] }) {
   const m = marked(), all = shown.length > 0 && shown.every((id) => marks?.includes(id));
   return (
     <footer className="actions bulk" role="toolbar" aria-label={t('markIt')}>
-      <strong role="status">{marks?.length ? cardsText(m.cards) : t(matchMedia('(any-pointer: fine)').matches ? 'markHintMouse' : 'markHint')}</strong>
+      <strong role="status">{marks?.length ? !m.cards && m.bound ? t('markedN', { n: num(marks.length) }) : cardsText(m.cards) : t(matchMedia('(any-pointer: fine)').matches ? 'markHintMouse' : 'markHint')}</strong>
       {m.bound > 0 && view.kind !== 'place' && <label className="check"><input type="checkbox" checked={markAll} onChange={(e) => useUi.setState({ markAll: e.target.checked })} />{t('withBound', { n: num(m.bound) })}</label>}
       <span className="gap" />
       <button className="btn" onClick={() => useUi.setState({ marks: all ? [] : shown })}>{t(all ? 'markNone' : 'all')}</button>
@@ -111,8 +112,8 @@ export function ActionSheet() {
       </ul>
       <div className="keys">
         <ScopeButton scope={scope} qty={c.pile.qty} n={c.n} />
-        <button className="btn" onClick={() => void plusOne(c.pile, c.label)} aria-label={t('plus1')}>+1</button>
-        <button className="btn" onClick={() => void minusOne(c.pile, c.label)} aria-label={t('minus1')}>−1</button>
+        <button className="btn" onClick={() => void plusOne(c.pile, c.label)} aria-label={`+1, ${t('plus1')}`}>+1</button>
+        <button className="btn" onClick={() => void minusOne(c.pile, c.label)} aria-label={`−1, ${t('minus1')}`}>−1</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'move', to: 'folder' })}>{t('moveIt')}</button>
         <button className="btn" disabled={!c.n} onClick={() => open({ type: 'edit' })}>{t('edit')}</button>
         <button className="btn" disabled={!c.row?.o} onClick={() => void openCard(c.pile)}>{t('more')}</button>

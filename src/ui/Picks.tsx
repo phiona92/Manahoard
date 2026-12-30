@@ -2,13 +2,14 @@ import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import { commit, useCollection } from '../data/db.ts';
 import { rowsOf, slot, unlisted } from '../domain/decks.ts';
-import type { Slot, SlotDraft } from '../domain/decks.ts';
+import type { Pull, Slot, SlotDraft } from '../domain/decks.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
 import { outcome, sendOff } from '../domain/upgrade.ts';
+import type { Wanting } from '../domain/upgrade.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { close, open, toast, usePrefs, useUi } from '../store.ts';
-import { marked } from './actions.ts';
+import { marked, placeName } from './actions.ts';
 import { Modal, useHold } from './controls.tsx';
 import { useFacts } from './useFacts.ts';
 import { WherePick, planPicked } from './Upgrade.tsx';
@@ -19,12 +20,14 @@ const without = (cards: Slot[]): SlotDraft[] => cards.map((s) => slot(s.deck, s.
 /** What lies in the deck of these entries of its list. */
 function lying(deck: string, cards: Slot[]) {
   const { slots, stock, places } = useCollection.getState();
-  return outcome(deck, without(cards), slots, stock.values(), places, { basics: usePrefs.getState().basics }).leaving;
+  return outcome(deck, without(cards), slots, stock.values(), places, { basics: usePrefs.getState().basics });
 }
+/** Decks that are promised copies which lie in this one without need. */
+function wantedBy(extra: Pull[]): Wanting { const { planned } = useCollection.getState().decks; return new Map(extra.flatMap(({ stack: { key } }) => (planned.has(key) ? [[key, planned.get(key)!] as const] : []))); }
 const loose = (deck: string) => { const { decks, stock } = useCollection.getState(); return unlisted(deck, decks.decks.get(deck), stock.values()); };
 async function takeOut(deck: string, cards: Slot[], keys: string[], to: string, label: string) {
   const extra = loose(deck).filter((x) => keys.includes(x.stack.key));
-  const moves = sendOff([...lying(deck, cards), ...extra], to), n = cards.length ? count(cards) : count(extra);
+  const o = lying(deck, cards), moves = sendOff([...o.leaving, ...extra], to, new Map([...o.wanted, ...wantedBy(extra)])), n = cards.length ? count(cards) : count(extra);
   useUi.setState({ picks: null });
   await commit(moves.length ? (to === 'gone' ? 'remove' : 'move') : 'edit', label || cardsText(n), moves, { slots: without(cards) });
   toast(t('takenOut', { c: label || cardsText(n) }), true);
@@ -32,20 +35,22 @@ async function takeOut(deck: string, cards: Slot[], keys: string[], to: string, 
 /** Takes entries off the list. If their cards lie in the deck, it first asks where those go. */
 export function askTakeOut(deck: string, slots: string[], label = '') {
   const cards = pickedOf(deck, slots);
-  if (lying(deck, cards).length) open({ type: 'takeOut', id: deck, slots, label });
+  if (lying(deck, cards).leaving.length) open({ type: 'takeOut', id: deck, slots, label });
   else { close(); void takeOut(deck, cards, [], UNSORTED.id, label); }
 }
 
 /** `extra` are piles in the deck that its list does not know. */
 export function TakeOutDialog({ id, slots = [], extra = [], label = '' }: { id: string; slots?: string[]; extra?: string[]; label?: string }) {
   const [to, setTo] = useState(UNSORTED.id), [cards] = useState(() => pickedOf(id, slots));
-  const [piles] = useState(() => [...lying(id, cards), ...loose(id).filter((x) => extra.includes(x.stack.key))]);
+  const [{ piles, wanted }] = useState(() => { const o = lying(id, cards), more = loose(id).filter((x) => extra.includes(x.stack.key)); return { piles: [...o.leaving, ...more], wanted: new Map([...o.wanted, ...wantedBy(more)]) }; });
+  const places = useCollection((s) => s.places), want = [...new Set([...wanted.values()].flat().map((x) => x.deck))].map((d) => placeName(places.get(d)));
   const facts = useFacts(piles.map((p) => p.stack.name ?? '')), names = piles.map((p) => `${p.qty > 1 ? `${num(p.qty)}× ` : ''}${facts.get(p.stack.name ?? '')?.local ?? p.stack.name}`);
   const what = label || cardsText(cards.length ? count(cards) : count(piles));
   return (
     <Modal title={t('takeOutOf', { c: what })} onClose={close}>
       <p className="soft">{piles.length === 1 && label ? t('liesHere') : t('lieHere', { l: names.slice(0, 8).join(', ') + (names.length > 8 ? ` +${names.length - 8}` : '') })}</p>
-      <div className="spaced"><WherePick value={to} stay={cards.length > 0} onChange={setTo} /></div>
+      {want.length > 0 && <p className="hint flat spaced">{t('wantedBy', { d: want.join(', ') })}</p>}
+      <div className="spaced"><WherePick value={to} wanted={want.length > 0} stay={cards.length > 0} onChange={setTo} /></div>
       <div className="foot"><button className="btn" onClick={close}>{t('cancel')}</button><button className={to === 'gone' ? 'btn solid-danger' : 'btn primary'} onClick={() => { close(); void takeOut(id, cards, extra, to, label); }}>{t('takeOut')}</button></div>
     </Modal>
   );
@@ -83,7 +88,7 @@ export function PickBar({ l, shown }: { l: Location; /** Every entry on screen, 
       <button className="btn" disabled={!copies.cards} onClick={() => open({ type: 'editMany' })}>{t('edit')}</button>
       {list.length > 0 && <><button className="btn" disabled={!cards.length} onClick={() => { void planPicked(l, cards).then(() => { done(); /* What was just planned may take a moment to arrive, so an empty plan means nothing here. */ open({ type: 'upgrade', id: l.id, paste: false }); }); }}>{t('toUpgrade')}</button>
       <button className="btn" disabled={!cards.some((s) => s.board !== 'maybe')} onClick={() => void toMaybe()}>{t('maybeboard')}</button></>}
-      <button className="btn danger" disabled={!cards.length} onClick={() => (list.length ? askTakeOut(l.id, cards.map((s) => s.id)) : open({ type: 'takeOut', id: l.id, extra: copies.piles.map((s) => s.key) }))}>{t('takeOut')}</button>
+      <button className="btn danger" disabled={!cards.length} onClick={() => (list.length ? askTakeOut(l.id, cards.map((s) => s.id)) : open({ type: 'takeOut', id: l.id, extra: copies.piles.map((p) => p.stack.key) }))}>{t('takeOut')}</button>
       <button className="btn primary" onClick={done}>{t('done')}</button>
     </footer>
   );

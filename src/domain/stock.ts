@@ -54,7 +54,21 @@ export const plainName = (name: string) => { const x = name.split(' // '); retur
 
 export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; price?: number; currency?: string }
 
-export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
+/** The steps that are taken back at present. What undoes or redoes something is no step of its own. */
+function undone(batches: Batch[]): Set<string> {
+  const byId = new Map(batches.map((b) => [b.id, b])), turns = new Map<string, number>();
+  for (const b of batches) {
+    if (!b.undoes) continue;
+    let root: Batch | undefined = b;
+    for (let i = 0; root?.undoes && i <= batches.length; i++) root = byId.get(root.undoes);
+    if (root) turns.set(root.id, (turns.get(root.id) ?? 0) + 1);
+  }
+  return new Set([...turns].flatMap(([id, n]) => (n % 2 ? [id] : [])));
+}
+
+/** With the batches given, a card brought back by undo keeps the day it came, and one that never came leaves no price behind. */
+export function stockOf(moves: Iterable<Move>, batches: Batch[] = []): Map<StackKey, Stack> {
+  const back = new Set(batches.flatMap((b) => (b.undoes ? [b.id] : []))), off = undone(batches);
   const all = new Map<StackKey, Stack>();
   const get = (key: StackKey) => {
     let s = all.get(key);
@@ -67,12 +81,35 @@ export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
     const s = get(m.to);
     s.qty += m.qty;
     if (m.name) s.name = plainName(m.name);
+    if (back.has(m.batch) || off.has(m.batch)) continue;
     if (m.at > s.added) s.added = m.at;
     if (m.price !== undefined) { s.price = m.price; s.currency = m.currency; }
   }
   // Below zero stays visible: two devices moved the same card, and only its owner knows where it is.
   for (const [k, s] of all) if (s.qty === 0) all.delete(k);
   return all;
+}
+
+/** Copies that count below zero in one place: two devices moved the same card to different places. */
+export interface Conflict { stack: Stack; missing: number; /** Where copies of the same card lie as well. */ others: Stack[] }
+export function conflicts(stock: Iterable<Stack>): Conflict[] {
+  const all = [...stock], key = (s: Stack) => tileId(s);
+  return all.filter((s) => s.qty < 0).map((stack) => ({ stack, missing: -stack.qty, others: all.filter((s) => s.qty > 0 && key(s) === key(stack)).sort((a, b) => b.qty - a.qty || (a.key < b.key ? -1 : 1)) }));
+}
+/**
+ * The user has looked: the copies lie in `at`, or are gone altogether if that is null. The other places give back what
+ * they hold too many of. What nobody can give back was counted too few, and is added.
+ */
+export function settle({ stack, missing, others }: Conflict, at: StackKey | null): Draft[] {
+  let left = missing;
+  const out: Draft[] = [];
+  for (const s of others) {
+    if (!left || s.key === at) continue;
+    const n = Math.min(left, s.qty);
+    out.push({ qty: n, from: s.key, to: stack.key, name: s.name });
+    left -= n;
+  }
+  return left ? [...out, { qty: left, from: null, to: stack.key, name: stack.name }] : out;
 }
 
 /** One tile on screen: the same print in the same language and finish, wherever the copies lie. */
@@ -125,7 +162,7 @@ export const inverse = (moves: Move[]): Draft[] => moves.map(({ qty, from, to, n
  * What undo and redo would act on. Both only add batches, so they travel to other devices as well.
  * An undo names the batch it takes back; a redo names that undo.
  */
-export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | null } {
+export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | null; /** All that is in effect and can be taken back, latest first: as it was done, not as it was redone. */ steps: Batch[] } {
   const sorted = [...batches].sort((a, b) => (a.at < b.at ? -1 : 1));
   const byId = new Map(sorted.map((b) => [b.id, b]));
   /** The change in effect and the batch that currently carries it: itself, or its latest redo. */
@@ -141,7 +178,7 @@ export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | n
     if (back >= 0) { done.push({ root: undone[back]!.root, by: b }); undone.splice(back, 1); }
   }
   const show = (x?: { root: Batch; by: Batch }) => (x ? { ...x.by, label: x.root.label } : null);
-  return { undo: show(done.at(-1)), redo: show(undone.at(-1)) };
+  return { undo: show(done.at(-1)), redo: show(undone.at(-1)), steps: done.map((x) => x.by.id === x.root.id ? x.root : { ...x.root, id: x.by.id, at: x.by.at }).reverse() };
 }
 
 /** Keeps the old order of a list: what vanished gives its place to what is new. */

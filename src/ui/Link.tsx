@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, QrCode, ScanLine } from 'lucide-react';
+import { Check, LoaderCircle, QrCode, RefreshCw, ScanLine } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useCollection } from '../data/db.ts';
@@ -7,7 +7,7 @@ import type { LinkTrouble } from '../data/link.ts';
 import { choose } from '../data/sync.ts';
 import type { Choice } from '../data/sync.ts';
 import { fromCode, toCode } from '../domain/link.ts';
-import { num, t } from '../i18n.ts';
+import { cardsText, num, t } from '../i18n.ts';
 import { close, toast } from '../store.ts';
 import { isUninstalledIos } from './actions.ts';
 import { copyText } from './deckActions.ts';
@@ -36,16 +36,19 @@ export function LinkPanel({ code }: { code?: string }) {
   useEffect(() => { if (was.current && s.on && !alone) toast(t('pairDone')); was.current = alone; }, [alone, s.on]);
 
   const take = (text: string) => { const b = fromCode(text); setBad(!b); if (b) { setGiven(toCode(b)); setScan(false); } };
-  const join = async () => { const r = await joinPairing(given); if (r) setGiven(''); if (r === true) toast(t('pairDone')); };
+  const join = async () => { const r = await joinPairing(given); if (r) setGiven(''); if (r === true) toast(t('pairDoneN', { c: cardsText(useCollection.getState().tiles.reduce((n, x) => n + x.qty, 0)) })); };
   const secret = given ? fromCode(given) : null;
   const wrong = s.trouble && <p className={`hint flat ${needsHelp(s.trouble) || !s.on ? 'warn' : ''}`} role="alert">{t(!s.on && s.trouble === 'offline' ? 'pairNoNet' : !s.on && s.trouble === 'paused' ? 'pairNoServer' : `link_${s.trouble}`)}</p>;
+
+  const clock = !!s.skew && <p className="hint warn flat">{t(s.skew > 0 ? 'clockFast' : 'clockSlow', { d: span(Math.abs(s.skew)) })}</p>;
 
   if (s.on && s.devices >= 2) return (
     <section className="panel first-panel">
       <h3>{t('pairOn')}</h3>
       {wrong}
       <p className={s.trouble || !s.last ? 'soft' : 'fine'}>{!s.trouble && s.last && <Check aria-hidden />}{s.last ? t('syncLast', { d: when(s.last) }) : t('syncing')}{s.last && ` · ${t('pairDevices', { n: num(s.devices) })}`}</p>
-      <p>{t('pairReady')}</p>
+      {s.trouble !== 'ended' && s.trouble !== 'tooBig' && <><p>{t('pairReady')}</p><button className="btn" disabled={s.busy} onClick={() => void linkNow()}><RefreshCw />{t('syncNow')}</button></>}
+      {clock}
       {more ? <Steps code={s.code} /> : <button className="btn" onClick={() => setMore(true)}><QrCode />{t('pairMore')}</button>}
       <details><summary>{t('pairSpare')}</summary><p>{t('pairKeep')}</p><Spelled code={s.code} /></details>
       <How /><Manage />
@@ -54,7 +57,7 @@ export function LinkPanel({ code }: { code?: string }) {
   if (s.on) return (
     <section className="panel first-panel">
       <h3>{t('pairNow')}</h3>
-      {wrong}
+      {wrong}{clock}
       <Steps code={s.code} />
       <p className="waits" role="status"><LoaderCircle aria-hidden />{t('pairWaits')}</p>
       <p className="soft">{t('pairLater')}</p>
@@ -75,6 +78,8 @@ export function LinkPanel({ code }: { code?: string }) {
     </section>
   );
 }
+
+const span = (minutes: number) => (minutes < 120 ? t('minutesN', { n: num(minutes) }) : minutes < 2880 ? t('hoursN', { n: num(Math.round(minutes / 60)) }) : t('daysN', { n: num(Math.round(minutes / 1440)) }));
 
 /** Which of the two devices is this? An empty one is most likely the second, so that comes first there. */
 function Begin({ busy, show, scan }: { busy: boolean; show: () => void; scan: () => void }) {

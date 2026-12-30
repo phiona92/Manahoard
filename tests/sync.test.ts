@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Clock } from '../src/domain/clock.ts';
-import { isNumbered, isSyncFile, merge, newest, same, strangers } from '../src/domain/sync.ts';
+import { isNumbered, isSyncFile, merge, meet, newest, same, strangers } from '../src/domain/sync.ts';
 import type { State } from '../src/domain/sync.ts';
 import { stockOf } from '../src/domain/stock.ts';
 
@@ -109,4 +109,37 @@ it('knows its file and the copies cloud services make of it', () => {
 });
 it('tells numbered copies from those someone may have named', () => {
   expect(['Manahoard 2.json', 'Manahoard (1).json', 'Manahoard(3).json', 'Manahoard.json', 'Manahoard-LAPTOP.json', 'Manahoard alt.json', 'Manahoard 2026.json', 'manahoard-2026-12-24.json'].map(isNumbered)).toEqual([true, true, true, false, false, false, false, false]);
+});
+
+describe('two collections meeting for the first time', () => {
+  const join = (a: Device, b: Device) => { a.clock.see(newest(b.s)); a.s = meet(a.s, b.s, () => a.clock.next()); b.meet(a.s); a.meet(b.s); };
+  it('leaves everything in place when the one that joins was emptied before', () => {
+    const pc = new Device('p'), phone = new Device('h');
+    pc.commit(null, 'unsorted', 9); phone.time = 5; phone.commit(null, 'box', 1); phone.wipe();
+    join(phone, pc);
+    expect([stock(phone.s), stock(pc.s)]).toEqual([['9 unsorted'], ['9 unsorted']]);
+  });
+  it('and when the other one was, whichever of them has cards', () => {
+    const pc = new Device('p'), phone = new Device('h');
+    phone.commit(null, 'box', 2); phone.commit('box', 'unsorted'); pc.time = 5; pc.wipe(); pc.commit(null, 'unsorted', 9);
+    expect(strangers(phone.s, pc.s)).toBe(true);
+    join(phone, pc);
+    expect([stock(phone.s), stock(pc.s)]).toEqual([['1 box', '10 unsorted'], ['1 box', '10 unsorted']]);
+    expect(same(phone.s, pc.s)).toBe(true);
+  });
+  it('keeps what came after a backup that the other one has put back', () => {
+    const pc = new Device('p'), phone = new Device('h');
+    pc.commit(null, 'unsorted', 9);
+    // Going back to a backup gives everything new times after a reset, see `restore`.
+    phone.time = 5; const resetAt = phone.clock.next(), at = phone.clock.next();
+    phone.s = { ...pc.s, moves: pc.s.moves.map((m) => ({ ...m, at })), batches: pc.s.batches.map((b) => ({ ...b, at })), resetAt };
+    pc.commit(null, 'box', 2);
+    expect(strangers(phone.s, pc.s)).toBe(true);
+    for (const [a, b] of [[phone, pc], [pc, phone]] as const) {
+      const was = [a.s, b.s] as const;
+      join(a, b);
+      expect([stock(a.s), stock(b.s)]).toEqual([['2 box', '9 unsorted'], ['2 box', '9 unsorted']]);
+      [a.s, b.s] = was;
+    }
+  });
 });
