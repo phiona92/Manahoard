@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { toast, usePrefs } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Clock, hash } from '../domain/clock.ts';
-import { allocate } from '../domain/decks.ts';
+import { allocate, keepWords } from '../domain/decks.ts';
 import type { Allocation, Slot, SlotDraft } from '../domain/decks.ts';
 import { PARTS, meet, merge, newest, print, same } from '../domain/sync.ts';
 import type { State } from '../domain/sync.ts';
@@ -13,6 +13,7 @@ import type { Plan } from '../domain/import.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import type { Day } from '../domain/history.ts';
 import { UNSORTED, change, history, inverse, plainName, stockOf, tilesOf } from '../domain/stock.ts';
+import { SAVE } from '../domain/saves.ts';
 import { isPlanOf } from '../domain/upgrade.ts';
 import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
 
@@ -171,7 +172,9 @@ export async function commit(kind: BatchKind, label: string, wanted: Draft[], o:
       const old = listed.find((y) => y.id !== x.id && y.deck === x.deck && y.board === x.board && y.name === x.name);
       return [...(old ? [{ ...old, at, deleted: true }] : []), { ...x, at }];
     });
-    const had = await db.slots.bulkGet(wants.map((x) => x.id)), after = wants.filter((x, i) => !alike(had[i], x)), before = had.filter((x, i) => !alike(x, wants[i]!));
+    const had = await db.slots.bulkGet(wants.map((x) => x.id));
+    if (kind !== 'undo') wants.forEach((x, i) => { wants[i] = { ...keepWords(x, had[i], listed.find((y) => y.id !== x.id && y.deck === x.deck && y.board === x.board && y.name === x.name)), at }; });
+    const after = wants.filter((x, i) => !alike(had[i], x)), before = had.filter((x, i) => !alike(x, wants[i]!));
     const spots = (o.locations ?? []).map((l): Location => clean({ ...l, at })), stood = await db.locations.bulkGet(spots.map((l) => l.id)), places = spots.filter((x, i) => !alike(stood[i], x)), were = stood.filter((x, i) => !alike(x, spots[i]!));
     const nothing = empty && !after.length && !places.length;
     if (o.scans?.length) {
@@ -231,8 +234,8 @@ export function locationOf(l: Partial<Location> & { kind: LocationKind; name: st
   const key = l.id ?? `loc-${id()}`;
   const deck = l.kind === 'deck' ? { code: (l.code?.trim() || deckCode(l.name, decks.map((d) => d.code ?? ''))).toUpperCase().slice(0, 2), color: l.color ?? deckColor(decks) } : {};
   const old = places.get(key);
-  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose, format: l.format ?? old?.format, bracket: l.bracket ?? old?.bracket } : {};
-  return clean({ id: key, kind: l.kind, name: l.name.trim(), ...deck, ...more });
+  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose, format: l.format ?? old?.format, bracket: l.bracket ?? old?.bracket } : {}, note = l.note ?? old?.note;
+  return clean({ id: key, kind: l.kind, name: l.name.trim(), ...deck, ...more, ...(note?.trim() ? { note: note.trim() } : {}) });
 }
 export async function saveLocation(l: Partial<Location> & { kind: LocationKind; name: string }): Promise<string> {
   const x = locationOf(l);
@@ -245,7 +248,7 @@ export async function deleteLocation(l: Location, cards: 'keep' | 'remove'): Pro
   const stacks = [...useCollection.getState().stock.values()].filter((s) => s.loc === l.id);
   const drafts = stacks.flatMap((s): Draft[] => cards === 'keep' && s.qty > 0 ? change(s, s.qty, { loc: UNSORTED.id })
     : s.qty > 0 ? [{ qty: s.qty, from: s.key, to: null, name: s.name }] : [{ qty: -s.qty, from: null, to: s.key, name: s.name }]);
-  const slots = useCollection.getState().slots.filter((s) => s.deck === l.id || isPlanOf(s, l.id)).map((s): SlotDraft => ({ ...s, deleted: true }));
+  const slots = useCollection.getState().slots.filter((s) => s.deck === l.id || isPlanOf(s, l.id) || s.deck === SAVE + l.id).map((s): SlotDraft => ({ ...s, deleted: true }));
   return commit(cards === 'keep' ? 'move' : 'remove', l.name, drafts, { slots, locations: [{ ...l, deleted: true }] });
 }
 

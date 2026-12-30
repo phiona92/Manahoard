@@ -126,9 +126,9 @@ export function answers(c: Info, t: Theme): boolean {
 export const identity = (leaders: Pick<Info, 'ci'>[]) => leaders.reduce((n, l) => n | l.ci, 0);
 export const fits = (c: Info, ci: number) => (c.ci & ~ci) === 0 && c.legal === 'l';
 /** How many cards of each role a list has. */
-export function count(list: { c: Pick<Info, 'type' | 'text'>; qty: number }[]): Record<Role, number> {
+export function count(list: { c: Pick<Info, 'type' | 'text'>; qty: number; /** Chosen by hand. */ as?: Role }[]): Record<Role, number> {
   const n = { land: 0, ramp: 0, draw: 0, removal: 0, wipe: 0 };
-  for (const { c, qty } of list) for (const r of rolesOf(c)) n[r] += qty;
+  for (const { c, qty, as } of list) for (const r of as ? [...rolesOf(c).filter((x) => x === 'land'), as] : rolesOf(c)) n[r] += qty;
   return n;
 }
 

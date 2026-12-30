@@ -342,6 +342,12 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **The printing of a copy can be changed,** and proxies, signed, altered and misprinted cards can be marked for many at once. Whoever changes or removes many cards sees where they come from and what they are worth.
 - **Every active filter is a chip above the cards** that goes away with a tap, unless the filters stand open beside them.
 - **What was paid is shown and can be edited,** per copy and as an average of a pile. It is a move of no copies that carries a price, so it can be undone and travels to other devices like everything else. Prices in other currencies stay as they came and are left out of the sums.
+- **Notes and categories belong to an entry of the list,** not to the card, because a card does different things in different decks. Writing a new number of copies keeps them, so older parts of the app need not know of them; an empty text takes them away. A role chosen by hand counts in the analysis, a category of one's own does not.
+- **A saved version of a deck is one entry of a list without a deck,** as planned upgrades are. It holds the whole list, so older versions of the app pass it on untouched, and deleting the deck deletes it. Bringing one back changes the list only and puts the current list aside first.
+- **A trade is one step with both halves.** Only free copies can be given away. The difference is worked out from today's prices, and cards without a price are named rather than taken as worthless. What was paid stays open for cards that come in, because a trade has no price per card.
+- **Precons say how much of them is owned and how much of that is free,** in any printing. Basic lands nobody keeps track of are left out, or decks full of them would always look nearly complete.
+- **The price of a card over time comes from what the device noted itself,** 35 days at most and only for cards that are owned. Nothing is asked of a server.
+- **Paper has a layout of its own,** plain lists in two columns, instead of a print of the screen.
 
 ## Still to be checked
 

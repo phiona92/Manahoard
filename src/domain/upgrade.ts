@@ -3,7 +3,7 @@
  * as a whole or card by card. Like the wish list, both halves are kept as decklists without a deck. So they sync,
  * restore and undo like one, and versions of the app that know nothing of upgrades do not count them.
  */
-import { allocate, deckText, formatOf, slot, slotId } from './decks.ts';
+import { allocate, deckText, formatOf, keepWords, slot, slotId } from './decks.ts';
 import type { Board, DeckState, Pull, Row, Slot, SlotDraft } from './decks.ts';
 import { UNSORTED, change } from './stock.ts';
 import type { Draft, Location, Stack } from './stock.ts';
@@ -166,13 +166,13 @@ export const talkText = (about: string, list: Slot[], u: Upgrade) => [about, dec
 /** What changes on the list. A card that comes in from the maybeboard leaves it. */
 export function listAfter(deck: string, list: Slot[], ins: Item[], outs: Item[]): SlotDraft[] {
   const now = new Map(list.map((s) => [s.id, s as SlotDraft])), next = new Map<string, SlotDraft>();
-  const add = (board: Board, name: string, n: number, pin?: Slot['pin']) => {
+  const add = (board: Board, name: string, n: number, pin?: Slot['pin'], words?: SlotDraft) => {
     const id = slotId(deck, board, name), old = next.get(id) ?? now.get(id);
     if (!old && n <= 0) return;
-    next.set(id, slot(deck, board, name, Math.max(0, (old?.qty ?? 0) + n), old?.pin ?? pin));
+    next.set(id, keepWords(slot(deck, board, name, Math.max(0, (old?.qty ?? 0) + n), old?.pin ?? pin), old, words));
   };
   for (const x of outs) add(x.board, x.name, -x.qty);
-  for (const x of ins) { add(x.board, x.name, x.qty, x.pin); add('maybe', x.name, -x.qty); }
+  for (const x of ins) { add(x.board, x.name, x.qty, x.pin, now.get(slotId(deck, 'maybe', x.name))); add('maybe', x.name, -x.qty); }
   return [...next.values()].filter((s) => s.qty !== (now.get(s.id)?.qty ?? 0));
 }
 

@@ -1,5 +1,5 @@
 import { commit, inTurn, useCollection } from '../data/db.ts';
-import { formatOf, slot, slotId } from '../domain/decks.ts';
+import { formatOf, keepWords, roleOfTag, slot, slotId } from '../domain/decks.ts';
 import type { Allocation, Board, Pull, Slot, SlotDraft } from '../domain/decks.ts';
 import { change } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
@@ -24,7 +24,19 @@ export const setQty = (s: Slot, qty: number, label: string) => inTurn(async () =
 export async function setBoard(s: Slot, board: Board, label: string) {
   if (board === s.board) return;
   const there = entry(s.deck, board, s.name);
-  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, 0, s.pin), slot(s.deck, board, s.name, s.qty + (there?.qty ?? 0), s.pin ?? there?.pin)] });
+  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, 0, s.pin), keepWords(slot(s.deck, board, s.name, s.qty + (there?.qty ?? 0), s.pin ?? there?.pin), there, s)] });
+}
+/** Note and category of an entry; empty text takes them away. */
+export const setWords = (s: Slot, words: { note?: string; tag?: string }, label: string) => inTurn(async () => {
+  // A dialog may write its note as it closes, and by then the card may have left the list.
+  const now = useCollection.getState().slots.find((x) => x.id === s.id);
+  if (now) await commit('edit', label, [], { slots: [{ ...slot(now.deck, now.board, now.name, now.qty, now.pin), ...words }] });
+});
+export const setTags = (list: Slot[], tag: string, label: string) => commit('edit', label, [], { slots: list.map((s) => ({ ...slot(s.deck, s.board, s.name, s.qty, s.pin), tag })) });
+/** Categories of the user's own, in every deck, those of this one first. */
+export function ownTags(slots: Slot[], deck: string): string[] {
+  const own = (l: Slot[]) => [...new Set(l.flatMap((s) => (s.tag && !roleOfTag(s.tag) ? [s.tag] : [])))].sort((a, b) => a.localeCompare(b));
+  return [...new Set([...own(slots.filter((s) => s.deck === deck)), ...own(slots)])];
 }
 /** Puts cards where the pull list wants them. */
 export async function fetchCards(items: { pull: Pull; deck: string }[], label: string) {

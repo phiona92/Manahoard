@@ -20,7 +20,7 @@ export type LocationKind = 'box' | 'binder' | 'deck' | 'lent' | 'unsorted';
 export interface Location { id: string; kind: LocationKind; name: string; color?: string; code?: string; at: string; deleted?: boolean;
   /** Decks only: place in the order in which free cards are handed out, whether proxies count, whether to check Commander's rules. */
   rank?: number; proxies?: boolean; loose?: boolean; /** Chosen format, 'none' for no check, empty to follow the list. Goes before `loose`, which older versions wrote. */ format?: string;
-  /** The highest bracket the deck is meant for, see AIMS; 5 for any, 0 or empty to keep what it is. */ bracket?: number }
+  /** The highest bracket the deck is meant for, see AIMS; 5 for any, 0 or empty to keep what it is. */ bracket?: number; /** What to remember about it. */ note?: string }
 export const UNSORTED: Location = { id: 'unsorted', kind: 'unsorted', name: '', at: '' };
 
 export interface Move {

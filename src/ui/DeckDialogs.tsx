@@ -25,6 +25,8 @@ import { DeckMark } from './Nav.tsx';
 import { langName, languages } from './Dialogs.tsx';
 import { askTakeOut } from './Picks.tsx';
 import { PreconList } from './Precons.tsx';
+import { SlotWords } from './Words.tsx';
+import { printDeck } from './print.ts';
 import { useDraft } from './useDraft.ts';
 import { useFactsOf } from './useFacts.ts';
 
@@ -73,6 +75,7 @@ export function SlotDialog({ id }: { id: string }) {
       {!listed ? !!st?.rows.length && l && <div className="in-deck-foot"><p className="soft">{t('notListed')}</p><button className="btn" onClick={() => void listContents(l, loose)}>{t('putItOn')}</button></div> : <div className="fields">
         <label>{t('onList')}<span className="stepper"><button className="btn icon" disabled={s.qty < 2} onClick={() => void setQty(s, s.qty - 1, name)} aria-label={t('minus1')}>−</button><output>{s.qty}</output><button className="btn icon" onClick={() => void setQty(s, s.qty + 1, name)} aria-label={t('plus1')}>+</button></span></label>
         <label>{t('boardOf')}<select value={s.board} onChange={(e) => { const to = e.target.value as Board; setTo(to); void setBoard(s, to, name); }}><option value="commander">{t('commanderCard')}</option><option value="main">{t('mainDeck')}</option><option value="side">{t('sideboard')}</option><option value="maybe">{t('maybeboard')}</option></select></label>
+        <SlotWords key={s.id} s={s} label={name} />
       </div>}
     </section>);
   // A card the catalogue does not know can still be changed on the list.
@@ -95,6 +98,8 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyWithPlan(l); }}>{t('copyWithPlan')}</button>
         <button className="btn" disabled={!list.length} onClick={() => open({ type: 'upgrade', id })}>{t('upPlan')}</button>
+        <button className="btn" onClick={() => open({ type: 'saves', id })}>{t('saves')}</button>
+        <button className="btn" disabled={!list.length} onClick={() => { close(); void printDeck(l); }}>{t('printIt')}</button>
       </div>
       <h3 className="menu-title">{t('menuPlay')}</h3>
       <div className="menu-list">

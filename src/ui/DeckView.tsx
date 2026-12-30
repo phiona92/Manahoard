@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Copy, CopyPlus, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Copy, CopyPlus, Ellipsis, ListChecks, Plus, Printer, ScanLine, Sparkles, Swords, X } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import { deckText, formatOf, nameOf, slotId } from '../domain/decks.ts';
 import type { DeckState, Row } from '../domain/decks.ts';
@@ -14,6 +14,7 @@ import type { DeckShown } from './deckSearch.ts';
 import { DeckMark } from './Nav.tsx';
 import { BuyList, PullList } from './Lists.tsx';
 import { BackButton, Page } from './Pages.tsx';
+import { printPull } from './print.ts';
 import { useFacts } from './useFacts.ts';
 
 export function DeckHead({ l, st, phone, found }: { l: Location; st?: DeckState; phone: boolean; /** What a search has found. */ found: DeckShown['found'] }) {
@@ -66,6 +67,7 @@ export function DeckView({ l, shown: { rows, extra, found } }: { l: Location; sh
   return (
     <Page className="deck">
       <div className="deck-main">
+        {!found && l.note && <p className="deck-note">{l.note}</p>}
         {!found && done && <p className="fine deck-done"><Check aria-hidden />{t('deckComplete', { n: num(st.want - st.basic) })}{st.basic > 0 && <span className="soft">{t('basicsAside', { n: num(st.basic) })}</span>}</p>}
         {!found && !done && <section className="panel" aria-label={t('stateOf')}>
           <div className="state-head"><h3>{t('inDeckOf', { a: num(st.here), b: num(st.want - st.basic) })}</h3>{st.want - st.basic > st.here && <span className="soft">{t('stillMissing', { n: num(st.want - st.basic - st.here) })}</span>}</div>
@@ -81,7 +83,7 @@ export function DeckView({ l, shown: { rows, extra, found } }: { l: Location; sh
         <button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}><Plus />{t('addToList')}</button>
       </div>
       <aside className="deck-side">
-        {(st.free > 0 || buying) && <section className="panel"><h3>{t('pullList')}</h3>{st.free > 0 && <PullList deck={l.id} />}<BuyList deck={l.id} /></section>}
+        {(st.free > 0 || buying) && <section className="panel"><div className="pull-head"><h3>{t('pullList')}</h3><button className="btn icon" onClick={() => void printPull(decks, places, l.id)} aria-label={t('printIt')} title={t('printIt')}><Printer aria-hidden /></button></div>{st.free > 0 && <PullList deck={l.id} />}<BuyList deck={l.id} /></section>}
         <button className="btn full" onClick={() => show({ kind: 'scan', check: l.id })}><ScanLine />{t('checkDeck')}</button>
         <button className="btn full" onClick={() => open({ type: 'upgrade', id: l.id })}><ArrowLeftRight />{t('upPlan')}</button>
         <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}><Swords />{t('toOverboard')}</button>

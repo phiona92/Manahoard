@@ -7,7 +7,7 @@ import { commit, useCollection } from '../data/db.ts';
 import { bracketOf, deniesLands, givesTurns, guard } from '../domain/bracket.ts';
 import type { Aim } from '../domain/bracket.ts';
 import { pairsIn } from '../domain/combos.ts';
-import { isBasic, slot } from '../domain/decks.ts';
+import { isBasic, roleOfTag, slot } from '../domain/decks.ts';
 import type { Slot } from '../domain/decks.ts';
 import { ROLES, TARGET, complete, count, cuts, suggest, themesOf } from '../domain/doctor.ts';
 import type { Info, Reason, Role, Theme } from '../domain/doctor.ts';
@@ -41,7 +41,7 @@ export function useDeck(id: string) {
   const list = useMemo(() => slots.filter((s) => s.deck === id), [slots, id]);
   const info = useInfos(list.map((s) => s.name));
   return useMemo(() => {
-    const at = (l: Slot[]) => l.flatMap((s) => { const c = info.get(s.name); return c ? [{ c, qty: s.qty }] : []; });
+    const at = (l: Slot[]) => l.flatMap((s) => { const c = info.get(s.name); return c ? [{ c, qty: s.qty, as: roleOfTag(s.tag) }] : []; });
     return { leaders: at(list.filter((s) => s.board === 'commander')).map((x) => x.c), main: at(list.filter((s) => s.board === 'main')), size: list.filter((s) => s.board === 'main' || s.board === 'commander').reduce((n, s) => n + s.qty, 0) };
   }, [list, info]);
 }

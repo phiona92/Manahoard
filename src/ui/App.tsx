@@ -1,4 +1,4 @@
-import { ArrowUpDown, Coins, Ellipsis, FilterX, FolderOpen, Import, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, Coins, Ellipsis, FilterX, FolderOpen, Import, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, X, Printer } from 'lucide-react';
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
@@ -14,6 +14,9 @@ import type { View } from '../store.ts';
 import { leave, viewKey } from '../domain/path.ts';
 import { recordValue } from '../data/history.ts';
 import { wantsIn } from '../domain/trade.ts';
+import { SavesDialog } from './Saves.tsx';
+import { TagDialog } from './Words.tsx';
+import { printPlace } from './print.ts';
 import { TradeDialog } from './Trade.tsx';
 import { useWishes } from './useWishes.ts';
 import { WishesPage } from './Wishes.tsx';
@@ -324,6 +327,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             {catalog && !shelf && (phone ? <button className="btn icon" onClick={() => open({ type: 'view' })} aria-label={t('viewOptions')}><ArrowUpDown aria-hidden /></button> : <>
               <button className="btn icon" aria-pressed={!alone} onClick={() => setOne(alone)} aria-label={t('oneEach')} title={t('oneEach')}><Layers aria-hidden /></button>
               <OrderPick value={catSort} options={catSorts} onChange={setCatSort} /></>)}
+            {!catalog && !phone && place && !!mineHere?.f.tiles.length && <button className="btn icon" onClick={() => void printPlace(mine.places.get(place)!)} aria-label={t('printIt')} title={t('printIt')}><Printer aria-hidden /></button>}
             {!catalog && !phone && place && <button className="btn pill" onClick={addHere}><Plus aria-hidden />{t('addCards')}</button>}
             {!catalog && (!collectionEmpty || !!place) && (phone ? viewButtons : <>
               <button className="btn pill" aria-pressed={marking} onClick={toggleMarks} title={t('markIt')}><ListChecks aria-hidden />{t('markIt')}</button>
@@ -382,6 +386,8 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'deckImport' && <DeckImport id={d.id} sold={d.sold} />}
       {d?.type === 'upgrade' && <UpgradeDialog id={d.id} paste={d.paste} />}
       {d?.type === 'takeOut' && <TakeOutDialog {...d} />}
+      {d?.type === 'saves' && <SavesDialog id={d.id} />}
+      {d?.type === 'tag' && <TagDialog id={d.id} slots={d.slots} />}
       {d?.type === 'deckOrder' && <DeckOrder />}
       {d?.type === 'handoff' && <HandoffDialog id={d.id} />}
       {cardDialogs}

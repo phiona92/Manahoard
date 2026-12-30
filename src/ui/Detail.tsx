@@ -16,6 +16,7 @@ import { euro, num, t } from '../i18n.ts';
 import { CardArt } from './CardArt.tsx';
 import { langName } from './Dialogs.tsx';
 import { WISH } from '../domain/decks.ts';
+import { PriceTrend } from './Trend.tsx';
 import { WishButton } from './Wishes.tsx';
 import { Mana, Modal } from './controls.tsx';
 
@@ -61,9 +62,11 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
             {c.gc && <span className="tag warn">{t('gameChanger')}</span>}
             <span className={legal === 'l' ? 'tag good' : legal === 'b' ? 'tag bad' : 'tag'}>{t(legal === 'l' ? 'legal' : legal === 'b' ? 'banned' : 'notLegal', { f: 'Commander' })}</span>
           </p>
+          <Formats legal={c.legal} />
           {!bar && <button className="link add-another" onClick={() => setBuying(true)}><Plus aria-hidden />{t('addAnother')}</button>}
           {bar && <AddBox foot={foot} into={place} adding={adding} print={print} all={c.prints} name={c.name} label={name} lang={own ? prefer : 'en'} />}
           {c.tokens.length > 0 && <><h3>{t('makes')}</h3><div className="wrap">{c.tokens.map((x) => <button key={x.o} className="btn" onClick={() => { setBack(false); onOpen(x.o, 0); }}>{x.name}{x.pt && ` ${x.pt}`}</button>)}</div></>}
+          {prices && <PriceTrend key={print.p} set={print.set} cn={print.cn} />}
           <h3>{c.prints.length === 1 ? t('print') : t('prints', { n: num(c.prints.length) })}</h3>
           <ul className="prints">
             {list.map((x) => (
@@ -78,6 +81,13 @@ export function Detail({ o, p, prefer, adding, place, seen, deck, back: goBack, 
       </div>
     </Modal>
   );
+}
+
+/** Every other format in a line or two: where the card may be played and where it may not. */
+function Formats({ legal }: { legal: string }) {
+  const of = (k: string) => FORMATS.filter((f, i) => f !== 'commander' && (legal[i] ?? 'n') === k).map((f) => t(`fmt_${f}`)).join(', ');
+  const parts = ([['l', 'playIn'], ['r', 'oneIn'], ['b', 'bannedIn'], ['n', 'notIn']] as const).flatMap(([k, w]) => { const f = of(k); return f ? [<span key={k}><b>{t(w)}</b> {f}</span>] : []; });
+  return <p className="formats">{parts}</p>;
 }
 
 function Price({ x }: { x: PrintRow }) {

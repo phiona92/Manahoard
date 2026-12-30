@@ -9,6 +9,8 @@ export function before(days: Day[], back: number): Day | null {
   const limit = new Date(Date.parse(last.day) - back * 864e5).toISOString().slice(0, 10), old = days.filter((d) => d.day < last.day && d.prices);
   return old.filter((d) => d.day <= limit).at(-1) ?? old[0] ?? null;
 }
+/** Price of one tile in euro, on the days it is known for. */
+export const pricesOf = (days: Day[], id: string): { day: string; value: number }[] => days.flatMap((d) => (d.prices?.[id] ? [{ day: d.day, value: d.prices[id] / 100 }] : []));
 export interface Move { id: string; then: number; now: number; /** For all copies owned today. */ sum: number }
 /** What prices alone did to the cards owned today, without what was bought or sold. */
 export function movers(now: Record<string, number>, then: Record<string, number>, qty: Map<string, number>): { total: number; moves: Move[] } {

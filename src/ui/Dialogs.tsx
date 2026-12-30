@@ -144,6 +144,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
   const [code, setCode] = useState(old?.code ?? '');
   const [color, setColor] = useState(old?.color ?? (initial === 'deck' && !old ? deckColor([...places.values()].filter((l) => l.kind === 'deck')) : undefined));
   const [ask, setAsk] = useState(false);
+  const [note, setNote] = useState(old?.note ?? '');
   const [proxies, setProxies] = useState(!!old?.proxies);
   const deck = kind === 'deck';
   const inside = [...stock.values()].filter((s) => s.loc === id).reduce((n, s) => n + s.qty, 0);
@@ -153,7 +154,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
     // Tapped twice, there would be two of them.
     if (saving.current) return;
     saving.current = true;
-    const x = await saveLocation({ id, kind, name, code, color, ...(kind === 'deck' ? { proxies } : {}) }).finally(() => { saving.current = false; });
+    const x = await saveLocation({ id, kind, name, code, color, note, ...(kind === 'deck' ? { proxies } : {}) }).finally(() => { saving.current = false; });
     close();
     if (!id) show({ kind: 'place', id: x });
   };
@@ -169,6 +170,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
           <div className="fields"><label>{t('code')}<input className="text" value={code} maxLength={2} placeholder={name.trim() ? deckCode(name, taken) : ''} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label></div>
           <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map(([x, tone]) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={t(`tone_${tone}`)} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>
           <label className="check"><input type="checkbox" checked={proxies} onChange={(e) => setProxies(e.target.checked)} />{t('allowProxies')}</label>
+          {old && <label className="stack">{t('note')}<textarea rows={3} maxLength={2000} value={note} placeholder={t('deckNoteHint')} onChange={(e) => setNote(e.target.value)} /></label>}
           {!old && <div className="choices"><button type="button" className="btn full" onClick={() => open({ type: 'deckImport', sold: true })}>{t('pickSold')}</button><button type="button" className="btn full" onClick={() => open({ type: 'deckImport' })}>{t('importDeckList')}</button></div>}
         </>}
         <div className="foot">

@@ -22,6 +22,7 @@ import { Modal, Seg, useDebounced } from './controls.tsx';
 import { say } from './DeckCheck.tsx';
 import { copyWithPlan, copyText } from './deckActions.ts';
 import { Status } from './DeckView.tsx';
+import { useDraft } from './useDraft.ts';
 import { useFactsOf } from './useFacts.ts';
 
 /** Where cards go that leave a deck. */
@@ -52,7 +53,7 @@ export function UpgradeDialog({ id, paste }: { id: string; paste?: boolean }) {
   const back = mode === 'plan' || (mode === 'paste' && !some) ? undefined : () => setMode(some ? 'plan' : 'paste');
   const save = (add: Pick<Halves, 'ins' | 'outs'>, fresh = false) => commit('edit', t('upgradeFor', { d: l.name }), [], { slots: planned(id, plan, add, fresh) });
   const title = <>{t(mode === 'in' ? 'upPickIn' : mode === 'out' ? 'upPickOut' : 'upgrade')}<small>{l.name}</small></>;
-  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste list={list} planned={some} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent, maybe: h.maybe }); setMode('plan'); }} /></Modal>;
+  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste deck={id} list={list} planned={some} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent, maybe: h.maybe }); setMode('plan'); }} /></Modal>;
   if (mode !== 'plan') return <Modal wide title={title} back={back} onClose={close}><Pick key={mode} side={mode} list={list} ins={plan.ins} outs={plan.outs} onPick={(x, name) => {
     const old = (mode === 'in' ? plan.ins : plan.outs).find((s) => s.name === x.name && s.board === x.board);
     void save({ ins: [], outs: [], [mode === 'in' ? 'ins' : 'outs']: [{ ...x, qty: (old?.qty ?? 0) + 1 }] }).then(() => toast(t(mode === 'in' ? 'upInAdded' : 'upOutAdded', { c: name }), true));
@@ -74,9 +75,9 @@ async function match(rows: Wanted[], n: Note): Promise<Read[]> {
   return cards.map((c) => (c.board === 'commander' && not.has(c.name) ? { ...c, board: 'main' as const } : c));
 }
 
-function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a plan already. */ planned: boolean; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
+function Paste({ deck, list, planned, onRead, onPick }: { deck: string; list: Slot[]; /** There is a plan already. */ planned: boolean; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
   const ready = useCatalog((s) => s.state === 'ready');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`upgrade ${deck}`);
   const [state, setState] = useState<'idle' | 'busy' | 'empty' | 'failed'>('idle');
   /** A list that does not say what it means. */
   const [open_, setOpen] = useState<{ cards: Read[]; note: Note } | null>(null);
@@ -91,7 +92,7 @@ function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a
       const known = new Set(list.map((s) => s.name.toLowerCase()));
       note.lost.push(...readList(parts.rest).rows.filter((r) => /^\s*\d/.test(r.raw[0] ?? '') && !known.has(r.name.toLowerCase())).map((r) => r.name));
       if (!ins.length && !outs.length) return setState('empty');
-      return onRead(halves(list, ins, outs), anew, note);
+      return onRead(halves(list, ins, outs), anew, note).then(() => setText(''));
     }
     const cards = await match(read(parts.rest).rows, note);
     if (!cards.length) return setState('empty');
@@ -100,7 +101,7 @@ function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a
     setState('idle');
     } catch { setState('failed'); }
   };
-  const take = () => { setState('busy'); const { cards, note } = open_!; void onRead(as === 'whole' ? difference(list, cards) : as === 'out' ? halves(list, [], cards) : halves(list, cards, []), anew || as === 'whole', note); };
+  const take = () => { setState('busy'); const { cards, note } = open_!; void onRead(as === 'whole' ? difference(list, cards) : as === 'out' ? halves(list, [], cards) : halves(list, cards, []), anew || as === 'whole', note).then(() => setText('')); };
   if (open_) {
     const d = as === 'whole' ? difference(list, open_.cards) : null;
     return <>
