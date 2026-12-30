@@ -112,7 +112,7 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
   return <>
     {deck.look === 'table' ? (
       <div className="panel deck-table"><table>
-        <thead><tr><th className="num">{t('thCount')}</th><th aria-sort={way('name')}>{sortHead('name', t('name'))}</th><th className="pays">{t('thCost')}</th><th className="num" aria-sort={way('mv')} title={t('manaValue')}>{sortHead('mv', t('thMv'))}</th><th className="kind">{t('type')}</th><th className="role">{t('by_role')}</th><th className="where">{t('thState')}</th>{prices && <th className="num eur" aria-sort={way('price')}>{sortHead('price', t('cs_price'))}</th>}</tr></thead>
+        <thead><tr><th className="num">{t('thCount')}</th><th aria-sort={way('name')}>{sortHead('name', t('name'))}</th><th className="pays"><span className="long">{t('thCost')}</span></th><th className="num" aria-sort={way('mv')} title={t('manaValue')}>{sortHead('mv', t('thMv'))}</th><th className="kind">{t('type')}</th><th className="role">{t('by_role')}</th><th className="where">{t('thState')}</th>{prices && <th className="num eur" aria-sort={way('price')}>{sortHead('price', t('cs_price'))}</th>}</tr></thead>
         {parts.map((p) => <tbody key={p.id}>
           <tr className="part"><th colSpan={wide} scope="rowgroup">{head(p)}</th></tr>
           {of(p).map((x) => <Entry key={x.r.slot.id} id={x.r.slot.id}>{(p) => { const { 'aria-pressed': on, ...press } = p.press; return <tr data-picked={on} {...press} {...peek(x)}>
@@ -128,7 +128,7 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
           {deck.look === 'text' ? <>{box(pick)}<b className="n">{num(x.r.slot.qty)}</b><span className="who">{x.name}</span>{leaves(x) || todo(x)}{x.f?.mana && <span className="pays"><Mana text={x.f.mana.split(' // ')[0]!} /></span>}</>
             : <>{art(x)}{count(x)}{box(pick)}</>}
         </button>
-        {deck.look === 'grid' && <span className="below">{leaves(x) || todo(x)}{prices && x.eur !== null && <span>{euro(x.eur)}</span>}</span>}
+        {deck.look === 'grid' && <span className="card-foot">{leaves(x) || todo(x)}{prices && x.eur !== null && <span>{euro(x.eur)}</span>}</span>}
       </li>}</Entry>)}</ul></section>)}</div>}
     {near && <Near {...near} />}
   </>;
