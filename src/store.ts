@@ -49,7 +49,7 @@ export type View = { kind: 'all' } | /** The list of folders and decks, a page o
 export interface ComboView { deck: string; combos: Combo[]; at?: number }
 export type Dialog =
   | { type: 'settings' } | { type: 'sync'; /** Pairing code from a link. */ code?: string } | { type: 'import'; file?: File } | { type: 'view' }
-  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean; back?: Dialog } | { type: 'edit'; /** The dialog it was opened from, which comes back afterwards. */ back?: Dialog } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'conflicts' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
+  | { type: 'location'; id?: string; kind?: 'box' | 'deck' } | { type: 'move'; to: 'folder' | 'deck' | 'lent'; /** All marked cards instead of the chosen one. */ many?: boolean; back?: Dialog } | { type: 'edit'; /** The dialog it was opened from, which comes back afterwards. */ back?: Dialog } | { type: 'editMany' } | { type: 'removeMany' } | { type: 'sort' } | { type: 'conflicts' } | { type: 'history' } | { type: 'doctor'; id: string; /** Begins with what can go. */ out?: boolean } | { type: 'hand'; id: string } | { type: 'combos'; id: string } | { type: 'trade'; code?: string }
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | ({ type: 'combo' } & ComboView)
@@ -82,7 +82,8 @@ export const peek = (o: number, p: number) => useUi.setState(({ over }) => ({ ov
 export const showCombos = (x: ComboView) => useUi.setState(({ dialog, over }) => (dialog ? { over: [...over, x] } : { dialog: { type: 'combo', ...x }, over: [] }));
 export const unpeek = () => useUi.setState(({ over }) => ({ over: over.slice(0, -1) }));
 /** Whether the folders are a page of their own instead of standing beside the cards. */
-export const PHONE = '(max-width: 700px)';
+/** Also phones on their side, where height is what is missing. The same as in styles.css. */
+export const PHONE = '(max-width: 700px), (max-width: 1000px) and (max-height: 500px)';
 const phone = () => typeof matchMedia === 'function' && matchMedia(PHONE).matches;
 
 function walk(stack: View[], quiet = false) {
@@ -91,7 +92,9 @@ function walk(stack: View[], quiet = false) {
   if (!quiet) for (const v of stack) if (parentOf(v, false) && !old.some((x) => viewKey(x) === viewKey(v))) forgetScroll(viewKey(v));
   // Before anything is drawn: the browser keeps a picture of the page one leaves, for swiping back to it.
   follow(stack, false);
-  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, picks: null, dialog: null, over: [], ...(view.kind === 'places' ? { text: '' } : {}) });
+  // A search belongs to the page it was typed on. Another folder would look empty, with the reason far away at the top.
+  const elsewhere = view.kind === 'places' || (view.kind === 'place' && viewKey(view) !== viewKey(old.at(-1)!));
+  useUi.setState({ view, stack, quiet, tile: null, pile: null, scope: 'all', marks: null, markAll: false, picks: null, dialog: null, over: [], ...(elsewhere ? { text: '' } : {}) });
 }
 export const show = (view: View) => walk(enter(useUi.getState().stack, view, phone()));
 /** One level up: from a folder to the list of folders, from a set to all sets. */

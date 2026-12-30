@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { resolveAll, useCatalog } from '../data/client.ts';
 import { commit, rankDecks, locationOf, useCollection } from '../data/db.ts';
@@ -14,7 +14,8 @@ import { UNSORTED, keyOf, tileId } from '../domain/stock.ts';
 import type { Stack } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
 import { close, open, peek, show, toast, usePrefs, useUi } from '../store.ts';
-import { placeName, redo, undo } from './actions.ts';
+import { placeName } from './actions.ts';
+import { Steps } from './ViewMenu.tsx';
 import { describe } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
 import { copyWithPlan, copyText, dismantle, fetchCards, listContents, setBoard, setQty } from './deckActions.ts';
@@ -24,6 +25,7 @@ import { DeckMark } from './Nav.tsx';
 import { langName, languages } from './Dialogs.tsx';
 import { askTakeOut } from './Picks.tsx';
 import { PreconList } from './Precons.tsx';
+import { useDraft } from './useDraft.ts';
 import { useFactsOf } from './useFacts.ts';
 
 /** One pile in a deck, and what can be done with it. */
@@ -79,7 +81,7 @@ export function SlotDialog({ id }: { id: string }) {
 }
 
 export function DeckMenu({ id }: { id: string }) {
-  const { places, slots, stock, undo: u, redo: v } = useCollection();
+  const { places, slots, stock } = useCollection();
   const l = places.get(id);
   const [to, setTo] = useState(UNSORTED.id);
   const [taking, setTaking] = useState(false);
@@ -87,22 +89,26 @@ export function DeckMenu({ id }: { id: string }) {
   const inside = [...stock.values()].some((s) => s.loc === id && s.qty > 0), list = slots.filter((s) => s.deck === id);
   return (
     <Modal title={l.name} onClose={close}>
+      <h3 className="menu-title">{t('menuList')}</h3>
       <div className="menu-list">
-        <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyWithPlan(l); }}>{t('copyWithPlan')}</button>
         <button className="btn" disabled={!list.length} onClick={() => open({ type: 'upgrade', id })}>{t('upPlan')}</button>
+      </div>
+      <h3 className="menu-title">{t('menuPlay')}</h3>
+      <div className="menu-list">
         <button className="btn" disabled={!list.length && !inside} onClick={() => open({ type: 'handoff', id })}>{t('toOverboard')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => show({ kind: 'scan', check: id })}>{t('checkDeck')}</button>
+      </div>
+      <h3 className="menu-title">Deck</h3>
+      <div className="menu-list">
+        <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckOrder' })}>{t('deckOrder')}</button>
-        <button className="btn" disabled={!inside} aria-expanded={taking} onClick={() => setTaking(!taking)}>{t('takeApart')}</button>
+        <button className="btn danger" disabled={!inside} aria-expanded={taking} onClick={() => setTaking(!taking)}>{t('takeApart')}</button>
         {taking && <div className="panel"><p>{t('takeApartHint')}</p><label className="stack">{t('goalTo')}<select value={to} onChange={(e) => setTo(e.target.value)}>{[...places.values()].filter((p) => ['box', 'binder', 'unsorted'].includes(p.kind)).map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}</select></label><button className="btn primary" onClick={() => { close(); void dismantle(l, to); }}>{t('takeApart')}</button></div>}
       </div>
-      <div className="menu-list apart">
-        <button className="btn" disabled={!u} onClick={() => { close(); void undo(); }}><Undo2 aria-hidden /><span className="ellipsis">{t('undo')}{u && `: ${u.label}`}</span></button>
-        <button className="btn" disabled={!v} onClick={() => { close(); void redo(); }}><Redo2 aria-hidden /><span className="ellipsis">{t('redo')}{v && `: ${v.label}`}</span></button>
-      </div>
+      <Steps />
     </Modal>
   );
 }
@@ -125,7 +131,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   useEffect(() => () => { run.current++; }, []);
   const ready = useCatalog((s) => s.state === 'ready');
   const deck = id ? places.get(id) : undefined;
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`deck ${id ?? ''}`);
   const [name, setName] = useState(deck?.name ?? '');
   const [got, setGot] = useState<{ table: Table; found: Resolved[] } | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'empty' | 'failed'>('idle');
@@ -192,6 +198,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
     const drafts = have === 'cards' ? fixed.filter((l) => l.row.board !== 'maybe').map((l) => ({ ...l, qty: lacks(l.match.name, l.row.qty) })).filter((l) => l.qty > 0).map(({ row, match, qty }) => ({ qty, from: null, to: keyOf({ set: match.set, cn: match.cn, lang: row.lang || lang, finish: row.finish, cond: row.cond, traits: row.traits, loc: deckId }), name: match.name })) : [];
     // A new list takes the place of the old one.
     await commit(drafts.length ? 'add' : 'edit', name.trim() || deck?.name || t('newDeck'), drafts, { slots: [...next, ...old.filter((s) => !kept.has(s.id)).map((s) => ({ ...s, deleted: true }))], locations: made && [made] }).finally(() => setState('idle'));
+    setText('');
     useUi.setState({ deckTab: 'list' });
     show({ kind: 'place', id: deckId });
     toast(t('listRead', { n: num(total) }), true);

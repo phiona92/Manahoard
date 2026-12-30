@@ -1,5 +1,5 @@
 import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
-import type { Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
+import type { Batch, Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
 import { rowsOf, slot } from '../domain/decks.ts';
 import type { Pull, SlotDraft } from '../domain/decks.ts';
 import { commit, inTurn, locationOf, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
@@ -111,13 +111,20 @@ export async function openCard(s: Stack) {
   const [r] = await ownedRows([tileId(s)]);
   if (r?.o) open({ type: 'card', o: r.o, p: r.p! });
 }
+/** A step in a few words, such as "Added: Sol Ring". Some already say it themselves. */
+export function stepText(b: Batch): string {
+  const [p] = b.places ?? [], l = b.label;
+  if (b.kind === 'edit' && p && !p.before && !p.after.deleted) return t('step_made', { l });
+  if (p?.after.deleted) return t('step_gone', { l });
+  return l.includes(': ') || b.kind === 'undo' ? l : t(`step_${b.kind}`, { l });
+}
 export async function undo() {
   const b = await dbUndo();
-  if (b) toast(t('undone', { l: b.label }), 'redo');
+  if (b) toast(t('undone', { l: stepText(b) }), 'redo');
 }
 export async function redo() {
   const b = await dbRedo();
-  if (b) toast(t('redone', { l: b.label }));
+  if (b) toast(t('redone', { l: stepText(b) }));
 }
 
 /** Today, for file names. */

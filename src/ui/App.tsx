@@ -1,4 +1,4 @@
-import { ArrowUpDown, Coins, Ellipsis, FilterX, FolderOpen, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, Coins, Ellipsis, FilterX, FolderOpen, Import, Layers, ListChecks, Plus, ScanLine, Search, Settings as Gear, SlidersHorizontal, X } from 'lucide-react';
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { loadCatalog, search, searchOwned, setOwned, useCatalog } from '../data/client.ts';
@@ -53,6 +53,8 @@ import { UpgradeDialog } from './Upgrade.tsx';
 import { ConflictDialog, ConflictNotice } from './Conflicts.tsx';
 import { SafetyNotice } from './Notice.tsx';
 import { Settings } from './Settings.tsx';
+import { Start } from './Start.tsx';
+import { HistoryDialog } from './History.tsx';
 import { SortUnsorted } from './Sorting.tsx';
 import { SetsPage } from './Sets.tsx';
 import { useSets, useSizes } from './useSets.ts';
@@ -126,8 +128,7 @@ export function App() {
   const status = useCatalog();
   const mine = useCollection();
   const { view: at, stack, dialog: d, over, text, toast, filters, pane, marks, picks } = useUi();
-  const phone = useMedia(PHONE);
-  // Turned on its side, a phone shows the folders beside the cards.
+  const phone = useMedia(PHONE), roomy = useMedia('(min-width: 1100px)');
   const view: View = at.kind === 'places' && !phone ? { kind: 'all' } : at, here = viewKey(view);
   const [found, setFound] = useState<Found | null>(null);
   const [own, setOwn] = useState<Own | null>(null);
@@ -248,6 +249,9 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const listing = view.kind === 'places' || view.kind === 'lists' || view.kind === 'ideas' || view.kind === 'stats' || view.kind === 'wishes' || !!deck;
   const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
+  /** Beside the cards if there is room, so that one sees what a filter does; above them otherwise. */
+  const paned = pane && !phone && !shelf && (!listing || !!deck);
+
   const filterButtons = <>
     <button className="btn icon filterer" aria-pressed={set > 0 || pane} aria-expanded={phone ? undefined : pane} onClick={() => { const away = listing && !deck && view.kind !== 'places'; if (away) show({ kind: 'all' }); if (phone) open({ type: 'filters' }); else useUi.setState({ pane: away || !pane }); }} aria-label={set ? t('filtersOn', { n: set }) : t('filters')} title={t('filters')}><SlidersHorizontal />{set > 0 && <span className="dot">{set}</span>}</button>
     {(set > 0 || (text && !phone)) && <button className="btn icon" onClick={() => { resetFilters(); setText(''); }} aria-label={t('reset')} title={t('reset')}><FilterX /></button>}
@@ -302,15 +306,15 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
         </label>
         {!shelf && !(phone && listing && !deck) && filterButtons}
         {phone ? <button className="btn icon primary" onClick={addHere} aria-label={t('addCard')}><Plus /></button> : <>
-          <button className="btn primary" onClick={() => show({ kind: 'scan' })}><ScanLine />{t('scanCards')}</button>
-          <button className="btn" onClick={() => open({ type: 'add' })}><Plus />{t('addCard')}</button>
-          <button className="btn wide-only" onClick={() => open({ type: 'import' })}>{t('importIt')}</button>
+          <button className="btn primary" onClick={() => show({ kind: 'scan' })} aria-label={t('scanCards')} title={t('scanCards')}><ScanLine /><span className="lbl">{t('scanCards')}</span></button>
+          <button className="btn" onClick={() => open({ type: 'add' })} aria-label={t('addCard')} title={t('addCard')}><Plus /><span className="lbl">{t('addCard')}</span></button>
+          <button className="btn extra" onClick={() => open({ type: 'import' })} aria-label={t('importIt')} title={t('importIt')}><Import /><span className="lbl">{t('importIt')}</span></button>
           <button className="btn icon" onClick={() => open({ type: 'settings' })} aria-label={t('settings')}><Gear /></button></>}
       </header>
       <div className="cols">
         {!phone && <Nav />}
         <div className="beside"><Pages phone={phone} below={below}>
-          {pane && !phone && !shelf && (!listing || deck) && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
+          {paned && !roomy && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
           {deck && <DeckHead l={deck} st={mine.decks.decks.get(deck.id)} phone={phone} found={inDeck?.found ?? null} />}
           {!listing && <div className="bar">
             {(inSet || (phone && view.kind !== 'all' && !catalog)) && <BackButton />}
@@ -321,7 +325,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
               <button className="btn icon" aria-pressed={!alone} onClick={() => setOne(alone)} aria-label={t('oneEach')} title={t('oneEach')}><Layers aria-hidden /></button>
               <OrderPick value={catSort} options={catSorts} onChange={setCatSort} /></>)}
             {!catalog && !phone && place && <button className="btn pill" onClick={addHere}><Plus aria-hidden />{t('addCards')}</button>}
-            {!catalog && !collectionEmpty && (phone ? viewButtons : <>
+            {!catalog && (!collectionEmpty || !!place) && (phone ? viewButtons : <>
               <button className="btn pill" aria-pressed={marking} onClick={toggleMarks} title={t('markIt')}><ListChecks aria-hidden />{t('markIt')}</button>
               <button className="btn pill" aria-pressed={grouped} onClick={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} title={t('byName')}><Layers aria-hidden />{t('byName')}</button>
               <OrderPick value={sort} options={sorts.map(([v, k]) => [v, t(k)])} onChange={setSort} /></>)}
@@ -340,9 +344,10 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             : view.kind === 'places' ? <PlacesPage /> : view.kind === 'lists' ? <ListsPage /> : view.kind === 'ideas' ? <IdeasPage /> : view.kind === 'stats' ? <StatsPage /> : view.kind === 'wishes' ? <WishesPage /> : deck && listing ? (deckTab === 'check' && slots.some((s) => s.deck === deck.id) ? <DeckCheck key={deck.id} l={deck} /> : <DeckView key={deck.id} l={deck} shown={inDeck!} />)
             : shelf ? <SetsPage find={text} />
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catWay}|${cards}`} at={`${query}|${tokens}|${alone}|${catWay}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
-              : collectionEmpty ? <Empty />
+              : collectionEmpty && !place ? <Start />
                 : mineHere && (mineHere.f.tiles.length ? <OwnedGrid key={mineHere.asked} at={mineHere.asked} found={mineHere.f} tiles={mineHere.tiles} place={mineHere.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
         </Pages>{!phone && note}{!phone && bottom}</div>
+        {paned && roomy && <aside className="pane-side" aria-label={t('filters')}><header><h2>{t('filters')}</h2><button className="btn icon" onClick={() => useUi.setState({ pane: false })} aria-label={t('close')}><X /></button></header><FilterPane own={!catalog} /></aside>}
       </div>
       {phone && note}
       {phone && bottom}
@@ -364,6 +369,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
       {d?.type === 'sort' && <SortUnsorted />}
+      {d?.type === 'history' && <HistoryDialog />}
       {d?.type === 'conflicts' && <ConflictDialog />}
       {d?.type === 'trade' && <TradeDialog key={d.code} code={d.code} />}
       {d?.type === 'doctor' && <DoctorDialog id={d.id} out={d.out} />}
@@ -383,12 +389,6 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
 }
 
 const Nothing = ({ find }: { find?: string }) => <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p><button className="btn" onClick={() => { resetFilters(); useUi.setState({ text: '' }); }}><FilterX aria-hidden />{t('reset')}</button>{find?.trim() && <button className="btn" onClick={() => open({ type: 'add', text: find })}>{t('findToAdd', { q: find.trim() })}</button>}</div>;
-const Empty = () => (
-  <div className="empty">
-    <p><b>{t('emptyTitle')}</b></p><p>{t('emptyText')}</p>
-    <div className="wrap"><button className="btn primary" onClick={() => open({ type: 'import' })}>{t('importIt')}</button><button className="btn" onClick={() => open({ type: 'add' })}>{t('addCard')}</button></div>
-  </div>
-);
 
 function Waiting() {
   const s = useCatalog();

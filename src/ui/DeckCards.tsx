@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, Grid2x2, Layers, List, Table2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Grid2x2, Layers, List, Table2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { ownedRows, useCatalog } from '../data/client.ts';
@@ -27,10 +27,11 @@ const sortsOf = (prices: boolean): DeckSort[] => ['name', 'mv', ...(prices ? ['p
 
 /** How the list is shown, grouped and sorted. */
 export function DeckBar() {
-  const { deck, prices } = usePrefs();
+  const { deck, prices } = usePrefs(), [more, setMore] = useState(false);
   return (
-    <div className="deck-bar">
-      <div className="switch" role="radiogroup" aria-label={t('deckLook')}>{LOOKS.map((x) => { const Icon = ICON[x]; return <button key={x} role="radio" aria-checked={deck.look === x} onClick={() => setDeck({ look: x })}><Icon aria-hidden />{t(`look_${x}`)}</button>; })}</div>
+    <div className="deck-bar" data-more={more || undefined}>
+      <div className="switch" role="radiogroup" aria-label={t('deckLook')}>{LOOKS.map((x) => { const Icon = ICON[x]; return <button key={x} role="radio" aria-checked={deck.look === x} onClick={() => setDeck({ look: x })}><Icon aria-hidden /><span>{t(`look_${x}`)}</span></button>; })}</div>
+      <button className="btn icon deck-more" aria-expanded={more} onClick={() => setMore(!more)} aria-label={t('viewOptions')} title={t('viewOptions')}><ArrowUpDown aria-hidden /></button>
       <label className="deck-by"><span>{t('groupBy')}</span><select className="pill" value={deck.group} onChange={(e) => setDeck({ group: e.target.value as Grouping })}>{GROUPINGS.map((g) => <option key={g} value={g}>{t(`by_${g}`)}</option>)}</select></label>
       <div className="deck-by"><span aria-hidden>{t('sort')}</span><OrderPick<CatalogSort> value={deck.order} options={sortsOf(prices).map((x) => [x, t(`cs_${x}`)])} onChange={(v) => setDeck({ order: v as DeckPrefs['order'] })} /></div>
     </div>);

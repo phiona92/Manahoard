@@ -46,13 +46,13 @@ export const db = new Store();
 export interface Collection {
   ready: boolean; failed: boolean;
   stock: Map<StackKey, Stack>; tiles: Tile[]; places: Map<string, Location>;
-  undo: Batch | null; redo: Batch | null;
+  undo: Batch | null; redo: Batch | null; steps: Batch[];
   slots: Slot[]; decks: Allocation;
   /** Time of the latest change, here or on another device. */ newest: string;
   /** Mark of the whole content, see `print`. */ print: string;
   /** Another device emptied or replaced the collection just now. */ replaced?: boolean;
 }
-const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '', print: '' });
+const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, steps: [], slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '', print: '' });
 export const useCollection = create<Collection>(() => ({ ready: false, failed: false, ...nothing() }));
 
 export function derive({ moves, batches, locations, slots: all, resetAt }: State, device: string): Omit<Collection, 'ready' | 'failed'> {
@@ -63,7 +63,7 @@ export function derive({ moves, batches, locations, slots: all, resetAt }: State
   const slots = all.filter((s) => !s.deleted && s.qty > 0).map((s) => { const name = plainName(s.name); return name === s.name ? s : { ...s, name }; });
   return { stock, tiles: tilesOf(stock, places), places, slots, decks: allocate(slots, stock.values(), places, { basics: usePrefs.getState().basics }), newest: newest({ moves, batches, locations, slots: all, resetAt }), print: print({ moves, batches, locations, slots: all, resetAt }),
     // Undo takes back what was done on this device, not what someone else just did on another.
-    ...history(batches.filter((b) => b.at.endsWith(`-${device}`))) };
+    ...((h) => ({ ...h, steps: h.steps.slice(0, 40) }))(history(batches.filter((b) => b.at.endsWith(`-${device}`)))) };
 }
 
 let clock = new Clock('0000'), me = '0000';

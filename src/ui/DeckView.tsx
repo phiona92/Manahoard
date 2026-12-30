@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Copy, CopyPlus, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Copy, CopyPlus, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import { deckText, formatOf, nameOf, slotId } from '../domain/decks.ts';
 import type { DeckState, Row } from '../domain/decks.ts';
@@ -62,11 +62,12 @@ export function DeckView({ l, shown: { rows, extra, found } }: { l: Location; sh
   const list = slots.filter((s) => s.deck === l.id);
   const size = list.filter((s) => s.board === 'main' || s.board === 'commander').reduce((n, s) => n + s.qty, 0), short = formatOf(l, list) === 'commander' && list.some((s) => s.board === 'commander') ? 100 - size : 0;
   const plan = upgradeOf(slots, l.id), leaving = new Set(plan.outs.map((s) => `${s.board} ${s.name}`)), sum = (x: { qty: number }[]) => num(x.reduce((n, y) => n + y.qty, 0));
-  const buying = toBuy(decks, l.id).size > 0;
+  const buying = toBuy(decks, l.id).size > 0, done = !short && st.here >= st.want - st.basic;
   return (
     <Page className="deck">
       <div className="deck-main">
-        {!found && <section className="panel" aria-label={t('stateOf')}>
+        {!found && done && <p className="fine deck-done"><Check aria-hidden />{t('deckComplete', { n: num(st.want - st.basic) })}{st.basic > 0 && <span className="soft">{t('basicsAside', { n: num(st.basic) })}</span>}</p>}
+        {!found && !done && <section className="panel" aria-label={t('stateOf')}>
           <div className="state-head"><h3>{t('inDeckOf', { a: num(st.here), b: num(st.want - st.basic) })}</h3>{st.want - st.basic > st.here && <span className="soft">{t('stillMissing', { n: num(st.want - st.basic - st.here) })}</span>}</div>
           <div className="meter" aria-hidden>{(['here', 'free', 'busy', 'missing'] as const).map((k) => st[k] > 0 && <span key={k} data-k={k} style={{ flexGrow: st[k] }} />)}</div>
           <ul className="legend">{(['here', 'free', 'busy', 'missing'] as const).map((k) => st[k] > 0 && <li key={k}><i data-k={k} />{num(st[k])} {t(`s_${k}`)}</li>)}{st.basic > 0 && <li>{t('basicsAside', { n: num(st.basic) })}</li>}</ul>

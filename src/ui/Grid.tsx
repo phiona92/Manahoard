@@ -6,8 +6,9 @@ import type { Found, OwnedFound, OwnedRow, Row } from '../data/catalog.ts';
 import type { Tile } from '../domain/stock.ts';
 import { stylesOf } from '../data/schema.ts';
 import { euro, t } from '../i18n.ts';
-import { usePrefs } from '../store.ts';
+import { PHONE, usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
+import { useMedia } from './controls.tsx';
 import { OwnedTile } from './OwnedTile.tsx';
 import { useHere, useKeptScroll } from './Pages.tsx';
 
@@ -28,11 +29,11 @@ function Virtual<R>({ count, of, at, shape, load, children }: { count: number; /
     return () => o.disconnect();
   }, []);
 
-  const phone = width < 600;
+  const phone = useMedia(PHONE) || width < 600;
   const gap = phone ? 6 : shape.gap;
   const pad = phone ? 14 : 24;
   const inner = Math.max(0, width - 2 * pad);
-  const cols = phone ? 3 : Math.max(2, Math.floor((inner + gap) / (shape.min + gap)));
+  const cols = phone ? Math.max(3, Math.floor(inner / 124)) : Math.max(2, Math.floor((inner + gap) / (shape.min + gap)));
   const cell: Cell = { w: (inner - gap * (cols - 1)) / cols, phone };
   const rowH = Math.round(shape.height(cell));
   const v = useVirtualizer({ count: Math.ceil(count / cols), getScrollElement: () => box.current, estimateSize: () => rowH, overscan: 3 });

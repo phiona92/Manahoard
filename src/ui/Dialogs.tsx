@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteLocation, locationOf, saveLocation, useCollection } from '../data/db.ts';
-import { deckCode } from '../domain/import.ts';
+import { deckCode, deckColor } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
 import { close, locale, open, show, toast, up, usePrefs, useUi } from '../store.ts';
@@ -12,7 +12,7 @@ import { useChosen } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
 import { DeckMark } from './Nav.tsx';
 
-const COLOURS = ['#0b6e75', '#b4480f', '#4b3fa8', '#2f6b3a', '#a3285a', '#1f5fae', '#7a5a00', '#5b4a3f', '#7d2ea0', '#38606b'];
+const COLOURS = [['#0b6e75', 'teal'], ['#b4480f', 'rust'], ['#4b3fa8', 'indigo'], ['#2f6b3a', 'forest'], ['#a3285a', 'berry'], ['#1f5fae', 'azure'], ['#7a5a00', 'ochre'], ['#5b4a3f', 'umber'], ['#7d2ea0', 'violet'], ['#38606b', 'slate']] as const;
 /** Card languages that can be switched on in the settings. */
 export const MORE_LANGUAGES = ['fr', 'it', 'es', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht'];
 export const languages = () => ['en', 'de', ...MORE_LANGUAGES.filter((l) => usePrefs.getState().langs.includes(l))];
@@ -113,7 +113,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
   const kind: LocationKind = old?.kind ?? initial;
   const [name, setName] = useState(old?.name ?? '');
   const [code, setCode] = useState(old?.code ?? '');
-  const [color, setColor] = useState(old?.color);
+  const [color, setColor] = useState(old?.color ?? (initial === 'deck' && !old ? deckColor([...places.values()].filter((l) => l.kind === 'deck')) : undefined));
   const [ask, setAsk] = useState(false);
   const [proxies, setProxies] = useState(!!old?.proxies);
   const deck = kind === 'deck';
@@ -138,7 +138,7 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
         {twin && <p className="soft" role="status">{t('sameName')}</p>}
         {deck && <>
           <div className="fields"><label>{t('code')}<input className="text" value={code} maxLength={2} placeholder={name.trim() ? deckCode(name, taken) : ''} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label></div>
-          <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map((x) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={x} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>
+          <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map(([x, tone]) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={t(`tone_${tone}`)} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>
           <label className="check"><input type="checkbox" checked={proxies} onChange={(e) => setProxies(e.target.checked)} />{t('allowProxies')}</label>
           {!old && <div className="choices"><button type="button" className="btn full" onClick={() => open({ type: 'deckImport', sold: true })}>{t('pickSold')}</button><button type="button" className="btn full" onClick={() => open({ type: 'deckImport' })}>{t('importDeckList')}</button></div>}
         </>}

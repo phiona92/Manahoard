@@ -25,7 +25,7 @@ export function IdeasPage() {
   };
   return (
     <Page><PageTitle>{t('ideas')}</PageTitle><p className="soft">{t('ideasText')}</p>
-      {!pool ? <p className="soft">{t('opening')}</p> : !list.length ? <div className="empty"><p><b>{t('noIdeas')}</b></p></div> : <ul className="ideas">
+      {!pool ? <p className="soft">{t('opening')}</p> : !list.length ? <div className="empty"><p><b>{t('noIdeas')}</b></p><button className="btn primary" onClick={() => show({ kind: 'scan' })}>{t('scanCards')}</button><button className="btn" onClick={() => open({ type: 'import' })}>{t('importIt')}</button></div> : <ul className="ideas">
         {page.map((x) => { const r = art.get(x.c.o), name = x.c.local ?? x.c.name; return (
           <li key={x.c.o}><button className="pic" onClick={() => open({ type: 'card', o: x.c.o, p: x.c.p })} aria-label={name}><CardArt sid={r?.sid ?? ''} name={name} type={x.c.type} img={r?.img ?? false} /></button>
             <div><h3>{name}</h3><p>{t('ideaCards', { n: num(x.cards) })}{x.themes.length > 0 && <>, {t('ideaThemed', { n: num(x.themed) })}</>}</p>{x.themes.length > 0 && <p className="wrap why">{x.themes.map((y) => <span key={themeName(y)} className="tag">{themeName(y)}</span>)}</p>}<button className="btn" onClick={() => void begin(x.c)}>{t('beginDeck')}</button></div></li>); })}

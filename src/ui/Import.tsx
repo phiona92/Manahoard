@@ -10,6 +10,7 @@ import { UNSORTED } from '../domain/stock.ts';
 import { many, num, t } from '../i18n.ts';
 import { close, show, toast } from '../store.ts';
 import { isUninstalledIos, placeName, saveFile } from './actions.ts';
+import { useDraft } from './useDraft.ts';
 import { Modal, Seg } from './controls.tsx';
 
 interface Loaded { file: string; text: string; table: Table; found: Resolved[] }
@@ -44,7 +45,7 @@ export function ImportDialog({ file }: { file?: File }) {
   /** Counts up with every reading, and to stop one. */
   const run = useRef(0);
   useEffect(() => () => { run.current++; }, []);
-  const [paste, setPaste] = useState('');
+  const [paste, setPaste] = useDraft('import');
   const [o, setO] = useState<Options>({ mode: 'match', folders: true, decks: true, target: UNSORTED.id });
   /** Decision per line: a print, or null to leave the line out. */
   const [picks, setPicks] = useState<Map<number, Match | null>>(new Map());
@@ -118,6 +119,7 @@ export function ImportDialog({ file }: { file?: File }) {
     going.current = true;
     // Closes only once it is saved, so nothing that was sorted out here is lost if it cannot be.
     await applyPlan(result, data.file, `${o.mode}\n${data.text}`).finally(() => { going.current = false; });
+    setPaste('');
     close();
     show({ kind: 'all' });
     toast(t('imported', { n: num(result.plus) }), true);

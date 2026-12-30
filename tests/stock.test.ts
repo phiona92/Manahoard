@@ -94,6 +94,13 @@ describe('undo and redo', () => {
     expect(ids([b('1'), b('2', 'undo', '1'), b('3')])).toEqual(['3', undefined]);
     expect(history([b('1'), b('2', 'undo', '1')]).redo!.label).toBe('1');
   });
+  it('lists what can be taken back, latest first', () => {
+    const b = (id: string, undoes?: string): Batch => ({ id, at: id, kind: undoes ? 'undo' : 'add', label: `step ${id}`, undoes });
+    const ids = (l: Batch[]) => history(l).steps.map((x) => [x.id, x.label, x.kind]);
+    expect(ids([b('1'), b('2'), b('3', '2')])).toEqual([['1', 'step 1', 'add']]);
+    // Done again, a step is carried by its redo, which holds the moves, and still says what it was.
+    expect(ids([b('1'), b('2'), b('3', '2'), b('4', '3')])).toEqual([['4', 'step 2', 'add'], ['1', 'step 1', 'add']]);
+  });
 });
 
 describe('clock', () => {

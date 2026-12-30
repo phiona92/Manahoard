@@ -11,6 +11,7 @@ import { open, usePrefs } from '../store.ts';
 import { placeName } from './actions.ts';
 import { Seg } from './controls.tsx';
 import { Trend } from './Trend.tsx';
+import { Start } from './Start.tsx';
 import { copyText } from './deckActions.ts';
 import { Page, PageTitle } from './Pages.tsx';
 
@@ -48,7 +49,7 @@ export function StatsPage() {
     return out.sort((a, b) => (b.l.eur ?? 0) - (a.l.eur ?? 0));
   }, [all, keep]);
   if (!s || !all) return <Page><PageTitle>{t('stats')}</PageTitle><p className="soft">{t('opening')}</p></Page>;
-  if (!all.length) return <Page><PageTitle>{t('stats')}</PageTitle><div className="empty"><p><b>{t('emptyTitle')}</b></p></div></Page>;
+  if (!all.length) return <Page><PageTitle>{t('stats')}</PageTitle><Start /></Page>;
   const real = new Set(tiles.filter((x) => x.stacks.some((y) => y.qty > 0 && !y.traits.includes('proxy'))).map((x) => x.id));
   const best = [...all].filter((l) => l.eur && real.has(l.id)).sort((a, b) => b.eur! - a.eur!).slice(0, 10);
   const count = (m: Map<string, number>, k: string, label: ReactNode): Bar => ({ key: k, label, value: m.get(k) ?? 0, text: num(m.get(k) ?? 0) });

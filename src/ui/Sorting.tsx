@@ -45,7 +45,7 @@ export function SortDialog({ items, scanned, onClose, onDone }: { items: Loose[]
       {!list.length ? <p className="soft">{t('sortNothing')}</p> : <>
         <p className="soft">{t(scanned ? 'sortScanned' : 'sortUnsorted')}</p>
         {list.map(([id, g]) => { const l = places.get(id)!; return (
-          <details key={id} className="panel dest-box"><summary>{!scanned && <input type="checkbox" checked={!off.includes(id)} onClick={(e) => e.stopPropagation()} onChange={() => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])} aria-label={placeName(l)} />}{l.kind === 'deck' && <DeckMark l={l} />}<b>{placeName(l)}</b><span className="soft">{cardsText(g.qty)}</span></summary>
+          <details key={id} className="panel dest-box"><summary>{!scanned && <label className="tick-area" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={!off.includes(id)} onChange={() => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])} aria-label={placeName(l)} /></label>}{l.kind === 'deck' && <DeckMark l={l} />}<b>{placeName(l)}</b><span className="soft">{cardsText(g.qty)}</span></summary>
             <ul className="pull">{g.cards.map((c, i) => <li key={i} className="buy"><span>{c.qty > 1 && `${num(c.qty)}× `}{c.name}</span><em>{c.note}</em></li>)}</ul></details>); })}
         {stay > 0 && <p className="soft">{t('sortStay', { c: cardsText(stay) })}</p>}
         {known > 0 && <div className="spaced"><Seg<'y' | 'n'> label={t('sortKnown', { n: num(known) })} value={reuse ? 'y' : 'n'} options={[['y', t('sortMove')], ['n', t('sortAdd')]]} onChange={(v) => setReuse(v === 'y')} /></div>}

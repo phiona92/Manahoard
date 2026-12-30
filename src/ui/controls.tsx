@@ -1,5 +1,5 @@
 import { ArrowLeft, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { t } from '../i18n.ts';
 import { PHONE, layer, useUi } from '../store.ts';
@@ -27,6 +27,13 @@ export function Modal({ title, wide, back, foot, onClose, children }: { title: R
   const away = useRef(onClose), backed = useRef(onClose);
   away.current = onClose;
   backed.current = back ?? onClose;
+  // Closing hands the focus back to where it came from. In a field of a touch screen that would bring up the keyboard.
+  const from = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    from.current ??= document.activeElement;
+    const d = ref.current!;
+    return () => { if (!(from.current instanceof HTMLInputElement && matchMedia('(pointer: coarse)').matches)) d.close(); };
+  }, []);
   useEffect(() => {
     const d = ref.current!, fresh = performance.now() - left > 80 && !document.querySelector('dialog.modal[open]');
     if (!d.open) d.showModal();

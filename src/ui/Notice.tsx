@@ -2,7 +2,6 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { protect, snapshot, useCollection } from '../data/db.ts';
-import { canPair } from '../data/link.ts';
 import { canPickFolder } from '../data/sync.ts';
 import { noticeFor, runsOn } from '../domain/notice.ts';
 import { t } from '../i18n.ts';
@@ -27,7 +26,7 @@ export function SafetyNotice() {
   const synced = useShared();
   const { offer, done } = useOffer();
   const [kept, setKept] = useState<boolean | null>(null);
-  const [how, setHow] = useState(false);
+  const [how, setHow] = useState(false), [wide, setWide] = useState(false);
   const file = useRef<string | null>(null);
   const id = useId();
 
@@ -56,17 +55,17 @@ export function SafetyNotice() {
   const save = async () => { if (await saveFile(`manahoard-${stamp()}.json`, file.current ?? JSON.stringify(await snapshot()), 'application/json')) setHow(true); };
   const howButton = <button className="btn" aria-expanded={how} onClick={() => setHow(!how)}>{t('safeHow')}</button>;
   return (
-    <section className={`hint safety ${kind === 'install' ? 'warn' : kind === 'sync' ? '' : 'bad'}`} aria-labelledby={id}>
+    <section data-open={wide || undefined} className={`hint safety ${kind === 'install' ? 'warn' : kind === 'sync' ? '' : 'bad'}`} aria-labelledby={id}>
       <h3 id={id}>{t(kind === 'move' ? 'moveTitle' : kind === 'first' ? 'firstTitle' : kind === 'install' ? 'installTitle' : 'keepTitle')}</h3>
+      {kind === 'sync' ? <button className="btn what" onClick={() => open({ type: 'sync' })}>{t('safeSet')}</button> : <button className="btn what" aria-expanded={wide} onClick={() => setWide(!wide)}>{t(wide ? 'safeLess' : 'safeWhat')}</button>}
       <button className="clear" onClick={hide} aria-label={t('close')}><X /></button>
-      {kind === 'move' && <><p>{t(mac ? 'moveTextMac' : 'moveText')}</p><p>{t('moveEmpty')}</p>
+      {wide && kind === 'move' && <><p>{t(mac ? 'moveTextMac' : 'moveText')}</p><p>{t('moveEmpty')}</p>
         <div className="wrap"><button className="btn primary" onClick={() => void save()}>{t('moveSave')}</button>{howButton}</div>
         {how && <ol><li>{t('howSave')}</li><li>{t(mac ? 'howDock' : 'howHome')}</li><li>{t(mac ? 'howBackMac' : 'howBack')}</li></ol>}</>}
-      {kind === 'first' && <><p>{t('firstText')}</p><p>{t(mac ? 'howDock' : 'howHome')}</p></>}
-      {kind === 'install' && <><p>{t('installText')}</p>
+      {wide && kind === 'first' && <><p>{t('firstText')}</p><p>{t(mac ? 'howDock' : 'howHome')}</p></>}
+      {wide && kind === 'install' && <><p>{t('installText')}</p>
         <div className="wrap">{offer ? <button className="btn primary" onClick={() => { useOffer.setState({ offer: null }); void offer.prompt(); }}>{t('installIt')}</button> : howButton}</div>
         {how && !offer && <p>{t('howMenu')}</p>}</>}
-      {kind === 'sync' && <><p>{t(canPair() ? 'keepPair' : 'keepText')}</p><div className="wrap"><button className="btn primary" onClick={() => open({ type: 'sync' })}>{t('keepIt')}</button></div></>}
     </section>
   );
 }

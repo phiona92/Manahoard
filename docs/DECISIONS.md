@@ -322,6 +322,16 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **Every file of the catalogue is kept as soon as it has arrived,** and without storage the catalogue still opens.
 - **“Delete everything” leaves the app itself in place.** With a second tab open, its service worker lived on without files and the app no longer started offline.
 - **Pairing holds together over tabs,** warns if the clock of a device is ten minutes off or more, and does not send again what the server found too large. The server now shows its time to web pages, so that warning needs the new server.
+- **A phone on its side uses the layout for phones,** with the tabs along the left edge. It used to get the one for large screens, where notes and filters left no height for the cards. The rule: at most 1,000 px wide and 500 px high.
+- **Between phone and wide screen, buttons at the top lose their words, never their place.** Importing used to vanish on tablets.
+- **From 1,100 px the filters stand beside the cards,** so one sees what a filter does.
+- **The note about data safety is one line,** the steps unfold.
+- **Pasted lists outlive their dialog** until they are used or the app starts anew, so closing it by accident costs nothing. No question before closing.
+- **Closing a dialog gives the focus back** to the button it came from.
+- **A search ends when another folder is opened,** on large screens as on phones.
+- **There is a history,** and any step can be taken back together with all that came after it. Taking back one from the middle would leave a state nobody ever saw.
+- **Another printing keeps what was chosen,** such as condition and number of copies.
+- **Missing type lines are put together from the words of other cards** (`pipeline/types.ts`). Held against 5,639 German lines that exist, 89 per cent come out the same letter by letter; the rest are old wordings such as “Beschwörung eines Zauberers”, where the new one is the better.
 
 ## Still to be checked
 

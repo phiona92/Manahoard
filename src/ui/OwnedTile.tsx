@@ -41,7 +41,7 @@ function Tabs({ stacks, places, max }: { stacks: Stack[]; places: Map<string, Lo
 }
 
 export function ScopeButton({ scope, qty, n }: { scope: Scope; qty: number; n: number }) {
-  return <button className="btn scope" disabled={qty < 2} onClick={() => nextScope(qty)} aria-label={t('scope', { n, m: qty })}>{scope === 'all' ? t('all') : scope}</button>;
+  return <button className="btn scope" disabled={qty < 2} onClick={() => nextScope(qty)} aria-label={`${scope === 'all' ? t('all') : scope}, ${t('scope', { n, m: qty })}`}>{scope === 'all' ? t('all') : scope}</button>;
 }
 
 /** Last known details, so a changed number does not make pictures blink. */
@@ -84,8 +84,8 @@ export function OwnedTile({ tile, row: fresh, place, piles, cell, group, order }
     <article className="owned" data-on={on || undefined} data-mark={mark || undefined}>
       {!cell.phone && <div className="rail" role="toolbar" aria-label={name}>{pick && <>
         <ScopeButton scope={scope} qty={pick.pile.qty} n={pick.n} />
-        <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={t('plus1')}>+1</button>
-        <button className="btn" onClick={() => void minusOne(pick.pile, name)} aria-label={t('minus1')}>−1</button>
+        <button className="btn" onClick={() => void plusOne(pick.pile, name)} aria-label={`+1, ${t('plus1')}`}>+1</button>
+        <button className="btn" onClick={() => void minusOne(pick.pile, name)} aria-label={`−1, ${t('minus1')}`}>−1</button>
         <button className="btn" onClick={() => open({ type: 'move', to: 'deck' })} aria-label={t('toDeck')}>{t('deckShort')}</button>
         <button className="btn" disabled={!row?.o} onClick={() => void openCard(pick.pile)}>{t('more')}</button>
       </>}</div>}

@@ -162,7 +162,7 @@ export const inverse = (moves: Move[]): Draft[] => moves.map(({ qty, from, to, n
  * What undo and redo would act on. Both only add batches, so they travel to other devices as well.
  * An undo names the batch it takes back; a redo names that undo.
  */
-export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | null } {
+export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | null; /** All that is in effect and can be taken back, latest first: as it was done, not as it was redone. */ steps: Batch[] } {
   const sorted = [...batches].sort((a, b) => (a.at < b.at ? -1 : 1));
   const byId = new Map(sorted.map((b) => [b.id, b]));
   /** The change in effect and the batch that currently carries it: itself, or its latest redo. */
@@ -178,7 +178,7 @@ export function history(batches: Batch[]): { undo: Batch | null; redo: Batch | n
     if (back >= 0) { done.push({ root: undone[back]!.root, by: b }); undone.splice(back, 1); }
   }
   const show = (x?: { root: Batch; by: Batch }) => (x ? { ...x.by, label: x.root.label } : null);
-  return { undo: show(done.at(-1)), redo: show(undone.at(-1)) };
+  return { undo: show(done.at(-1)), redo: show(undone.at(-1)), steps: done.map((x) => x.by.id === x.root.id ? x.root : { ...x.root, id: x.by.id, at: x.by.at }).reverse() };
 }
 
 /** Keeps the old order of a list: what vanished gives its place to what is new. */
