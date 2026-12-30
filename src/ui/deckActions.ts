@@ -71,6 +71,8 @@ export function copyWithPlan(l: Location) {
   const { slots } = useCollection.getState(), list = listOf(l.id), plan = upgradeOf(slots, l.id), some = plan.ins.length + plan.outs.length > 0;
   const changed = listAfter(l.id, list, plan.ins, plan.outs), ids = new Set(changed.map((s) => s.id));
   const next = sizeOf(l, [...list.filter((s) => !ids.has(s.id)), ...changed]).n, format = formatOf(l, list);
-  const about = [t('aiDeck', { d: l.name }), ...(format ? [t('aiFormat', { f: t(`fmt_${format}`) })] : []), t(some ? 'aiSizes' : 'aiSize', { a: num(sizeOf(l, list).n), b: num(next) }), '', t(some ? 'aiPlan' : 'aiNoPlan'), '', t('aiAnswer')].join('\n');
+  // Commander knows no sideboard, so it is only spoken of where there is one.
+  const sided = [...list, ...plan.ins].some((s) => s.board === 'side') || (!!format && format !== 'commander');
+  const about = [t('aiDeck', { d: l.name }), ...(format ? [t('aiFormat', { f: t(`fmt_${format}`) })] : []), t(some ? 'aiSizes' : 'aiSize', { a: num(sizeOf(l, list).n), b: num(next) }), '', t(some ? 'aiPlan' : 'aiNoPlan'), '', t('aiAnswer', { s: sided ? ` ${t('aiSide')}` : '' })].join('\n');
   return copyText(talkText(about, list, plan), t('copied'));
 }
