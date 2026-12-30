@@ -3,6 +3,7 @@
  * Nothing about the difference is stored; it follows from both whenever one of them changes.
  */
 import { FORMATS } from '../data/schema.ts';
+import type { Role } from './doctor.ts';
 import type { Location, Stack, StackKey } from './stock.ts';
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe';
@@ -133,7 +134,7 @@ export function printOf(s: Pick<Slot, 'deck' | 'name' | 'pin'>, stock: Iterable<
 
 /** What the catalogue knows about a card that matters for a deck. */
 export interface Facts {
-  name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number;
+  name: string; local: string | null; type: string; localType: string | null; mana: string; mv: number; ci: number; /** One bit per colour. */ colors: number; /** What it does for a deck, as far as its text tells. */ roles: Role[];
   /** One letter per format, in the order of FORMATS: l legal, b banned, n not legal, r restricted. */ legal: string;
   gc: boolean; leads: boolean; /** With whom it may share the command zone, see `sharing`; empty if with nobody. */ partner: string; /** Has every creature type. */ changeling: boolean; /** Locks everybody out of their lands; gives extra turns. For the brackets. */ denies: boolean; turns: boolean; /** Copies a deck may hold. */ limit: number;
   o: number; p: number; sid: string; eur: number | null; tokens: { name: string; pt: string }[];

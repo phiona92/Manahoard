@@ -894,6 +894,7 @@ svg.alarm-icon { color: #c98a10; }
 .doubt canvas { width: 100%; height: auto; border-radius: 5%; }
 .doubt .versions-list { margin: 8px 0 12px; }
 
+
 /* ---- taking cards out of a deck, upgrades ---- */
 .group-box li.with-drop, .up-half li { display: flex; align-items: stretch; border-top: 1px solid var(--rule); }
 .group-box li.with-drop button, .up-half li button { border-top: 0; min-width: 0; }
@@ -920,3 +921,91 @@ svg.alarm-icon { color: #c98a10; }
 .up-half .pad { padding: 8px 16px; }
 .up-cards > div { display: grid; gap: 10px; } .up-cards .check { margin: 0; }
 .modal-foot .gap { flex: 1; }
+
+/* ---- the list of a deck: stacks, text, table, grid ---- */
+.deck-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.deck-bar .switch button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; }
+.deck-bar .switch svg { width: 17px; height: 17px; }
+.deck-by { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.deck-by select { color: var(--ink); font-size: 15px; }
+.part-head button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 15px; font-weight: 600; border-radius: 6px; }
+.part-head svg { flex: none; width: 16px; height: 16px; color: var(--faint); transition: rotate .15s; }
+.part-head [aria-expanded='false'] svg { rotate: -90deg; }
+.part-head span { flex: 1; min-width: 0; }
+.part-head .mana { flex: none; display: inline-grid; margin-right: 3px; }
+.part-head em { flex: none; font-style: normal; font-weight: 400; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.part-head b { flex: none; min-width: 1.6em; text-align: right; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.parts ul { list-style: none; margin: 0; padding: 0; }
+.pays { flex: none; white-space: nowrap; }
+.pays .mana + .mana { margin-left: 2px; }
+
+.parts.as-text { columns: 270px; column-gap: 16px; }
+.parts.as-text .part { break-inside: avoid; margin-bottom: 16px; padding: 6px 0; gap: 2px; }
+.parts.as-text .part-head { padding: 0 14px 0 10px; }
+.parts.as-text li button { width: 100%; min-height: 32px; padding: 3px 14px; display: flex; align-items: center; gap: 8px; text-align: left; border-top: 1px solid var(--rule); }
+.parts.as-text .n { flex: none; min-width: 1.3em; font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+.parts.as-text .who { flex: 1; min-width: 0; }
+.parts.as-text .state { max-width: 42%; }
+
+.deck-main { grid-template-columns: minmax(0, 1fr); }
+/* Too narrow for more than a name and a number. */
+.parts.as-stack .part-head em, .parts.as-text .part-head .eur { display: none; }
+.parts.as-stack { columns: 172px; column-gap: 22px; padding-left: 7px; }
+.parts.as-stack .part { break-inside: avoid; margin-bottom: 22px; }
+.parts.as-stack li { position: relative; }
+/* Name and cost of each card stay visible. Margins count from the width, as the height of a card does. */
+.parts.as-stack li + li { margin-top: -122%; }
+.parts.as-stack li button { position: relative; display: block; width: 100%; border-radius: 4.75% / 3.4%; box-shadow: 0 -1px 4px rgb(0 0 0 / .28); }
+.parts.as-stack .n, .parts.as-grid .n { position: absolute; top: 14%; left: -9px; padding: 1px 7px; border-radius: 6px; background: var(--main); color: var(--on-main); font-size: 13px; font-weight: 700; }
+.parts.as-stack .n { top: 2.2%; }
+/* What is not in the deck yet shows its colour from the bar above. */
+.parts.as-stack li[data-state]:not([data-state='here'])::before { content: ''; position: absolute; left: -7px; top: 1.5%; width: 5px; height: 11%; border-radius: 3px; background: var(--k); }
+.parts.as-stack [data-state='missing'] .art, .parts.as-grid [data-state='missing'] .art { filter: grayscale(1) opacity(.72); }
+.parts.as-stack [data-state='missing'] button { background: var(--surface); }
+[data-state='free'] { --k: #7fbfc3; } [data-state='busy'] { --k: #f3b33d; } [data-state='missing'] { --k: #b3372f; }
+
+.parts.as-grid { display: grid; gap: 18px; }
+.parts.as-grid ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 14px 12px; padding: 6px 0 0 5px; }
+.parts.as-grid li button { position: relative; display: block; width: 100%; border-radius: 4.75% / 3.4%; }
+.below { min-height: 26px; padding-top: 5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.below .state { max-width: 70%; }
+
+/* A real table on phones, too, only with fewer columns. */
+.deck-table table { display: table; } .deck-table thead { display: table-header-group; } .deck-table tbody { display: table-row-group; } .deck-table tr { display: table-row; } .deck-table :is(th, td) { display: table-cell; border-top: 0; vertical-align: middle; }
+.deck-table tr > td:first-child { display: table-cell; }
+.deck-table { padding: 0; overflow: clip; container-type: inline-size; }
+.deck-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.deck-table th, .deck-table td { padding: 5px 8px; text-align: left; }
+.deck-table :is(th, td):first-child { padding-left: 16px; } .deck-table :is(th, td):last-child { padding-right: 16px; }
+.deck-table thead th { font-size: 12px; font-weight: 600; color: var(--soft); white-space: nowrap; }
+.deck-table thead button { min-height: 30px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; } .deck-table thead svg { width: 13px; height: 13px; }
+.deck-table tbody tr:not(.part) { border-top: 1px solid var(--rule); cursor: pointer; }
+.deck-table .part th { padding: 2px 16px 2px 10px; background: var(--ground); }
+.deck-table .num { text-align: right; width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; } .deck-table td.num:first-child { color: var(--faint); }
+.deck-table .who button { min-height: 26px; text-align: left; font-weight: 500; }
+.deck-table .kind, .deck-table .role { color: var(--soft); font-size: 13px; }
+.deck-table .state { display: inline-block; max-width: 160px; vertical-align: middle; }
+@container (max-width: 820px) { .deck-table .kind { display: none; } }
+@container (max-width: 620px) { .deck-table .role { display: none; } }
+@container (max-width: 520px) { .deck-table .eur { display: none; } .deck-table th, .deck-table td { padding-inline: 5px; } .deck-table .state { max-width: 92px; } }
+
+@media (hover: hover) { .parts.as-text li button:hover, .deck-table tbody tr:not(.part):hover { background: var(--ground); } }
+@media (pointer: coarse) { .parts.as-text li button { min-height: 40px; } .deck-table .who button { min-height: 36px; } .part-head button { min-height: 44px; } }
+.parts.as-text [aria-pressed='true'], .deck-table tr[data-picked='true'] { background: var(--pick-bg) !important; }
+.parts:not(.as-text) li [aria-pressed='true'] .art { outline: 3px solid var(--pick); outline-offset: -3px; }
+.closeup { position: fixed; z-index: 30; pointer-events: none; filter: drop-shadow(0 10px 24px rgb(0 0 0 / .35)); }
+@media (max-width: 700px) {
+  .deck-bar { gap: 10px; } .deck-bar .switch { flex: 1 0 100%; } .deck-bar .switch button { flex: 1; padding: 0 4px; gap: 5px; }
+  .deck-bar .deck-by { flex: 1 1 0; min-width: 0; display: grid; gap: 3px; } .deck-bar .deck-by > select, .deck-bar .order-pick select { width: 100%; min-width: 0; } .deck-bar .order-pick { min-width: 0; }
+  .parts.as-stack { columns: 2; column-gap: 18px; }
+  .parts.as-grid ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+}
+
+.parts, .deck-table { -webkit-touch-callout: none; user-select: none; }
+.parts:not(.as-text) .pick-box { position: absolute; top: 2%; left: -10px; width: 22px; height: 22px; }
+.parts:not(.as-text) [aria-pressed='false'] > .pick-box { background: var(--surface); }
+.parts:not(.as-text) .n:has(+ .pick-box) { left: 14px; }
+.deck-table [aria-pressed='true'] > .pick-box { color: #fff; }
+.deck-table .pick-box { display: inline-grid; margin-right: 8px; vertical-align: -5px; }
+.parts.as-stack [data-out] .art, .parts.as-grid [data-out] .art { filter: grayscale(1) opacity(.72); }
+.parts.as-stack li[data-out]::before { --k: var(--bad); content: ''; position: absolute; left: -7px; top: 1.5%; width: 5px; height: 11%; border-radius: 3px; background: var(--k); }

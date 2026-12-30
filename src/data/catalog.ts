@@ -5,6 +5,7 @@ import type { Cond, Param } from '../domain/query.ts';
 import { deniesLands, givesTurns } from '../domain/bracket.ts';
 import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
+import { rolesOf } from '../domain/doctor.ts';
 import type { Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
 import { orderBy } from '../domain/order.ts';
@@ -320,18 +321,18 @@ export class Catalog {
   /** What a deck needs to know about its cards. */
   facts(names: string[], prefer: string): Facts[] {
     const l = this.langs.includes(prefer) ? prefer : null;
-    const st = this.db.prepare(`SELECT o.id o, o.name, o.type, o.text, o.kw, o.mana, o.mv, o.ci, o.legal, o.gc, o.commander, ${l ? 'c.name' : 'NULL'} local, ${l ? 'c.type' : 'NULL'} localType,
+    const st = this.db.prepare(`SELECT o.id o, o.name, o.type, o.text, o.kw, o.mana, o.mv, o.ci, o.colors, o.legal, o.gc, o.commander, ${l ? 'c.name' : 'NULL'} local, ${l ? 'c.type' : 'NULL'} localType,
       ${l ? 'ifnull(b.p, o.best)' : 'o.best'} p FROM main.oracle o ${l ? `LEFT JOIN ${l}.card c ON c.o = o.id LEFT JOIN ${l}.best b ON b.o = o.id` : ''} WHERE o.id = ? AND o.kind < 2`);
     try {
       const id = this.exactly(names), found = names.flatMap((name): Facts[] => {
         st.bind([id(name)]);
-        const r = st.step() ? (st.get({}) as unknown as { o: number; name: string; type: string; text: string; kw: string; mana: string; mv: number; ci: number; legal: string; gc: number; commander: number; local: string | null; localType: string | null; p: number }) : null;
+        const r = st.step() ? (st.get({}) as unknown as { o: number; name: string; type: string; text: string; kw: string; mana: string; mv: number; ci: number; colors: number; legal: string; gc: number; commander: number; local: string | null; localType: string | null; p: number }) : null;
         st.reset();
         if (!r) return [];
         const eur = (this.db.selectValues('SELECT id FROM main.print WHERE o = ?', [r.o]) as number[]).map((p) => this.price(p, null)).filter((x) => x !== null);
         const some = /A deck can have up to (\w+) cards named/.exec(r.text)?.[1];
         return [{
-          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, legal: r.legal, gc: !!r.gc, leads: !!r.commander,
+          name: r.name, local: r.local, type: r.type, localType: r.localType, mana: r.mana, mv: r.mv, ci: r.ci, colors: r.colors, roles: rolesOf(r), legal: r.legal, gc: !!r.gc, leads: !!r.commander,
           partner: sharing(r.type, r.text), changeling: /\bchangeling\b/i.test(r.kw), denies: deniesLands(r.text), turns: givesTurns(r.text),
           limit: /A deck can have any number of cards named/.test(r.text) ? Infinity : some ? ({ seven: 7, nine: 9 }[some] ?? 1) : 1,
           o: r.o, p: r.p, sid: '', eur: eur.length ? Math.min(...eur) : null,
