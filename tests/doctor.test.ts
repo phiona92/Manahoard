@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answers, complete, count, gives, ideas, idle, rolesOf, suggest, themesOf } from '../src/domain/doctor.ts';
+import { answers, complete, count, cuts, gives, ideas, idle, rolesOf, suggest, themesOf } from '../src/domain/doctor.ts';
+import { guard } from '../src/domain/bracket.ts';
 import type { Info } from '../src/domain/doctor.ts';
 
 let n = 0;
@@ -32,6 +33,13 @@ describe('what a card does', () => {
     expect(role('Counter target noncreature spell. Its controller creates two Treasure tokens.', 'Instant')).toEqual(['removal']);
     expect(role('Exile all other cards revealed this way.', 'Instant')).toEqual([]);
     expect(role('This spell costs {2} less to cast if it targets a Fox.', 'Instant')).toEqual([]);
+  });
+  it('knows overload, chosen survivors and cards played from exile', () => {
+    expect(role("Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost.)", 'Instant')).toEqual(['wipe', 'removal']);
+    expect(role('Put all creatures on the bottom of their owners’ libraries.')).toEqual(['wipe']);
+    expect(role('Put X -1/-1 counters on each creature.')).toEqual(['wipe']);
+    expect(role('Each player chooses a creature or planeswalker they control, then sacrifices the rest.')).toEqual(['wipe']);
+    expect(role('Exile the top two cards of your library. Until the end of your next turn, you may play those cards.')).toEqual(['draw']);
   });
   it('does not take a land on the back for extra mana', () => {
     expect(role('Destroy target creature.\n//\n{T}: Add {B}.', 'Instant // Land')).toEqual(['removal']);
@@ -80,6 +88,18 @@ describe('advice for a deck', () => {
     const lands = out.filter((x) => x.name === 'Forest' || at.get(x.name)?.type === 'Land').reduce((k, x) => k + x.qty, 0);
     expect(lands).toBe(37);
     expect(count(out.flatMap((x) => (at.get(x.name) ? [{ c: at.get(x.name)!, qty: x.qty }] : []))).ramp).toBeGreaterThanOrEqual(10);
+  });
+  it('leaves no cheap rock behind that everybody plays, and reads "non-Elf" as what it says', () => {
+    const rock = (name: string, rank: number) => ({ c: card(name, 'Artifact', '{T}: Add {C}{C}.', { ci: 0, mana: '{1}', mv: 1, rank }), qty: 1 }), list = [rock('Best Ring', 1), ...Array.from({ length: 20 }, (_, i) => rock(`Rock ${i}`, 3000))];
+    expect(cuts(list, [boss], pool).map((x) => x.c.name)).not.toContain('Best Ring');
+    expect(themesOf([card('Duke', 'Legendary Creature — Noble', 'Whenever you cast a non-Elf spell, scry 1.')], pool)).toEqual([]);
+  });
+  it('fills no more places than there are, and stays within its bracket', () => {
+    const many = Array.from({ length: 80 }, (_, i) => card(`Song ${i}`, 'Sorcery', 'Draw a card.', { gc: i < 40, rank: i + 1 })), sum = (l: { qty: number }[]) => l.reduce((k, x) => k + x.qty, 0);
+    expect(sum(complete([], [boss], many, { room: 60 }))).toBe(60);
+    const calm = complete([], [boss], many, { guard: guard(2, [boss], null) });
+    expect(calm.filter((x) => many.find((c) => c.name === x.name)?.gc)).toEqual([]);
+    expect(complete([], [boss], many, { guard: guard(3, [boss], null) }).filter((x) => many.find((c) => c.name === x.name)?.gc)).toHaveLength(3);
   });
   it('leaves gaps rather than inventing cards', () => {
     const out = complete([], [boss], pool);

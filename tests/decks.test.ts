@@ -129,6 +129,9 @@ describe('commander rules', () => {
     const say = (boss: string, n: number, ...c: string[]) => checkCommander(list('A', [boss, 1, 'commander'], ...c.map((x): [string] => [x]), ['Swamp', n - 1 - c.length]), all).map((i) => ('names' in i ? `${i.kind}: ${i.names.join()}` : i.kind));
     expect(say('Seluma, Light of Aysen', 100, 'Black Angel', 'Shapeless', 'Demon')).toEqual(['identity: Demon']);
     expect(say('Tolabow, Loch Rascal', 100, 'Shock', 'Burn', 'Kill', 'Demon')).toEqual(['identity: Kill,Demon']);
+    // A colour of one's choice, read from the deck.
+    all.set('Faceless One', { ...all.get('Tolabow, Loch Rascal')!, name: 'Faceless One', ci: 0 });
+    expect([say('Faceless One', 100, 'Demon', 'Black Angel'), say('Faceless One', 100, 'Shock', 'Black Angel', 'Demon')]).toEqual([[], ['identity: Shock']]);
     expect([say('Whtz, the Bibliophile', 200), say('Whtz, the Bibliophile', 99), say('Seluma, Light of Aysen', 101)]).toEqual([['identity: Swamp'], ['count', 'identity: Swamp'], ['count']]);
   });
   it('sorts cards into groups and a curve', () => {

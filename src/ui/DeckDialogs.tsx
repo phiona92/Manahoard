@@ -7,7 +7,7 @@ import type { Board, Slot } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
 import { decode } from '../domain/text.ts';
 import { Assign, Going } from './Import.tsx';
-import { cameIn, isFirstHand } from '../domain/precons.ts';
+import { cameIn, isCommander, isFirstHand } from '../domain/precons.ts';
 import type { Precon } from '../domain/precons.ts';
 import type { Columns, Match, Resolved, Table, Wanted } from '../domain/import.ts';
 import { UNSORTED, keyOf, tileId } from '../domain/stock.ts';
@@ -188,7 +188,7 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   const total = lines.reduce((n, l) => n + l.row.qty, 0);
   const go = async () => {
     setState('busy');
-    const made = deck ? undefined : locationOf({ kind: 'deck', name: name.trim() || t('newDeck') }), deckId = deck?.id ?? made!.id;
+    const made = deck ? undefined : locationOf({ kind: 'deck', name: name.trim() || t('newDeck'), ...(precon && !isCommander(precon) && (total >= 80 || lines.some((l) => l.row.board === 'commander')) && { format: 'none' }) }), deckId = deck?.id ?? made!.id;
     const fixed = lines.map((l) => (!leads && lead && l.match.name === lead ? { ...l, row: { ...l.row, board: 'commander' as const } } : l));
     const next = deckSlots(deckId, fixed), kept = new Set(next.map((s) => s.id));
     // What lies in the deck already is not added a second time.

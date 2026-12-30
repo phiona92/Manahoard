@@ -204,6 +204,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   card: (o: number) => open!.card(o),
   sets: () => open!.sets(),
   infos: (names: string[] | null, prefer: string) => open!.infos(names, prefer),
+  ideas: (busy: string[], prefer: string) => open!.ideas(busy, prefer),
   offers: (list: { name: string; set?: string; cn?: string }[], prefer: string) => open!.offers(list, prefer),
   lines: (prefer: string) => open!.lines(prefer),
   setSizes: () => open!.setSizes(),

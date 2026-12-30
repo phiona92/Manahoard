@@ -186,6 +186,8 @@ const RULEBREAKERS: Record<string, (c: Kind) => boolean> = {
 };
 /** May have instants and sorceries of one more colour. */
 const ONE_MORE = 'Tolabow, Loch Rascal';
+/** Take on one colour of the owner's choice. The app does not ask for it but reads it from the deck. */
+const CHOOSES = ['The Prismatic Piper', 'Faceless One', 'Clara Oswald'];
 /** Has no maximum deck size. */
 const NO_LIMIT = 'Whtz, the Bibliophile';
 /** Whether a commander lets this card into the deck although its colours do not fit. */
@@ -216,6 +218,11 @@ export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], fa
       // One more colour at most; if there are several, the least used ones are the odd ones out.
       const spells = off.map((n) => facts.get(n)!).filter((x) => /\b(Instant|Sorcery)\b/.test(x.type)), most = [1, 2, 4, 8, 16].map((c) => spells.filter((x) => (x.ci & ~ci) === c).map((x) => x.name)).sort((x, y) => y.length - x.length)[0]!;
       off = off.filter((n) => !most.includes(n));
+    }
+    const free = who.filter((n) => CHOOSES.includes(n)).length;
+    if (free) {
+      const left = (m: number) => off.filter((n) => (facts.get(n)!.ci & ~ci & ~m) !== 0), some = Array.from({ length: 32 }, (_, m) => m).filter((m) => [1, 2, 4, 8, 16].filter((b) => m & b).length <= free);
+      off = some.map(left).reduce((a, b) => (b.length < a.length ? b : a));
     }
     add('identity', off);
   }

@@ -229,7 +229,7 @@ export function locationOf(l: Partial<Location> & { kind: LocationKind; name: st
   const key = l.id ?? `loc-${id()}`;
   const deck = l.kind === 'deck' ? { code: (l.code?.trim() || deckCode(l.name, decks.map((d) => d.code ?? ''))).toUpperCase().slice(0, 2), color: l.color ?? deckColor(decks) } : {};
   const old = places.get(key);
-  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose, format: l.format ?? old?.format } : {};
+  const more = l.kind === 'deck' ? { rank: l.rank ?? old?.rank, proxies: l.proxies ?? old?.proxies, loose: l.loose ?? old?.loose, format: l.format ?? old?.format, bracket: l.bracket ?? old?.bracket } : {};
   return clean({ id: key, kind: l.kind, name: l.name.trim(), ...deck, ...more });
 }
 export async function saveLocation(l: Partial<Location> & { kind: LocationKind; name: string }): Promise<string> {

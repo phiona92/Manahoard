@@ -703,7 +703,7 @@ svg.alarm-icon { color: #c98a10; }
 .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--pick); }
 .track i[data-low] { background: #c98a10; }
 .roles, .bars { display: grid; gap: 9px; }
-.roles li, .bars li { display: grid; grid-template-columns: minmax(0, 7.6em) minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.roles li, .bars li { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 5em; align-items: center; gap: 10px; }
 .bars li { grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) 5.4em; }
 .roles li > span:first-child, .bars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bars .mana { margin-right: 6px; }
@@ -876,6 +876,8 @@ svg.alarm-icon { color: #c98a10; }
 .modal .panel details[open] > summary::after, .modal details.panel[open] > summary::after { rotate: 225deg; margin-bottom: -2px; }
 .btn.small { min-height: 34px; padding: 0 12px; gap: 7px; font-size: 13px; justify-self: start; } .btn.small svg { width: 16px; height: 16px; }
 .hits.own .btn.small { width: auto; height: auto; min-height: 34px; margin-top: 4px; display: inline-flex; align-items: center; }
+.aim .pill, .fill p .pill { margin-left: 4px; }
+.issues .link { min-height: 0; padding: 0; font: inherit; text-align: inherit; }
 .bracket li .btn.small { display: flex; margin-top: 6px; }
 @media (pointer: coarse) { .btn.small, .hits.own .btn.small { min-height: 40px; } }
 /* All cards of a combo at a glance; beside them, or below on small screens, how it works. */
