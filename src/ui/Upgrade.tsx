@@ -45,7 +45,7 @@ export function UpgradeDialog({ id, paste }: { id: string; paste?: boolean }) {
   const { places, slots } = useCollection();
   const l = places.get(id), list = useMemo(() => slots.filter((s) => s.deck === id), [slots, id]), plan = useMemo(() => upgradeOf(slots, id), [slots, id]);
   const some = plan.ins.length + plan.outs.length > 0;
-  const [mode, setMode] = useState<Mode>(paste || !some ? 'paste' : 'plan');
+  const [mode, setMode] = useState<Mode>(paste ?? !some ? 'paste' : 'plan');
   const [note, setNote] = useState<Note | null>(null);
   if (!l) return null;
   const back = mode === 'plan' || (mode === 'paste' && !some) ? undefined : () => setMode(some ? 'plan' : 'paste');
