@@ -75,7 +75,7 @@ export function PickBar({ l }: { l: Location }) {
     <footer className="actions bulk picks" role="toolbar" aria-label={t('markIt')}>
       <strong role="status">{cards.length ? cardsText(count(cards)) : t('pickHint')}</strong>
       <span className="gap" />
-      <button className="btn" disabled={!cards.length} onClick={() => { void planPicked(l, cards).then(() => { done(); open({ type: 'upgrade', id: l.id }); }); }}>{t('toUpgrade')}</button>
+      <button className="btn" disabled={!cards.length} onClick={() => { void planPicked(l, cards).then(() => { done(); open({ type: 'upgrade', id: l.id, paste: false }); }); }}>{t('toUpgrade')}</button>
       <button className="btn" disabled={!cards.some((s) => s.board !== 'maybe')} onClick={() => void toMaybe()}>{t('maybeboard')}</button>
       <button className="btn danger" disabled={!cards.length} onClick={() => askTakeOut(l.id, cards.map((s) => s.id))}>{t('takeOut')}</button>
       <button className="btn primary" onClick={done}>{t('done')}</button>
