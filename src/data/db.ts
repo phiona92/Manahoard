@@ -12,6 +12,7 @@ import type { Plan } from '../domain/import.ts';
 import type { ScanItem } from '../domain/scans.ts';
 import type { Day } from '../domain/history.ts';
 import { UNSORTED, change, history, inverse, plainName, stockOf, tilesOf } from '../domain/stock.ts';
+import { isPlanOf } from '../domain/upgrade.ts';
 import type { Batch, BatchKind, Draft, Location, LocationKind, Move, Stack, StackKey, Tile } from '../domain/stock.ts';
 
 export interface Snapshot { app: 'manahoard'; v: 1; at: string; moves: Move[]; batches: Batch[]; locations: Location[]; /** Missing in files from before there were decklists. */ slots?: Slot[]; resetAt?: string }
@@ -182,7 +183,7 @@ export async function deleteLocation(l: Location, cards: 'keep' | 'remove') {
   const stacks = [...useCollection.getState().stock.values()].filter((s) => s.loc === l.id);
   const drafts = stacks.flatMap((s): Draft[] => cards === 'keep' && s.qty > 0 ? change(s, s.qty, { loc: UNSORTED.id })
     : s.qty > 0 ? [{ qty: s.qty, from: s.key, to: null, name: s.name }] : [{ qty: -s.qty, from: null, to: s.key, name: s.name }]);
-  const slots = useCollection.getState().slots.filter((s) => s.deck === l.id).map((s): SlotDraft => ({ ...s, deleted: true }));
+  const slots = useCollection.getState().slots.filter((s) => s.deck === l.id || isPlanOf(s, l.id)).map((s): SlotDraft => ({ ...s, deleted: true }));
   await commit(cards === 'keep' ? 'move' : 'remove', l.name, drafts, { slots, locations: [{ ...l, deleted: true }] });
 }
 

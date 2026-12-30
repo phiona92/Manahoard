@@ -70,7 +70,7 @@ function FormatSelect({ l, auto }: { l: Location; auto: Format | null }) {
   );
 }
 
-function say(i: Issue, facts: Map<string, Facts>, format: Format): ReactNode {
+export function say(i: Issue, facts: Map<string, Facts>, format: Format): ReactNode {
   if (i.kind === 'noCommander') return t('i_noCommander');
   if ('n' in i) return t(`i_${i.kind}`, { n: num(i.n) });
   const names = i.names.map((n) => facts.get(n)?.local ?? n);
