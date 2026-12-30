@@ -37,7 +37,7 @@ const random = () => hex(crypto.getRandomValues(new Uint8Array(8)).buffer);
 
 export const CORS = {
   'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Have, X-Base, X-Device',
-  'Access-Control-Expose-Headers': 'X-Rev, X-Full, X-Parts, X-Poll, X-Devices', 'Access-Control-Max-Age': '86400',
+  'Access-Control-Expose-Headers': 'Date, X-Rev, X-Full, X-Parts, X-Poll, X-Devices', 'Access-Control-Max-Age': '86400',
 };
 /** Answers that need no data, so the caller can give them without waking anything. `origins`: who may use this from a web page. */
 export function doorman(req: Request, origins = '*'): { answer?: Response; dress: (r: Response) => Response } {

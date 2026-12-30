@@ -1,3 +1,4 @@
+import { liveQuery } from 'dexie';
 import { create } from 'zustand';
 import { join, split } from '../domain/frames.ts';
 import { fromCode, gather, keysOf, learn, news, newSecret, seal, slices, toCode, unseal } from '../domain/link.ts';
@@ -21,9 +22,9 @@ export const canPair = () => !!relay.url;
  */
 export type LinkTrouble = 'offline' | 'paused' | 'full' | 'ended' | 'gone' | 'unknown' | 'tooBig' | 'newFile' | 'failed';
 interface Row { code: string; /** What the letterbox last held, in its own words. */ rev: string; /** The same in ours, see `print`. */ mark: string; last: number | null; devices: number; gone?: boolean }
-interface Link { known: boolean; on: boolean; busy: boolean; trouble: LinkTrouble | null; code: string; mark: string; last: number | null; devices: number }
+interface Link { known: boolean; on: boolean; busy: boolean; trouble: LinkTrouble | null; code: string; mark: string; last: number | null; devices: number; /** Minutes this device's clock is ahead of the server's, if it matters. */ skew: number }
 const off = { on: false, busy: false, trouble: null, code: '', mark: '', last: null, devices: 0 };
-export const useLink = create<Link>(() => ({ known: false, ...off }));
+export const useLink = create<Link>(() => ({ known: false, skew: 0, ...off }));
 const set = useLink.setState;
 
 const load = async (): Promise<Row | null> => { const x = (await db.meta.get('link'))?.value; return x ? JSON.parse(x) as Row : null; };
@@ -44,6 +45,8 @@ async function ask(k: Keys, method: 'GET' | 'PUT' | 'POST' | 'DELETE', o: { have
       headers: { Authorization: `Bearer ${k.token}`, ...(o.quiet ? {} : { 'X-Device': k.tag }), ...(o.have ? { 'X-Have': o.have } : {}), ...(o.base ? { 'X-Base': o.base } : {}) },
       ...(o.parts ? { body: new Blob([join(o.parts) as BlobPart]) } : {}),
     });
+    const at = Date.parse(r.headers.get('Date') ?? ''), skew = at ? Math.round((Date.now() - at) / 6e4) : 0;
+    set({ skew: Math.abs(skew) >= 10 ? skew : 0 });
     const n = Number(r.headers.get('X-Poll'));
     if (n >= 5) poll = Math.min(n, 3600);
     if (r.ok) return { rev: r.headers.get('X-Rev') ?? '', full: r.headers.get('X-Full') === '1', count: Number(r.headers.get('X-Parts')), devices: Number(r.headers.get('X-Devices')) || 1, parts: r.status === 200 && method === 'GET' ? split(new Uint8Array(await r.arrayBuffer())) : [] };
@@ -58,6 +61,8 @@ const sealed = (s: State[], k: Keys) => Promise.all(s.map((x) => seal(x, k)));
 
 /** What the letterbox holds, as far as this visit has seen it, and for which `rev` that is true. */
 let known: Known | null = null, knownAt = '', count = 0;
+/** What the server found too large; there is no use in sending the same again. */
+let big = '';
 /** So many parts are kept before they are written as one again. */
 const PARTS = 40;
 
@@ -90,12 +95,13 @@ async function round(answered: boolean): Promise<void> {
     const now = await local(), fresh = known ? news(now, known) : 'all';
     let rev = base;
     if (fresh) {
+      if (big && big === print(now)) throw new Refused('tooBig');
       try {
         const all = async () => { const r = await ask(k, 'PUT', { base, parts: await sealed(slices(now), k) }); known = learn(new Map(), now); return r; };
         const add = async (s: State) => { const r = await ask(k, 'POST', { base, parts: await sealed([s], k) }); learn(known!, s); return r; };
         const r = fresh === 'all' || count >= PARTS ? await all() : await add(fresh).catch((e: unknown) => { if (e instanceof Refused && e.why === 'tooBig') return all(); throw e; });
         rev = r.rev; count = r.count; devices = r.devices; saved = Date.now();
-      } catch (e) { if (e instanceof Refused && e.why === 'moved') continue; throw e; }
+      } catch (e) { if (e instanceof Refused && e.why === 'moved') continue; if (e instanceof Refused && e.why === 'tooBig') big = print(now); throw e; }
     }
     knownAt = rev;
     // The pairing may have been ended in another tab meanwhile.
@@ -193,6 +199,16 @@ export const renewPairing = () => enter(async () => {
   plan(5);
 });
 
+/** Paired, renewed or ended in another tab: this one goes along. */
+export const followTabs = () => liveQuery(load).subscribe({ next: (now) => {
+  const { on, code, busy } = useLink.getState();
+  if (busy) return;
+  if (!now) { if (on) { clearTimeout(timer); set({ ...off }); } return; }
+  if (now.gone || now.code === code) return;
+  set({ on: true, trouble: null, code: now.code, mark: now.mark, last: now.last, devices: now.devices });
+  void linkNow();
+}, error: () => undefined });
+
 let started = false;
 /** Picks up where the last visit ended, and stays with it while the app is open. */
 export async function startLink() {
@@ -214,4 +230,5 @@ export async function startLink() {
     if (on && trouble !== 'ended' && (visible() || useCollection.getState().print !== mark)) void linkNow();
   });
   addEventListener('online', () => void linkNow());
+  followTabs();
 }

@@ -50,6 +50,7 @@ export interface Collection {
   slots: Slot[]; decks: Allocation;
   /** Time of the latest change, here or on another device. */ newest: string;
   /** Mark of the whole content, see `print`. */ print: string;
+  /** Another device emptied or replaced the collection just now. */ replaced?: boolean;
 }
 const nothing = (): Omit<Collection, 'ready' | 'failed'> => ({ stock: new Map(), tiles: [], places: new Map([[UNSORTED.id, UNSORTED]]), undo: null, redo: null, slots: [], decks: { decks: new Map(), planned: new Map(), short: new Set() }, newest: '', print: '' });
 export const useCollection = create<Collection>(() => ({ ready: false, failed: false, ...nothing() }));
@@ -322,7 +323,9 @@ export async function absorb(there: State, first = false): Promise<boolean> {
   if (same(now, after)) return false;
   // Cards disappearing because of another device are worth a way back, and so is the time before the two met.
   const left = new Set(after.moves.map((m) => m.id));
-  if (first || now.moves.some((m) => !left.has(m.id))) await backup('before');
+  const gone = now.moves.some((m) => !left.has(m.id));
+  if (first || gone) await backup('before');
+  if (gone && !first) useCollection.setState({ replaced: true });
   clock.see(newest(there));
   return db.transaction('rw', TABLES, async () => {
     const here = await current(), all = together(here);
@@ -356,10 +359,13 @@ export async function deleteCollection() {
   });
 }
 
-/** Leaves the browser as if the app had never been opened. Other apps on this address keep their data. */
+/**
+ * Leaves the browser as if the app had never been opened. Other apps on this address keep their data. So does the app
+ * itself: with a second tab open its service worker lives on and would find nothing to start from offline.
+ */
 export async function deleteEverything(forgetCatalog: () => Promise<unknown>) {
   await forgetCatalog().catch(() => undefined);
-  if ('caches' in globalThis) await Promise.all((await caches.keys()).filter((k) => k.startsWith('manahoard')).map((k) => caches.delete(k)));
+  if ('caches' in globalThis) await Promise.all((await caches.keys()).filter((k) => k.startsWith('manahoard') && !k.startsWith('manahoard-precache')).map((k) => caches.delete(k)));
   const here = new URL('.', location.href).href;
   if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).filter((r) => r.scope === here).map((r) => r.unregister()));
   Object.keys(localStorage).filter((k) => k.startsWith('manahoard.')).forEach((k) => localStorage.removeItem(k));

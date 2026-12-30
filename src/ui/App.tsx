@@ -50,6 +50,7 @@ import { PlacesPage } from './Places.tsx';
 import { CatalogMenu, ViewMenu } from './ViewMenu.tsx';
 import { PickBar, TakeOutDialog } from './Picks.tsx';
 import { UpgradeDialog } from './Upgrade.tsx';
+import { ConflictDialog, ConflictNotice } from './Conflicts.tsx';
 import { SafetyNotice } from './Notice.tsx';
 import { Settings } from './Settings.tsx';
 import { SortUnsorted } from './Sorting.tsx';
@@ -89,7 +90,25 @@ function useIcon() {
 const below = (v: View) => (v.kind === 'places' ? <PlacesPage /> : v.kind === 'catalog' ? <SetsPage find="" /> : v.kind === 'lists' ? <ListsPage /> : v.kind === 'ideas' ? <IdeasPage /> : v.kind === 'stats' ? <StatsPage /> : v.kind === 'wishes' ? <WishesPage /> : null);
 
 // Loaded when first opened: most visits never scan.
-const Scan = lazy(() => import('./Scan.tsx'));
+const Scan = lazy(() => import('./Scan.tsx').catch((e: unknown) => {
+  // Another tab has taken the update, so this one's files are gone. Offline there is nothing to gain from it.
+  if (!replaced) throw e;
+  location.reload();
+  return new Promise<never>(() => undefined);
+}));
+/** Another tab has started a newer version. */
+let replaced = false;
+
+/**
+ * Only the tab where someone asked for it loads anew. The others may hold a pasted list or a half-filled dialog, so
+ * they keep the note until it suits.
+ */
+async function update(start: () => Promise<void>) {
+  const waiting = (await navigator.serviceWorker?.getRegistration())?.waiting;
+  if (!waiting) return location.reload();
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  await start();
+}
 
 const CAT_SORTS: CatalogSort[] = ['popular', 'name', 'price', 'mv', 'rarity', 'new', 'number'];
 type SortKey = 'sAdded' | 'sName' | 'sValue' | 'sSet' | 'sNumber' | 'sQty';
@@ -113,8 +132,8 @@ export function App() {
   const [found, setFound] = useState<Found | null>(null);
   const [own, setOwn] = useState<Own | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
-  const [later, setLater] = useState(false);
+  const [later, setLater] = useState(false), [behind, setBehind] = useState(false);
+  const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW({ onNeedReload: () => { replaced = true; setBehind(true); setLater(false); } });
   const version = status.state === 'ready' ? status.version : null;
   const lang = locale();
   const catalog = view.kind === 'catalog', ownSet = view.kind === 'set' ? view.code : null, inSet = view.kind === 'catalog' ? view.set ?? null : null;
@@ -270,7 +289,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
   // Right above whatever is at the bottom: there it covers neither the search nor any button.
-  const note = <div className="toasts">{toast ? !d && <Toast /> : fresh && !later && <Note act={{ text: t('reload'), go: () => void updateServiceWorker(true) }} onClose={() => setLater(true)}>{t('update')}</Note>}</div>;
+  const note = <div className="toasts">{toast ? !d && <Toast /> : mine.replaced ? <Note act={{ text: t('backupsSee'), go: () => { useCollection.setState({ replaced: false }); open({ type: 'settings' }); } }} onClose={() => useCollection.setState({ replaced: false })}>{t('replacedElse')}</Note> : (fresh || behind) && !later && <Note act={{ text: t('reload'), go: () => void update(() => updateServiceWorker()) }} onClose={() => setLater(true)}>{t('update')}</Note>}</div>;
   const bottom = picking ? <PickBar l={deck} shown={[...inDeck!.rows.map((r) => r.slot.id)]} /> : !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
   return (
     <div className="app">
@@ -313,6 +332,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
           </div>}
           {mine.failed && <p className="hint bad">{t('dbFailed')}</p>}
           {view.kind === 'all' && !marking && !!version && <SafetyNotice />}
+          {(cardsShown || view.kind === 'places') && !marking && !!version && <ConflictNotice />}
           {(!listing || (deck && deckTab === 'list')) && !!unknown?.length && <p className="hint warn">{t('unknown', { q: unknown.join(', ') })}</p>}
           {catalog && shown?.fuzzy && <p className="hint">{t('fuzzy')}</p>}
           {place === UNSORTED.id && !marking && !!version && !!mineHere?.f.tiles.length && <p className="hint row-hint"><span>{t('sortHint')}</span><button className="btn" onClick={() => open({ type: 'sort' })}>{t('sortSee')}</button></p>}
@@ -344,6 +364,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       {d?.type === 'editMany' && <EditMany />}
       {d?.type === 'removeMany' && <RemoveMany />}
       {d?.type === 'sort' && <SortUnsorted />}
+      {d?.type === 'conflicts' && <ConflictDialog />}
       {d?.type === 'trade' && <TradeDialog key={d.code} code={d.code} />}
       {d?.type === 'doctor' && <DoctorDialog id={d.id} out={d.out} />}
       {d?.type === 'combos' && <CombosDialog id={d.id} />}

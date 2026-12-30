@@ -1029,3 +1029,8 @@ svg.alarm-icon { color: #c98a10; }
 
 /* A number nobody can read. */
 [aria-invalid] { border-color: var(--bad) !important; }
+.clashes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.clashes .panel { margin: 0; padding: 14px 16px; }
+.clashes p { margin: 6px 0 8px; }
+/* The arrow stays beside the words, however long they are. */
+.modal .panel summary { flex-wrap: nowrap; }

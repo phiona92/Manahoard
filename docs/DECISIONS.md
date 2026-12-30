@@ -317,6 +317,11 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **Numbers are read as people write them:** 1.234,50 and 1,234.50 are the same. What is no number is marked instead of ignored.
 - **Taking cards out says which other decks want them** and can send them there. Every copy above the list counts as left over, even if another deck lacks it.
 - **Proxies have no price** on tiles, in the statistics or in the trend.
+- **Cards moved on two devices at once can be cleared up.** Below zero stays visible, as decided before, but now there is a note, and its dialog asks where the cards lie. The other place gives them back.
+- **Only the tab where someone asks for an update loads anew.** The others may hold a pasted list. If such a tab later misses a file of the old version, it loads anew by itself.
+- **Every file of the catalogue is kept as soon as it has arrived,** and without storage the catalogue still opens.
+- **“Delete everything” leaves the app itself in place.** With a second tab open, its service worker lived on without files and the app no longer started offline.
+- **Pairing holds together over tabs,** warns if the clock of a device is ten minutes off or more, and does not send again what the server found too large. The server now shows its time to web pages, so that warning needs the new server.
 
 ## Still to be checked
 

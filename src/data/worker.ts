@@ -92,8 +92,12 @@ async function download(f: CatalogFile, progress: (n: number) => void): Promise<
   return blob;
 }
 
+/** Browsers that may not keep anything still get a catalogue, it is just loaded anew on every visit. */
+type Shelf = Pick<Cache, 'match' | 'put' | 'delete' | 'keys'>;
+const shelf = async (): Promise<Shelf> => { try { return await caches.open(STORE); } catch { return { match: async () => undefined, put: async () => undefined, delete: async () => false, keys: async () => [] }; } };
+
 async function load() {
-  const store = await caches.open(STORE);
+  const store = await shelf();
   if (!open) {
     post({ status: { state: 'opening' } });
     try {
@@ -124,7 +128,10 @@ async function load() {
     for (const f of files) {
       const kept = await store.match(base + f.name);
       if (kept) { done += f.size; got.set(f.name, await kept.blob()); continue; }
-      got.set(f.name, await download(f, (n) => { done += n; if (!open) post({ status: { state: 'loading', done, total } }); }));
+      const blob = await download(f, (n) => { done += n; if (!open) post({ status: { state: 'loading', done, total } }); });
+      got.set(f.name, blob);
+      // Kept at once: whoever loses the connection halfway need not load it again.
+      await store.put(base + f.name, new Response(blob)).catch(() => undefined);
     }
     // The old catalogue stays in use until the new one is complete and has opened.
     const light = new Set([current, m].flatMap((x) => [x?.prices.name, x?.priceIds?.name])), heavy = (l: CatalogFile[]) => names(l.filter((f) => !light.has(f.name)));
@@ -144,7 +151,7 @@ async function load() {
 
 /** A file that is only loaded once it is needed, and kept from then on. */
 async function extra(f: CatalogFile) {
-  const store = await caches.open(STORE);
+  const store = await shelf();
   let blob = await (await store.match(base + f.name))?.blob();
   if (!blob) {
     blob = await download(f, () => undefined);

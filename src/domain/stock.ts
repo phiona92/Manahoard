@@ -90,6 +90,28 @@ export function stockOf(moves: Iterable<Move>, batches: Batch[] = []): Map<Stack
   return all;
 }
 
+/** Copies that count below zero in one place: two devices moved the same card to different places. */
+export interface Conflict { stack: Stack; missing: number; /** Where copies of the same card lie as well. */ others: Stack[] }
+export function conflicts(stock: Iterable<Stack>): Conflict[] {
+  const all = [...stock], key = (s: Stack) => tileId(s);
+  return all.filter((s) => s.qty < 0).map((stack) => ({ stack, missing: -stack.qty, others: all.filter((s) => s.qty > 0 && key(s) === key(stack)).sort((a, b) => b.qty - a.qty || (a.key < b.key ? -1 : 1)) }));
+}
+/**
+ * The user has looked: the copies lie in `at`, or are gone altogether if that is null. The other places give back what
+ * they hold too many of. What nobody can give back was counted too few, and is added.
+ */
+export function settle({ stack, missing, others }: Conflict, at: StackKey | null): Draft[] {
+  let left = missing;
+  const out: Draft[] = [];
+  for (const s of others) {
+    if (!left || s.key === at) continue;
+    const n = Math.min(left, s.qty);
+    out.push({ qty: n, from: s.key, to: stack.key, name: s.name });
+    left -= n;
+  }
+  return left ? [...out, { qty: left, from: null, to: stack.key, name: stack.name }] : out;
+}
+
 /** One tile on screen: the same print in the same language and finish, wherever the copies lie. */
 export interface Tile { id: string; set: string; cn: string; lang: string; finish: Finish; qty: number; added: string; name?: string; stacks: Stack[] }
 
