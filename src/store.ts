@@ -51,7 +51,7 @@ export type Dialog =
   | { type: 'card'; o: number; p: number; /** Came from "Add card" and goes back there. */ adding?: boolean; place?: string }
   | { type: 'add'; text?: string; /** Onto the wish list instead of into the collection. */ wish?: boolean; /** Folder or deck the cards go to. */ place?: string; from?: AddFrom }
   | ({ type: 'combo' } & ComboView)
-  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'upgrade'; id: string; /** Straight to pasting a list. */ paste?: boolean } | /** Cards leave a deck: entries of its list, or piles the list does not know. */ { type: 'takeOut'; id: string; slots?: string[]; extra?: string[]; label?: string } | { type: 'handoff'; id: string } | { type: 'filters' }
+  | { type: 'slot'; id: string } | { type: 'deckMenu'; id: string } | { type: 'deckImport'; id?: string; /** Straight to the decks Wizards has sold. */ sold?: boolean } | { type: 'deckOrder' } | { type: 'upgrade'; id: string; /** Straight to pasting a list, or not even if nothing is planned yet. */ paste?: boolean } | /** Cards leave a deck: entries of its list, or piles the list does not know. */ { type: 'takeOut'; id: string; slots?: string[]; extra?: string[]; label?: string } | { type: 'handoff'; id: string } | { type: 'filters' }
   | null;
 export type Scope = 'all' | number;
 /** Where added cards come from: another place of the collection, or they are new. Decks also have a list. */
