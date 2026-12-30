@@ -3,6 +3,7 @@ import { enter, leave, parentOf, viewKey } from './domain/path.ts';
 import { NO_FILTERS } from './domain/filters.ts';
 import type { Filters } from './domain/filters.ts';
 import type { Combo } from './domain/combos.ts';
+import type { DeckPrefs } from './domain/deckview.ts';
 import { ranged, toggled } from './domain/marks.ts';
 import type { Pivot } from './domain/marks.ts';
 import type { Notice } from './domain/notice.ts';
@@ -19,6 +20,7 @@ export interface Prefs { theme: Theme; icon: Icon; lang: Lang; /** Language of c
   /** Basic lands are taken as given in decklists. */ basics: boolean;
   /** Name friends see when trading. */ me: string; /** Parts of the navigation that are folded up. */ folded: string[]; /** The catalogue starts with its sets. */ bySet: boolean; /** Show every version on its own: among all cards, and within a set. */ each: { all: boolean; set: boolean };
   /** How cards were sorted last; within one set on its own, because there the number counts. */ order: { own: { all: Order<Sort>; set: Order<Sort> }; catalog: { all: Order<CatalogSort>; set: Order<CatalogSort> } };
+  /** How decklists are laid out. */ deck: DeckPrefs;
   /** When each notice about the safety of the data was closed. */ closed: Partial<Record<Notice, number>>;
   scan: ScanPrefs }
 /** How the scanner fills in what the picture does not tell. */
@@ -29,9 +31,9 @@ const KEY = 'manahoard.prefs';
 const browserLang = () => (navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
 
 function read(): Prefs {
-  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, pace: 'now', byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, order: { own: { all: orderBy('added'), set: orderBy('number') }, catalog: { all: orderBy('popular'), set: orderBy('number') } }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, slim: false, photos: true, turbo: false, camera: null } };
+  const fallback: Prefs = { theme: 'system', icon: 'neutral', lang: 'system', cards: browserLang(), langs: [], prices: true, pace: 'now', byName: false, target: 'unsorted', basics: true, me: '', folded: ['sets'], bySet: false, each: { all: false, set: true }, order: { own: { all: orderBy('added'), set: orderBy('number') }, catalog: { all: orderBy('popular'), set: orderBy('number') } }, deck: { look: 'text', group: 'type', order: { by: 'name', desc: false } }, closed: {}, scan: { auto: false, fill: true, lang: browserLang(), foil: false, set: null, sound: true, slim: false, photos: true, turbo: false, camera: null } };
   // Settings within settings get their defaults, too, when new ones are added.
-  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, order: { own: { ...fallback.order.own, ...p.order?.own }, catalog: { ...fallback.order.catalog, ...p.order?.catalog } }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...fallback, ...p, each: { ...fallback.each, ...p.each }, order: { own: { ...fallback.order.own, ...p.order?.own }, catalog: { ...fallback.order.catalog, ...p.order?.catalog } }, deck: { ...fallback.deck, ...p.deck }, scan: { ...fallback.scan, ...p.scan } }; } catch { return fallback; }
 }
 export const usePrefs = create<Prefs>(read);
 usePrefs.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } });
