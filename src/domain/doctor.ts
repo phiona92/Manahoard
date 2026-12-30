@@ -2,6 +2,7 @@
  * Advice for Commander decks, from the cards the user owns. Everything here is a rule of thumb on the
  * printed text: what a card does, what a commander cares about, how often it is played elsewhere.
  */
+import type { Guard } from './bracket.ts';
 import { breaksRule, isBasic } from './decks.ts';
 
 export interface Info { o: number; p: number; name: string; local: string | null; type: string; localType: string | null; text: string; kw: string; mana: string; mv: number; ci: number; legal: string; gc: boolean; leads: boolean; /** By how often it is played; 1 is the most popular. */ rank: number; /** Copies in folders that no deck waits for. */ free: number }
@@ -21,13 +22,14 @@ const RAMP = [
   /play (an|two|three) additional lands?/, /put (a|any number of|up to \w+) (basic )?land cards? from your hand onto the battlefield/, /untap (target|all|each) (forest|lands?|permanents? you control)/, /(?<!this )\b(spells|cards|abilities)\b[^.]*\bcosts? (up to )?\{\w\} less/,
 ];
 const DRAW = [
-  new RegExp(`\\bdraws? ${N}\\b`), /exile the top [^.]*you may (play|cast)/, /\binvestigate\b|\bconnives?\b/, /\b(play|cast) [^.]*from the top of your library/,
+  new RegExp(`\\bdraws? ${N}\\b`), /exile the top [^.]*\.?[^.]*you may (play|cast)/,  /\binvestigate\b|\bconnives?\b/, /\b(play|cast) [^.]*from the top of your library/,
   // Digging: some of the top cards go to the hand.
   /top [^.]*\bcards? of your library[^]*?\bput (that card|those cards|one|two|three|up to \w+|any number|one pile|x) ?[^.]*into your hand/, /separates? [^.]*piles[^]*into your hand/,
 ];
 const WIPE = [
   /(destroy|exile) (all|each) (?!(other )?cards?\b)(?![^.]*graveyard)/, /\b(each creature gets?|(all|other)?[^.]*creatures [^.]*get) -(\d|x)/, /damage to each (other )?creature/, /return (all|each) [^.]*(creatures?|permanents?)[^.]*to (their owners?|its owner)/,
-  /each player sacrifices all|sacrifices (ten|thirteen|\w+teen) creatures/,
+  /each player sacrifices all|sacrifices (ten|thirteen|\w+teen) creatures|sacrifices all (other )?(creatures|permanents)|(creatures?|permanents?) [^.]*sacrifices the rest/,
+  /put (all|each) (?!cards)[^.]*creatures?\b[^.]* on the (top|bottom) of/, /-1\/-1 counters? on each (other )?creature/,
 ];
 const REMOVAL = [
   // Not one's own things, which only leave to come back, and not cards in graveyards.
@@ -43,8 +45,10 @@ export function rolesOf(c: Pick<Info, 'type' | 'text'>): Role[] {
   const x = plain(text).replace(VICTIM, ''), drawing = x.replace(REACTS, ''), out: Role[] = [], says = (list: RegExp[], s = x) => list.some((r) => r.test(s));
   if (says(RAMP)) out.push('ramp');
   if (says(DRAW, drawing)) out.push('draw');
-  if (says(WIPE)) out.push('wipe');
-  if (says(REMOVAL)) out.push('removal');
+  const kills = says(REMOVAL);
+  // Overload turns one target into all of them.
+  if (says(WIPE) || (kills && /^overload/m.test(x))) out.push('wipe');
+  if (kills) out.push('removal');
   return out;
 }
 
@@ -57,9 +61,10 @@ export function costOf(c: Pick<Info, 'mana' | 'mv'>): number {
 const BASIC_TYPES = ['plains', 'island', 'swamp', 'mountain', 'forest'];
 /** Which of these colours a card gives mana of, itself or by what it fetches. One bit per colour. */
 export function colorsFrom(c: Pick<Info, 'type' | 'text'>, ci: number): number {
-  const x = plain(c.text);
-  if (/adds? (one|two|three|x) mana (of|in) any (one |combination of )?(color|type)|mana of the chosen color|search your library for [^.]*basic land/.test(x) && !/spend this mana only/.test(x)) return ci;
-  const made = (x.match(/\badds?\b[^.]*/g) ?? []).join(' '), got = `${/search your library for ([^.]*)/.exec(x)?.[1] ?? ''} ${c.type.toLowerCase()}`;
+  const x = plain(c.text), land = /\bLand\b/.test(c.type.split('//')[0]!);
+  // Lands with strings attached are played for the cards that they suit.
+  if (/adds? (one|two|three|x) mana (of|in) any (one |combination of )?(color|type)|mana of the chosen color|search your library for [^.]*basic land/.test(x) && (land || !/spend this mana only/.test(x))) return ci;
+  const made = (x.match(/\badds?\b[^.]*/g) ?? []).join(' '), got = `${/search your library for ([^.]*)/.exec(x)?.[1] ?? ''} ${/each land is an? (\w+) in addition/.exec(x)?.[1] ?? ''} ${c.type.toLowerCase()}`;
   return [0, 1, 2, 3, 4].reduce((m, i) => (ci & (1 << i) && (new RegExp(`\\{[^}]*${'wubrg'[i]}[^}]*\\}`).test(made) || got.includes(BASIC_TYPES[i]!)) ? m | (1 << i) : m), 0);
 }
 const bits = (m: number) => [1, 2, 4, 8, 16].filter((b) => m & b).length;
@@ -101,7 +106,7 @@ const many = (t: string) => (/(f|fe)$/.test(t) ? t.replace(/fe?$/, 'ves') : /(s|
 const kindsIn = (cards: Info[]) => new Set(cards.filter((c) => /Creature/.test(c.type)).flatMap((c) => subtypes(c.type)).filter((k) => /^[A-Z]/.test(k) && k !== 'Equipment' && k !== 'Aura'));
 /** One pattern per creature type; building them anew for every card took most of the time. */
 const patterns = new Map<string, RegExp>();
-const named = (tribe: string) => { let r = patterns.get(tribe); if (!r) patterns.set(tribe, r = new RegExp(`\\b(${tribe}|${many(tribe)})\\b`)); return r; };
+const named = (tribe: string) => { let r = patterns.get(tribe); if (!r) patterns.set(tribe, r = new RegExp(`(?<![Nn]on-)\\b(${tribe}|${many(tribe)})\\b`)); return r; };
 
 export function themesOf(leaders: Info[], pool: Info[], known = kindsIn(pool)): Theme[] {
   const text = leaders.map((l) => l.text.replace(/\([^)]*\)/g, '').replaceAll(l.name, '').replaceAll(l.name.split(',')[0]!, '')).join('\n'), low = text.toLowerCase();
@@ -121,9 +126,9 @@ export function answers(c: Info, t: Theme): boolean {
 export const identity = (leaders: Pick<Info, 'ci'>[]) => leaders.reduce((n, l) => n | l.ci, 0);
 export const fits = (c: Info, ci: number) => (c.ci & ~ci) === 0 && c.legal === 'l';
 /** How many cards of each role a list has. */
-export function count(list: { c: Pick<Info, 'type' | 'text'>; qty: number }[]): Record<Role, number> {
+export function count(list: { c: Pick<Info, 'type' | 'text'>; qty: number; /** Chosen by hand. */ as?: Role }[]): Record<Role, number> {
   const n = { land: 0, ramp: 0, draw: 0, removal: 0, wipe: 0 };
-  for (const { c, qty } of list) for (const r of rolesOf(c)) n[r] += qty;
+  for (const { c, qty, as } of list) for (const r of as ? [...rolesOf(c).filter((x) => x === 'land'), as] : rolesOf(c)) n[r] += qty;
   return n;
 }
 
@@ -144,22 +149,25 @@ export function suggest(list: { c: Info; qty: number }[], leaders: Info[], pool:
 const CREATURES = 25;
 const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
 /** Fills a deck up to a hundred: lands, then each role up to its usual number, then what suits the commander best. */
-export function complete(list: { c: Info; qty: number }[], leaders: Info[], pool: Info[], size = 100): { name: string; qty: number }[] {
-  const tips = suggest(list, leaders, pool), have = count(list), out = new Map<string, number>(), chosen: Info[] = [];
-  let room = size - leaders.length - list.reduce((n, x) => n + x.qty, 0);
-  const take = (c: Info) => { out.set(c.name, 1); chosen.push(c); room--; for (const r of rolesOf(c)) have[r]++; };
+export function complete(list: { c: Info; qty: number }[], leaders: Info[], pool: Info[], o: { /** Places left. Counted by who asks, because the list may hold cards that this catalogue does not know. */ room?: number; /** Keeps the deck within its bracket. */ guard?: Guard } = {}): { name: string; qty: number }[] {
+  const tips = suggest(list, leaders, pool).filter((t) => !o.guard || o.guard.ok(t.c)), have = count(list), out = new Map<string, number>(), chosen: Info[] = [];
+  let room = o.room ?? 100 - leaders.length - list.reduce((n, x) => n + x.qty, 0);
+  /** Asked again each time: two cards may be fine alone, but not together. */
+  const may = (c: Info) => !o.guard || o.guard.ok(c);
+  const take = (c: Info) => { o.guard?.add(c); out.set(c.name, 1); chosen.push(c); room--; for (const r of rolesOf(c)) have[r]++; };
   const lands = Math.min(room, Math.max(0, TARGET.land - have.land)), colors = [1, 2, 4, 8, 16].filter((b) => identity(leaders) & b).length;
   // The more colours, the fewer lands without any of them.
   let blank = colors > 1 ? Math.max(1, 5 - colors) : Infinity;
-  const special = tips.filter((t) => t.roles.includes('land') && t.c.rank < 12_000 && (gives(t.c, identity(leaders)) > 0 || blank-- > 0)).slice(0, Math.round(lands * 0.45));
+  const special: Tip[] = [];
+  for (const t of tips) if (special.length < Math.round(lands * 0.45) && t.roles.includes('land') && t.c.rank < 12_000 && may(t.c) && (gives(t.c, identity(leaders)) > 0 || blank-- > 0)) { special.push(t); o.guard?.add(t.c); }
   room -= lands;
   const spells = tips.filter((t) => !t.roles.includes('land'));
-  for (const r of ['ramp', 'draw', 'removal', 'wipe'] as const) for (const t of spells) { if (have[r] >= TARGET[r] || room <= 0) break; if (t.roles.includes(r) && !out.has(t.c.name)) take(t.c); }
+  for (const r of ['ramp', 'draw', 'removal', 'wipe'] as const) for (const t of spells) { if (have[r] >= TARGET[r] || room <= 0) break; if (t.roles.includes(r) && !out.has(t.c.name) && may(t.c)) take(t.c); }
   // More mana and removal than usual makes a dull deck, so what a role has enough of waits; so do other cards while creatures are few.
   const creature = (c: Info) => /\bCreature\b/.test(c.type);
   let bodies = [...list.filter((x) => creature(x.c)).map((x) => x.qty), ...chosen.filter(creature).map(() => 1)].reduce((a, b) => a + b, 0);
   const plenty = (t: Tip) => t.roles.some((r) => have[r] >= TARGET[r] * 1.3);
-  for (const ok of [(t: Tip) => !plenty(t) && creature(t.c) && bodies < CREATURES, (t: Tip) => !plenty(t), (t: Tip) => t.roles.every((r) => have[r] < TARGET[r] * 1.8), () => true]) for (const t of spells) { if (room <= 0) break; if (!out.has(t.c.name) && ok(t)) { take(t.c); if (creature(t.c)) bodies++; } }
+  for (const ok of [(t: Tip) => !plenty(t) && creature(t.c) && bodies < CREATURES, (t: Tip) => !plenty(t), (t: Tip) => t.roles.every((r) => have[r] < TARGET[r] * 1.8), () => true]) for (const t of spells) { if (room <= 0) break; if (!out.has(t.c.name) && ok(t) && may(t.c)) { take(t.c); if (creature(t.c)) bodies++; } }
   for (const t of special) out.set(t.c.name, 1);
   // Basic lands follow the mana symbols of the deck.
   const ci = identity(leaders), basics = lands - special.length;
@@ -187,7 +195,8 @@ export function cuts(list: { c: Info; qty: number }[], leaders: Info[], pool: In
       if (have.land > TARGET.land + 3 && (isBasic(c.name) || bits(ci) > 1 && !gives(c, ci))) reasons.push({ why: 'much', role: 'land' });
       return reasons.length ? [{ c, qty, reasons, score: reasons[0]!.why === 'idle' ? -2 : 2 }] : [];
     }
-    if (isBasic(c.name) || keep.has(c.name)) return [];
+    // A cheap rock that everybody plays is the last one to go.
+    if (isBasic(c.name) || keep.has(c.name) || (roles.includes('ramp') && c.rank <= 150 && costOf(c) <= 2)) return [];
     const mine = themes.filter((t) => answers(c, t)), popular = Math.max(0, 3 * (1 - Math.log10(Math.min(c.rank, 40_000)) / Math.log10(40_000)));
     const much = roles.find((r) => have[r] > TARGET[r] * 1.3), needed = roles.some((r) => have[r] <= TARGET[r]), useful = roles.some((r) => have[r] <= TARGET[r] * 1.3);
     // What fills a role belongs to the plan of every deck, as long as there is not far too much of it.

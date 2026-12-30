@@ -1,15 +1,16 @@
 import { AlertTriangle, Check, Eye, Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { commit, saveLocation, useCollection } from '../data/db.ts';
-import { bracketOf } from '../domain/bracket.ts';
-import { isPair } from '../domain/combos.ts';
+import { AIMS, bracketOf } from '../domain/bracket.ts';
+import { bracketOfPair, isPair } from '../domain/combos.ts';
+import type { Hint } from '../domain/bracket.ts';
 import type { Combo } from '../domain/combos.ts';
 import { PLAYED, checkCommander, checkFormat, curve, formatOf, groupOf, slot } from '../domain/decks.ts';
 import type { Facts, Format, Issue } from '../domain/decks.ts';
 import { BASIC_OF, COLORS, manaOf } from '../domain/mana.ts';
 import type { Location } from '../domain/stock.ts';
 import { euro, many, num, t } from '../i18n.ts';
-import { locale, open, showCombos, toast, usePrefs } from '../store.ts';
+import { locale, open, peek, showCombos, toast, usePrefs } from '../store.ts';
 import { comboLabel } from './Combo.tsx';
 import { CombosPanel, useCombos } from './Combos.tsx';
 import { DoctorPanel, useDeck } from './Doctor.tsx';
@@ -36,8 +37,8 @@ export function DeckCheck({ l }: { l: Location }) {
     <Page name="check"><div className="stats">
       <section className="panel"><div className="pull-head"><h3>{t('deckRules')}</h3><FormatSelect l={l} auto={format} /></div>
         {!format ? <p className="soft">{t('noRules')}</p> : !issues ? <p className="soft">{t('opening')}</p>
-          : issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts, format)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}
-        {format === 'commander' && issues && found.state !== 'loading' && <Bracket id={l.id} deck={counted.filter((s) => s.board !== 'side').flatMap((s) => facts.get(s.name) ?? [])} combos={found.whole} unsure={found.state !== 'ready'} facts={facts} />}</section>
+          : issues.length ? <ul className="issues">{issues.map((i) => <li key={i.kind}><AlertTriangle aria-hidden /><span>{say(i, facts, format, true)}</span></li>)}</ul> : <p className="fine"><Check aria-hidden />{t('rulesFine')}</p>}
+        {format === 'commander' && issues && found.state !== 'loading' && <Bracket l={l} deck={counted.filter((s) => s.board !== 'side').flatMap((s) => facts.get(s.name) ?? [])} combos={found.whole} unsure={found.state !== 'ready'} facts={facts} />}</section>
       {format === 'commander' && <DoctorPanel id={l.id} />}
       <ManaPanel l={l} />
       {format === 'commander' && <CombosPanel id={l.id} found={found} />}
@@ -49,13 +50,19 @@ export function DeckCheck({ l }: { l: Location }) {
 }
 const RULES = 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026';
 /** The lowest bracket the cards allow, and which of them say so. */
-function Bracket({ id, deck, combos, unsure, facts }: { id: string; deck: Facts[]; combos: Combo[]; unsure: boolean; facts: Map<string, Facts> }) {
-  const { least, hints } = bracketOf(deck, combos), pairs = combos.filter(isPair), say = (n: string) => n.split(' + ').map((x) => facts.get(x)?.local ?? x).join(' + ');
+function Bracket({ l, deck, combos, unsure, facts }: { l: Location; deck: Facts[]; combos: Combo[]; unsure: boolean; facts: Map<string, Facts> }) {
+  const { least, hints } = bracketOf(deck, combos), pairs = (late: Hint['kind']) => combos.filter((c) => isPair(c) && (late === 'maybe' ? bracketOfPair(c) < 3 : late === 'late' ? bracketOfPair(c) === 3 : bracketOfPair(c) > 3)), aim = l.bracket || 5, say = (n: string) => n.split(' + ').map((x) => facts.get(x)?.local ?? x).join(' + ');
   return (
     <div className="bracket"><p><b>{least === 1 ? t('bracketAny') : t('bracketLeast', { n: num(least), b: t(`b_${least}`) })}</b></p>
-      {hints.length > 0 && <ul>{hints.map((h) => <li key={h.kind}><span className="tag" role="img" aria-label={`Bracket ${h.bracket}`} title={`Bracket ${h.bracket}`}>{h.bracket}</span><span>{many(`h_${h.kind}`, h.names.length)}: {h.names.slice(0, 5).map(say).join(', ')}{h.names.length > 5 && ` +${h.names.length - 5}`}{h.kind === 'combo' && <button className="btn small" onClick={() => showCombos({ deck: id, combos: pairs })}><Eye aria-hidden />{comboLabel(pairs)}</button>}</span></li>)}</ul>}
+      {hints.length > 0 && <ul>{hints.map((h) => <li key={h.kind}><span className={h.bracket > aim ? 'tag warn' : 'tag'} role="img" aria-label={h.bracket ? `Bracket ${h.bracket}` : t('maybeSo')} title={h.bracket ? `Bracket ${h.bracket}` : t('maybeSo')}>{h.bracket || '?'}</span><span>{many(`h_${h.kind}`, h.names.length)}: {h.names.slice(0, 5).map(say).join(', ')}{h.names.length > 5 && ` +${h.names.length - 5}`}{['combo', 'late', 'maybe'].includes(h.kind) && <button className="btn small" onClick={() => showCombos({ deck: l.id, combos: pairs(h.kind) })}><Eye aria-hidden />{comboLabel(pairs(h.kind))}</button>}</span></li>)}</ul>}
+      {least > aim && <p className="tag warn">{t('aimOver', { n: num(aim) })}</p>}
+      <p className="aim"><AimSelect l={l} /></p>
       <p className="soft">{unsure && `${t('combosOff')} `}{t('bracketNote')} <a href={RULES} target="_blank" rel="noreferrer">{t('bracketRules')}</a></p></div>
   );
+}
+/** The highest bracket the deck is meant for. Everything that proposes cards keeps to it. */
+export function AimSelect({ l }: { l: Location }) {
+  return <label>{t('aim')} <select className="pill" value={l.bracket || 0} title={t('aimText')} onChange={(e) => void saveLocation({ ...l, bracket: Number(e.target.value) })}><option value={0}>{t('aimAuto')}</option>{[...AIMS, 5 as const].map((n) => <option key={n} value={n}>{t(`aim_${n}`)}</option>)}</select></label>;
 }
 const LABELS = ['0–1', '2', '3', '4', '5', '6+'];
 
@@ -70,11 +77,12 @@ function FormatSelect({ l, auto }: { l: Location; auto: Format | null }) {
   );
 }
 
-export function say(i: Issue, facts: Map<string, Facts>, format: Format): ReactNode {
+/** Within a dialog, names stay plain text; on the page they lead to the card. */
+export function say(i: Issue, facts: Map<string, Facts>, format: Format, link?: boolean): ReactNode {
   if (i.kind === 'noCommander') return t('i_noCommander');
   if ('n' in i) return t(`i_${i.kind}`, { n: num(i.n) });
-  const names = i.names.map((n) => facts.get(n)?.local ?? n);
-  return <>{t(`i_${i.kind}`, { f: t(`fmt_${format}`) })}: <b>{names.slice(0, 6).join(', ')}{names.length > 6 && ` +${names.length - 6}`}</b></>;
+  const name = (n: string) => { const f = facts.get(n), x = f?.local ?? n; return link && f ? <button className="link" onClick={() => peek(f.o, f.p)}>{x}</button> : x; };
+  return <>{t(`i_${i.kind}`, { f: t(`fmt_${format}`) })}: <b>{i.names.slice(0, 6).map((n, k) => <span key={n}>{k > 0 && ', '}{name(n)}</span>)}{i.names.length > 6 && ` +${i.names.length - 6}`}</b></>;
 }
 
 /** Whether the lands give the colours the cards ask for, and what to do if they do not. */

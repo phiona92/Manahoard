@@ -1,4 +1,4 @@
-import { History, Pencil, Redo2, Undo2 } from 'lucide-react';
+import { History, Pencil, Printer, Redo2, Undo2 } from 'lucide-react';
 import { useCollection } from '../data/db.ts';
 import type { CatalogSort, Order, Sort } from '../domain/order.ts';
 import type { Location } from '../domain/stock.ts';
@@ -7,6 +7,7 @@ import { t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { close, open, usePrefs, useUi } from '../store.ts';
 import { redo, stepText, undo } from './actions.ts';
+import { printPlace } from './print.ts';
 import { Modal } from './controls.tsx';
 import { OrderFields } from './OrderPick.tsx';
 
@@ -30,6 +31,7 @@ export function ViewMenu({ title, order, sorts, setOrder, place }: { title: stri
       <label className="check"><input type="checkbox" checked={grouped} onChange={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} />{t('byName')}</label>
       <div className="menu-list apart">
         {place && place.id !== UNSORTED.id && <button className="btn" onClick={() => open({ type: 'location', id: place.id })}><Pencil aria-hidden />{t('editFolder')}</button>}
+        {place && <button className="btn" onClick={() => { close(); void printPlace(place); }}><Printer aria-hidden />{t('printIt')}</button>}
       </div>
       <Steps />
     </Modal>

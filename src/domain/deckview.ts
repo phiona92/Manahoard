@@ -1,5 +1,5 @@
 /** How the list of a deck is laid out: what stands together, and in which order. */
-import { BOARDS, GROUPS, groupOf } from './decks.ts';
+import { BOARDS, GROUPS, groupOf, roleOfTag } from './decks.ts';
 import type { Facts, Row } from './decks.ts';
 import type { Role } from './doctor.ts';
 import type { Order } from './order.ts';
@@ -27,8 +27,10 @@ export const MOST = 7;
 
 /** Which group a card belongs to, and all groups there are in the order they are shown. Lands have neither a colour nor a mana value worth telling apart. */
 const land = (f: Facts) => groupOf(f.type) === 'lands';
+/** Before the name of a category that somebody made up. */
+export const OWN = 'own:';
 const KEYS: Record<Grouping, { of: (r: Row, f: Facts | undefined) => string; all: string[] }> = {
-  role: { of: (_, f) => { if (!f) return 'others'; const r = land(f) ? undefined : mainRole(f.roles); return r ?? groupOf(f.type); }, all: ['ramp', 'draw', 'removal', 'wipe', ...GROUPS] },
+  role: { of: ({ slot: { tag } }, f) => { if (tag) return roleOfTag(tag) ?? OWN + tag; if (!f) return 'others'; const r = land(f) ? undefined : mainRole(f.roles); return r ?? groupOf(f.type); }, all: ['ramp', 'draw', 'removal', 'wipe', ...GROUPS] },
   type: { of: (_, f) => groupOf(f?.type ?? ''), all: GROUPS },
   mv: { of: (_, f) => (!f ? 'others' : land(f) ? 'lands' : String(Math.min(MOST, Math.floor(f.mv)))), all: [...Array.from({ length: MOST + 1 }, (_, i) => String(i)), 'lands', 'others'] },
   color: { of: (_, f) => (!f ? 'others' : land(f) ? 'lands' : colorOf(f.colors)), all: [...COLORS, 'lands', 'others'] },
@@ -54,7 +56,8 @@ export function arrange(rows: Row[], facts: Map<string, Facts>, { group, order }
     if (list) list.push(r); else by.set(id, [r]);
   }
   const [first, , ...last] = BOARDS;
-  return [first!, ...all, ...last].flatMap((id): Part[] => {
+  const own = [...by.keys()].filter((id) => id.startsWith(OWN)).sort((a, b) => a.localeCompare(b));
+  return [first!, ...own, ...all, ...last].flatMap((id): Part[] => {
     const list = by.get(id);
     if (!list) return [];
     const spells = list.filter((r) => { const f = facts.get(r.slot.name); return f && !land(f); }), n = spells.reduce((k, r) => k + r.slot.qty, 0);

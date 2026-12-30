@@ -14,7 +14,9 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Analysis of a deck: the lowest Commander bracket it can be in and why, combos it holds or that lack one card, and whether the lands give the right colours in time
 - Check a real deck by scanning it: what is missing, what does not belong
 - Deck doctor: suggests cards from your own folders, says what can go, or fills a whole Commander deck; deck ideas from the commanders you own
-- Start a deck from any precon since the nineties: pick it from a list by year, commander and colours
+- Start a deck from any precon since the nineties: pick it from a list by year, commander and colours, or by how much of it you already own
+- Notes and categories of your own for the cards of a deck, saved versions to compare and go back to, and decks, pull lists and folders on paper
+- Enter a trade with both halves in one step and see the difference in euro
 - Wish list with price limits, and trading with friends through QR codes that hold nothing but what one is looking for, at the prices of your own copies
 - Special versions (showcase, borderless, serialized and more) shown one by one or combined, sorted by price if you like
 - Overview of value over time, colours and spare copies, test hands with mulligans, missing cards of a set

@@ -55,6 +55,20 @@ describe('stored collection', () => {
     expect(await db.batches.count()).toBe(n);
     expect(await db.scans.count()).toBe(0);
   });
+  it('keeps notes and categories when the number changes, and lets go of them when told to', async () => {
+    const deck = await saveLocation({ kind: 'deck', name: 'Elves' }), one = () => { const { note, tag, qty } = useCollection.getState().slots[0] ?? {}; return [qty, note, tag]; }, see = (want: unknown[]) => vi.waitFor(() => expect(one()).toEqual(want));
+    await commit('edit', 'a', [], { slots: [{ ...slot(deck, 'main', 'Fox', 1), note: 'For Owl', tag: 'Fun' }] }); await see([1, 'For Owl', 'Fun']);
+    await commit('edit', 'b', [], { slots: [slot(deck, 'main', 'Fox', 2)] }); await see([2, 'For Owl', 'Fun']);
+    await commit('edit', 'c', [], { slots: [{ ...slot(deck, 'main', 'Fox', 2), note: '' }] }); await see([2, undefined, 'Fun']);
+    await undo(); await see([2, 'For Owl', 'Fun']);
+    await undo(); await undo(); await redo(); await see([1, 'For Owl', 'Fun']);
+    await commit('edit', 'd', [], { slots: [slot(deck, 'main', 'Fox', 0)] });
+    await commit('edit', 'e', [], { slots: [slot(deck, 'main', 'Fox', 1)] }); await see([1, undefined, undefined]);
+    await saveLocation({ ...useCollection.getState().places.get(deck)!, note: 'Go wide' });
+    await vi.waitFor(() => expect(useCollection.getState().places.get(deck)?.note).toBe('Go wide'));
+    await saveLocation({ ...useCollection.getState().places.get(deck)!, name: 'Birds', note: undefined });
+    await vi.waitFor(() => expect(useCollection.getState().places.get(deck)).toMatchObject({ name: 'Birds', note: 'Go wide' }));
+  });
   it('takes back a new folder, a new name and another order of decks', async () => {
     const a = await saveLocation({ kind: 'deck', name: 'Elves' }), b = await saveLocation({ kind: 'deck', name: 'Birds' });
     const see = (want: string[]) => vi.waitFor(() => expect([...useCollection.getState().places.values()].slice(1).map((l) => `${l.name} ${l.rank ?? '-'}`).sort()).toEqual(want));

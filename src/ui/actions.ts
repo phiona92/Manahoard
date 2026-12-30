@@ -1,5 +1,5 @@
-import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
-import type { Batch, Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
+import { UNSORTED, TRAITS, change, copyOf, keyOf, mergeTiles, pay, tileId } from '../domain/stock.ts';
+import type { Batch, Copy, Draft, Location, Stack, Tile, Trait } from '../domain/stock.ts';
 import { rowsOf, slot } from '../domain/decks.ts';
 import type { Pull, SlotDraft } from '../domain/decks.ts';
 import { commit, inTurn, locationOf, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
@@ -50,9 +50,13 @@ export async function moveTo(s: Stack, n: number, goal: Goal, place: string, lab
   useUi.setState({ pile: null, scope: 'all' });
   if (step) toast(t('moved', { n, c: label, p: place }), true);
 }
-export async function edit(s: Stack, n: number, patch: Partial<Copy>, label: string) {
-  const drafts = change(s, n, patch);
-  if (!drafts.length) return;
+/** `price` is what was paid per copy: left out to leave it alone, null if nobody knows. */
+export async function edit(s: Stack, n: number, patch: Partial<Copy>, label: string, price?: number | null) {
+  const drafts = change(s, n, patch).map((d) => (price === undefined ? d : { ...d, price: price ?? undefined, currency: price === null ? undefined : 'EUR' }));
+  if (!drafts.length) {
+    if (price !== undefined && await commit('edit', label, pay(s, n, price))) toast(t('paidChanged', { c: label }), true);
+    return;
+  }
   const to = copyOf(drafts[0]!.to!);
   if (!await commit('edit', label, drafts)) return;
   // A tile for all printings stays the same tile, whatever its cards turn into.
@@ -99,11 +103,12 @@ async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n:
   if (await commit(kind, cardsText(n), drafts, { locations })) toast(text(num(n)), true);
 }
 export const moveMany = (goal: Goal, place: string) => { const { loc, locations } = goalOf(goal); return many('move', marked().piles.flatMap((p) => change(p.stack, p.qty, { loc })), (n) => t('manyMoved', { n, p: place }), locations); };
-export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((p) => change(p.stack, p.qty, patch)), (n) => t('manyChanged', { n }));
+/** `traits` says for some of them whether the cards have it; the others stay as they are on each. */
+export const editMany = ({ traits = {}, ...patch }: Omit<Partial<Copy>, 'traits'> & { traits?: Partial<Record<Trait, boolean>> }) => many('edit', marked().piles.flatMap((p) => change(p.stack, p.qty, { ...patch, traits: TRAITS.filter((x) => traits[x] ?? p.stack.traits.includes(x)) })), (n) => t('manyChanged', { n }));
 export const removeMany = () => many('remove', marked().piles.map(({ stack: s, qty }) => ({ qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
 
-export const add = (c: Copy, n: number, name: string, label: string) => inTurn(async () => {
-  await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }], { slots: grown(c.loc, name, n) });
+export const add = (c: Copy, n: number, name: string, label: string, price?: number) => inTurn(async () => {
+  await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name, ...(price !== undefined && { price, currency: 'EUR' }) }], { slots: grown(c.loc, name, n) });
   toast(t('added', { n: num(n), c: label }), true);
 });
 /** Opens the printing the pile consists of. */

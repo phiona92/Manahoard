@@ -2,8 +2,8 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { condense, itemsOf, unpacked } from '../pipeline/combos.ts';
 import type { RawCombo } from '../pipeline/combos.ts';
-import { bracketOf, deniesLands, givesTurns } from '../src/domain/bracket.ts';
-import { findCombos, isPair, outcomeOf, withNames } from '../src/domain/combos.ts';
+import { bracketOf, deniesLands, givesTurns, guard } from '../src/domain/bracket.ts';
+import { findCombos, isPair, outcomeOf, pairsIn, withNames } from '../src/domain/combos.ts';
 import type { Combo } from '../src/domain/combos.ts';
 
 const raw = (id: string, cards: string[], x: Partial<RawCombo> & { lead?: string; need?: string; out?: string } = {}): RawCombo => ({ id, status: 'OK', popularity: 500, legalities: { commander: true }, uses: cards.map((name) => ({ card: { name, oracleId: `id-${name}` }, quantity: 1, mustBeCommander: x.lead === name })), requires: x.need ? [{ template: { name: x.need } }] : [], produces: [{ feature: { name: x.out ?? 'Infinite damage', status: 'S' } }, { feature: { name: 'Infinite death triggers', status: 'H' } }], ...x });
@@ -29,7 +29,8 @@ describe('reading the file of combos', () => {
   });
   it('keeps what a Commander deck can use, the most played first', async () => {
     const b = await book();
-    expect(b.combos.map((c) => c[0])).toEqual(['2', '3', '1', '4', '8']);
+    // Endless triggers count for two cards alone.
+    expect(b.combos.map((c) => c[0])).toEqual(['2', '3', '9', '1', '4', '8']);
     expect(b.needs).toEqual(['Haste Enabler']);
   });
   it('keeps how each of them works, card by card', async () => {
@@ -48,7 +49,13 @@ describe('reading the file of combos', () => {
     expect(say('Nothing here.', 'What? (No.)')).toBe('Nothing here.');
   });
   it('sorts results into a few kinds', () => {
-    expect(['Win the game', 'Each opponent loses the game', 'Infinite turns', 'Near-infinite lifeloss', 'Infinite mill', 'Infinite self-mill', 'Infinite Treasure tokens', 'Infinite mana lands you control can produce', 'Infinite card draw', 'Infinite creature tokens with haste', 'Infinite combat phases', 'Infinite lifegain', 'Infinite storm count'].map(outcomeOf)).toEqual(['win', 'win', 'turns', 'damage', 'mill', 'other', 'mana', 'mana', 'draw', 'tokens', 'combat', 'life', 'other']);
+    expect(['Win the game', 'Each opponent loses the game', 'Infinite turns', 'Near-infinite lifeloss', 'Infinite mill', 'Infinite self-mill', 'Infinite Treasure tokens', 'Infinite mana lands you control can produce', 'Infinite card draw', 'Infinite creature tokens with haste', 'Infinite combat phases', 'Infinite lifegain', 'Infinite storm count'].map(outcomeOf)).toEqual(['win', 'win', 'turns', 'damage', 'mill', 'loop', 'mana', 'mana', 'draw', 'tokens', 'combat', 'life', 'loop']);
+    expect(['Lock', 'Mass Land Denial', 'Infinite creature ETB', 'Put all creature cards from your library onto the battlefield'].map(outcomeOf)).toEqual(['lock', 'lands', 'loop', 'other']);
+  });
+  it('passes on how the site rates two cards', async () => {
+    const { book: b } = await condense(each([raw('1', ['Ring', 'Lamp'], { bracket: 1 }), raw('2', ['Ring', 'Imp', 'Fox'], { bracket: 4 }), raw('3', ['Ring', 'Owl'], { bracket: 5 }), raw('4', ['Fox', 'Owl'])]), known, 'now');
+    expect(b.combos.map((c) => c[5])).toEqual([1, undefined, 5, undefined]);
+    expect([...pairsIn(b)].map(([a, l]) => [a, ...l.map((x) => `${x.other} ${x.bracket}`)])).toEqual([['Ring', 'Owl 5'], ['Owl', 'Ring 5', 'Fox 4'], ['Fox', 'Owl 4']]);
   });
 });
 
@@ -57,8 +64,8 @@ describe('combos in a deck', () => {
     const f = findCombos(await book(), new Set(['Boss', 'Ring', 'Lamp']), new Set(['Boss']), 1 | 2);
     expect(f.whole.map((c) => [c.id, c.outcomes])).toEqual([['1', ['damage']]]);
     // Two cards are missing for the second, and the third card of it would not be allowed either.
-    expect(f.near.map((n) => [n.name, n.combos.map((c) => c.id)])).toEqual([['Owl', ['3']], ['Fox', ['4']]]);
-    expect(f.near[1]!.combos[0]!.needs).toEqual(['Haste Enabler']);
+    expect(f.near.map((n) => [n.name, n.combos.map((c) => c.id)])).toEqual([['Owl', ['3']], ['Fox', ['9', '4']]]);
+    expect(f.near[1]!.combos[1]!.needs).toEqual(['Haste Enabler']);
   });
   it('asks for the right commander', async () => {
     const f = findCombos(await book(), new Set(['Boss', 'Ring', 'Owl']), new Set(['Fox']), 31);
@@ -81,6 +88,18 @@ describe('the lowest bracket', () => {
     expect([say([], [pair]), say([], [{ ...pair, cards: ['A', 'B', 'C'] }])]).toEqual([[4, 'combo 4'], [1]]);
     expect([say([card('Warp', { turns: true })]), say([card('Warp', { turns: true }), card('Walk', { turns: true })])]).toEqual([[1], [4, 'turns 4']]);
     expect(say([card('Geddon', { denies: true }), ...gc(1)])).toEqual([5, 'denial 5', 'changers 3']);
+  });
+  it('judges a pair as the site does, and only asks where something else has to be there', () => {
+    expect([1, 3, 4, 5].map((bracket) => say([], [{ ...pair, bracket }]))).toEqual([[1, 'maybe 0'], [3, 'late 3'], [4, 'combo 4'], [4, 'combo 4']]);
+    expect(say([], [{ ...pair, bracket: 5, outcomes: ['lock', 'lands'] }])).toEqual([5, 'denial 5']);
+  });
+  it('keeps a deck within the bracket it is meant for', () => {
+    const c = (name: string, gc = false, text = '') => ({ name, gc, text }), pairs = new Map([['A', [{ other: 'B', bracket: 4 }]], ['B', [{ other: 'A', bracket: 4 }]]]);
+    const two = guard(2, [c('A')], pairs), three = guard(3, [c('G1', true), c('G2', true)], pairs), four = guard(4, [c('A')], pairs);
+    expect([two.ok(c('X')), two.ok(c('X', true)), two.ok(c('B')), four.ok(c('B')), four.ok(c('Geddon', false, 'Destroy all lands.'))]).toEqual([true, false, false, true, false]);
+    expect([three.ok(c('G3', true)), three.ok(c('Mana Vault', true))]).toEqual([true, false]);
+    three.add(c('G3', true)); three.add(c('A')); three.add(c('Walk', false, 'Take an extra turn after this one.'));
+    expect([three.ok(c('G4', true)), three.ok(c('B')), three.ok(c('Warp', false, 'Take an extra turn after this one.'))]).toEqual([false, false, false]);
   });
   it('recognises such cards by their text, without false alarm', () => {
     expect(['Destroy all lands.', 'Nonbasic lands are Mountains.', 'Destroy all artifacts, creatures, and lands. They can’t be regenerated.', "Players can't untap more than one land during their untap steps.", "Nonbasic lands don't untap during their controllers' untap steps.", 'Return all lands to their owners\' hands.', 'Each player sacrifices four lands.'].map(deniesLands)).toEqual(Array(7).fill(true));

@@ -4,15 +4,20 @@ import type { ReactNode } from 'react';
 import { rows } from '../data/client.ts';
 import type { Row } from '../data/catalog.ts';
 import { commit, useCollection } from '../data/db.ts';
-import { isBasic, slot } from '../domain/decks.ts';
+import { bracketOf, deniesLands, givesTurns, guard } from '../domain/bracket.ts';
+import type { Aim } from '../domain/bracket.ts';
+import { pairsIn } from '../domain/combos.ts';
+import { isBasic, roleOfTag, slot } from '../domain/decks.ts';
 import type { Slot } from '../domain/decks.ts';
 import { ROLES, TARGET, complete, count, cuts, suggest, themesOf } from '../domain/doctor.ts';
 import type { Info, Reason, Role, Theme } from '../domain/doctor.ts';
+import type { Location } from '../domain/stock.ts';
 import { many, num, t } from '../i18n.ts';
 import type { Key } from '../i18n.ts';
 import { close, open, peek, toast, usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
-import { useCombos } from './Combos.tsx';
+import { useBook, useCombos } from './Combos.tsx';
+import { AimSelect } from './DeckCheck.tsx';
 import { Modal } from './controls.tsx';
 import { addToList, setBoard, setQty } from './deckActions.ts';
 import { useInfos, usePool } from './usePool.ts';
@@ -36,7 +41,7 @@ export function useDeck(id: string) {
   const list = useMemo(() => slots.filter((s) => s.deck === id), [slots, id]);
   const info = useInfos(list.map((s) => s.name));
   return useMemo(() => {
-    const at = (l: Slot[]) => l.flatMap((s) => { const c = info.get(s.name); return c ? [{ c, qty: s.qty }] : []; });
+    const at = (l: Slot[]) => l.flatMap((s) => { const c = info.get(s.name); return c ? [{ c, qty: s.qty, as: roleOfTag(s.tag) }] : []; });
     return { leaders: at(list.filter((s) => s.board === 'commander')).map((x) => x.c), main: at(list.filter((s) => s.board === 'main')), size: list.filter((s) => s.board === 'main' || s.board === 'commander').reduce((n, s) => n + s.qty, 0) };
   }, [list, info]);
 }
@@ -65,32 +70,42 @@ export function DoctorDialog({ id, out }: { id: string; out?: boolean }) {
     <Modal wide title={<>{t('doctor')}<small>{place?.name}{themes.length > 0 && ` · ${themes.map(themeName).join(', ')}`}</small></>} onClose={close}>
       <div className="doctor-top"><div className="switch" role="tablist" aria-label={t('doctor')}>{(['in', 'out'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x === 'in' ? <Plus aria-hidden /> : <Minus aria-hidden />}{t(x === 'in' ? 'inTab' : 'outTab')}</button>)}</div>
         <p role="status" className={room < 0 ? 'tag bad' : room ? 'tag warn' : 'tag good'}>{room < 0 ? many('tooMany', -room) : room ? many('tooFew', room) : t('justRight')}</p></div>
-      {!pool ? <p className="soft">{t('opening')}</p> : tab === 'in' ? <In id={id} deck={deck} pool={pool} name={place?.name ?? ''} onFull={() => setTab('out')} /> : <Out id={id} deck={deck} pool={pool} />}
+      {!pool ? <p className="soft">{t('opening')}</p> : tab === 'in' ? <In l={place!} deck={deck} pool={pool} onFull={() => setTab('out')} /> : <Out id={id} deck={deck} pool={pool} />}
     </Modal>
   );
 }
 type Deck = ReturnType<typeof useDeck>;
 
-function In({ id, deck: { leaders, main, size }, pool, name, onFull }: { id: string; deck: Deck; pool: Info[]; name: string; onFull: () => void }) {
+/** Keeps proposals within the bracket the deck is meant for. Without such a wish, filling it up at least leaves it where it is. */
+function useGuard(l: Location, { leaders, main }: Deck) {
+  const book = useBook(), { whole } = useCombos(l.id), pairs = useMemo(() => (book && typeof book === 'object' ? pairsIn(book) : null), [book]);
+  return useMemo(() => {
+    const cards = [...leaders, ...main.map((x) => x.c)], now = bracketOf(cards.map((c) => ({ name: c.name, gc: c.gc, denies: deniesLands(c.text), turns: givesTurns(c.text) })), whole).least;
+    const make = (n: number) => () => (n < 5 ? guard(Math.max(2, n) as Aim, cards, pairs) : undefined);
+    return { tips: make(l.bracket || 5), fill: make(l.bracket || now), waits: !book };
+  }, [leaders, main, whole, pairs, l.bracket, book]);
+}
+function In({ l, deck, pool, onFull }: { l: Location; deck: Deck; pool: Info[]; onFull: () => void }) {
+  const { leaders, main, size } = deck, { id, name } = l, keep = useGuard(l, deck);
   const [only, setOnly] = useState<Role | 'theme' | null>(null);
   const [shown, setShown] = useState(24);
   const [busy, setBusy] = useState(false);
-  const tips = useMemo(() => (leaders.length ? suggest(main, leaders, pool) : []), [pool, leaders, main]);
+  const tips = useMemo(() => { const g = keep.tips(); return leaders.length ? suggest(main, leaders, pool).filter((x) => !g || g.ok(x.c)) : []; }, [pool, leaders, main, keep]);
   const hits = tips.filter((x) => !only || (only === 'theme' ? x.themes.length > 0 : x.roles.includes(only)));
   const page = hits.slice(0, shown), art = useRows(page.map((x) => x.c)), have = count(main), room = 100 - size;
   const fill = async () => {
     setBusy(true);
-    const add = complete(main, leaders, pool), old = new Map(useCollection.getState().slots.filter((s) => s.deck === id && s.board === 'main').map((s) => [s.name, s]));
+    const add = complete(main, leaders, pool, { room, guard: keep.fill() }), old = new Map(useCollection.getState().slots.filter((s) => s.deck === id && s.board === 'main').map((s) => [s.name, s]));
     await commit('edit', name, [], { slots: add.map((x) => slot(id, 'main', x.name, (old.get(x.name)?.qty ?? 0) + x.qty, old.get(x.name)?.pin)) });
     const n = add.reduce((k, x) => k + x.qty, 0);
     close();
     toast(n < room ? t('filledSome', { n: num(n), m: num(room - n) }) : t('filled', { n: num(n) }), true);
   };
   return <>
-    {room > 0 ? <div className="hint flat fill"><p>{many('fillText', room)}</p><button className="btn primary" disabled={busy || !tips.length} onClick={() => void fill()}><Wand2 />{t('fillIt')}</button></div>
+    {room > 0 ? <div className="hint flat fill"><p>{many('fillText', room)} <AimSelect l={l} /></p><button className="btn primary" disabled={busy || !tips.length || keep.waits} onClick={() => void fill()}><Wand2 />{t('fillIt')}</button></div>
       : <div className="hint flat fill"><p>{t('deckFull')}</p><button className="btn" onClick={onFull}><Scissors />{t('cutCards')}</button></div>}
     <div className="wrap spaced">{([null, 'theme', ...ROLES] as const).map((r) => <button key={r ?? 'all'} className="btn chip" aria-pressed={only === r} onClick={() => { setOnly(r); setShown(24); }}>{r === null ? t('all') : r === 'theme' ? t('byTheme') : `${t(`role_${r}`)} ${have[r]}/${TARGET[r]}`}</button>)}</div>
-    {!hits.length ? <p className="soft">{t('noTips')}</p> : <ul className="hits own">{page.map((x) => <Entry key={x.c.o} c={x.c} art={art.get(x.c.o)} tags={[...x.themes.map(themeName), ...x.roles.map((y) => t(`role_${y}`))]}
+    {!hits.length ? <p className="soft">{t('noTips')}</p> : <ul className="hits own">{page.map((x) => <Entry key={x.c.o} c={x.c} art={art.get(x.c.o)} tags={[...(x.c.gc ? ['Game Changer'] : []), ...x.themes.map(themeName), ...x.roles.map((y) => t(`role_${y}`))]}
       act={{ label: t('addToList'), icon: <Plus />, go: (n) => void addToList(id, x.c.name, n).then(() => toast(t('onListNow', { c: n }), true)) }} />)}</ul>}
     {hits.length > shown && <button className="btn full spaced" onClick={() => setShown(shown + 24)}>{t('moreCards', { n: num(hits.length - shown) })}</button>}
   </>;

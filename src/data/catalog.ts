@@ -5,8 +5,8 @@ import type { Cond, Param, Parsed } from '../domain/query.ts';
 import { deniesLands, givesTurns } from '../domain/bracket.ts';
 import { sharing } from '../domain/decks.ts';
 import type { Facts } from '../domain/decks.ts';
-import { rolesOf } from '../domain/doctor.ts';
-import type { Info } from '../domain/doctor.ts';
+import { ideas, rolesOf } from '../domain/doctor.ts';
+import type { Idea, Info } from '../domain/doctor.ts';
 import type { Lookup, Match, Resolved } from '../domain/import.ts';
 import { orderBy } from '../domain/order.ts';
 import type { CatalogSort, Order, Sort } from '../domain/order.ts';
@@ -523,6 +523,8 @@ export class Catalog {
     if (ids) { const at = new Map(rows.map((r) => [r.o, r])); rows = ids.flatMap((o) => at.get(o) ?? []); }
     return rows.map((r) => ({ ...r, gc: !!r.gc, leads: !!r.leads }));
   }
+  /** Worked out here, because it takes seconds for a large collection and the page would stand still. */
+  ideas(busy: string[], prefer: string): Idea[] { return ideas(this.infos(null, prefer), new Set(busy)); }
   /** For the wish list: the printing asked for, or else the cheapest one of the card. */
   offers(list: { name: string; set?: string; cn?: string }[], prefer: string): (Row & { owned: number })[] {
     const id = this.exactly(list.map((x) => x.name));

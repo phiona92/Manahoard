@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { precons } from '../pipeline/precons.ts';
 import type { Known, RawCard, RawDeck } from '../pipeline/precons.ts';
+import type { Stack } from '../src/domain/stock.ts';
 import { FLAG } from '../src/data/schema.ts';
 import { read } from '../src/domain/import.ts';
-import { cameIn, findPrecons, isFirstHand } from '../src/domain/precons.ts';
+import { cameIn, countOwn, findPrecons, isFirstHand, ownedOf } from '../src/domain/precons.ts';
 
 const W = 1, G = 16;
 const known: Record<string, Known> = {
@@ -21,6 +22,12 @@ describe('precons', () => {
     expect(dropped).toEqual([]);
     expect(decks[0]).toMatchObject({ name: 'Fox Den', colors: 'WG', set: 'First Set' });
     expect(read(decks[0]!.list).rows.map((r) => [r.qty, r.name, r.set, r.cn, r.finish, r.board])).toEqual([[1, 'Den Mother', 'aaa', '1', 'etched', 'commander'], [1, 'Dawn // Dusk', 'aaa', '2', 'foil', 'main'], [98, 'Forest', 'aaa', '3', 'nonfoil', 'main']]);
+  });
+  it('tell how much of them is owned, and how much of that is free', () => {
+    const p = precons([deck()], find).decks[0]!, s = (name: string, loc: string, qty = 1, traits: string[] = []) => ({ key: `${name}${loc}`, name, loc, qty, traits }) as unknown as Stack;
+    const own = countOwn([s('Den Mother', 'd'), s('Dawn // Dusk', 'box'), s('Dawn // Dusk', 'box2', 1, ['proxy']), s('Forest', 'box', 10)], new Map([['d', { kind: 'deck' as const }], ['box', { kind: 'box' as const }]]), new Map([['Forestbox', [{ qty: 4 }]]]));
+    expect(ownedOf(p, own, false)).toEqual({ of: 100, have: 12, free: 7 });
+    expect(ownedOf(p, own, true)).toEqual({ of: 2, have: 2, free: 1 });
   });
   it('are left out if a card is unknown, the count is off or nobody leads', () => {
     expect(precons([deck({ cards: [card('9', 99)] }), deck({ cards: [card('3', 98)] }), deck({ commander: [], cards: [card('3', 100)] })], find)).toMatchObject({ decks: [], dropped: [{}, {}, {}].map(() => 'Fox Den (First Set)') });

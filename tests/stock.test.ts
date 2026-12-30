@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Clock, timeOf } from '../src/domain/clock.ts';
-import { UNSORTED, change, conflicts, copiesOf, copyOf, history, inverse, keyOf, settle, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
+import { UNSORTED, change, conflicts, copiesOf, copyOf, history, inverse, keyOf, pay, settle, steady, stockOf, tilesOf } from '../src/domain/stock.ts';
 import type { Batch, Copy, Draft, Location, Move } from '../src/domain/stock.ts';
 
 const copy = (x: Partial<Copy> = {}): Copy => ({ set: 'aaa', cn: '1', lang: 'en', finish: 'nonfoil', cond: 'NM', traits: [], loc: 'box', ...x });
@@ -58,6 +58,32 @@ describe('journal', () => {
     m = [...m, ...moves(...change(stockOf(m).get(keyOf(copy({ cond: 'PL' })))!, 1, { cond: 'NM' }))];
     expect([...stockOf(m).values()].map((x) => x.qty)).toEqual([4]);
     expect(change(s, 2, {})).toEqual([]);
+  });
+});
+
+describe('what was paid', () => {
+  const key = keyOf(copy()), at = (m: Move[]) => { const s = stockOf(m).get(key)!; return [s.qty, s.price]; }, buy = (qty: number, price?: number): Draft => ({ ...put(qty), ...(price !== undefined && { price }) });
+  it('is an average of what is known, whatever order the moves come in', () => {
+    const m = moves(buy(1, 1), buy(3, 5));
+    expect([at(m), at([...m].reverse())]).toEqual([[4, 4], [4, 4]]);
+    expect(at(moves(buy(2, 3), buy(1)))).toEqual([3, 3]);
+    expect(at(moves(buy(1, 2), { ...buy(1, 9), currency: 'USD' }))).toEqual([2, 9]);
+  });
+  it('can be said later, for some copies or none, without changing how many there are', () => {
+    let m = moves(buy(4, 1));
+    const s = () => stockOf(m).get(key)!, day = s().added;
+    m = [...m, ...moves(...pay(s(), 1, 5))];
+    expect([at(m), s().added]).toEqual([[4, 2], day]);
+    expect(pay(s(), 4, 2)).toEqual([]);
+    m = [...m, ...moves(...pay(s(), 4, null))];
+    expect(at(m)).toEqual([4, undefined]);
+    expect(pay(s(), 4, null)).toEqual([]);
+  });
+  it('comes back with undo', () => {
+    const batch = (id: string, undoes?: string): Batch => ({ id, at: id, kind: 'edit', label: '', ...(undoes && { undoes }) }), first = moves(buy(2, 1)), said = moves(...pay(stockOf(first).get(key)!, 2, 7)).map((x) => ({ ...x, batch: 'c' }));
+    const back = moves(...inverse(said)).map((x) => ({ ...x, batch: 'd' })), all = [...first, ...said, ...back];
+    expect(stockOf(all, [batch('b'), batch('c'), batch('d', 'c')]).get(key)!.price).toBe(1);
+    expect(stockOf([...all, ...moves(...inverse(back)).map((x) => ({ ...x, batch: 'e' }))], [batch('b'), batch('c'), batch('d', 'c'), batch('e', 'd')]).get(key)!.price).toBe(7);
   });
 });
 

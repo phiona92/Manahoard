@@ -332,6 +332,22 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **There is a history,** and any step can be taken back together with all that came after it. Taking back one from the middle would leave a state nobody ever saw.
 - **Another printing keeps what was chosen,** such as condition and number of copies.
 - **Missing type lines are put together from the words of other cards** (`pipeline/types.ts`). Held against 5,639 German lines that exist, 89 per cent come out the same letter by letter; the rest are old wordings such as “Beschwörung eines Zauberers”, where the new one is the better.
+- **A deck can have a highest bracket.** The deck doctor, filling up and “one card short” keep to it. Without one, filling up leaves the deck where it is. Before, 138 of 239 decks filled from a test collection ended up in bracket 3 or above, because popular cards are often Game Changers.
+- **Two cards are rated as Commander Spellbook rates them** (its field `bracket`, in the file of combos from the next catalogue on). 4 and 5 count as such, 3 is a combo that comes late, and below 3 something else has to be there, so the app only says that it may mean bracket 4. Of 206 Commander precons, 7 instead of 13 now start at 4 or above.
+- **Endless triggers and locks are combos as well,** if two cards are all they take. The site does not mark them as “standalone”, so 827 of 3,000 pairs were missing.
+- **Roles were held against a list of known cards:** board wipes 56 of 60 (44 before), card draw 54 of 55. Overload counts as a wipe.
+- **A cheap rock among the 150 most played cards is never proposed to go.** Too much mana is no reason to take out Sol Ring.
+- **Commanders whose colour is chosen** (The Prismatic Piper, Faceless One, Clara Oswald) take the colour that suits most cards of the deck. Nobody has to enter it.
+- **Precons of other kinds are not checked as Commander decks,** such as those for Brawl.
+- **The printing of a copy can be changed,** and proxies, signed, altered and misprinted cards can be marked for many at once. Whoever changes or removes many cards sees where they come from and what they are worth.
+- **Every active filter is a chip above the cards** that goes away with a tap, unless the filters stand open beside them.
+- **What was paid is shown and can be edited,** per copy and as an average of a pile. It is a move of no copies that carries a price, so it can be undone and travels to other devices like everything else. Prices in other currencies stay as they came and are left out of the sums.
+- **Notes and categories belong to an entry of the list,** not to the card, because a card does different things in different decks. Writing a new number of copies keeps them, so older parts of the app need not know of them; an empty text takes them away. A role chosen by hand counts in the analysis, a category of one's own does not.
+- **A saved version of a deck is one entry of a list without a deck,** as planned upgrades are. It holds the whole list, so older versions of the app pass it on untouched, and deleting the deck deletes it. Bringing one back changes the list only and puts the current list aside first.
+- **A trade is one step with both halves.** Only free copies can be given away. The difference is worked out from today's prices, and cards without a price are named rather than taken as worthless. What was paid stays open for cards that come in, because a trade has no price per card.
+- **Precons say how much of them is owned and how much of that is free,** in any printing. Basic lands nobody keeps track of are left out, or decks full of them would always look nearly complete.
+- **The price of a card over time comes from what the device noted itself,** 35 days at most and only for cards that are owned. Nothing is asked of a server.
+- **Paper has a layout of its own,** plain lists in two columns, instead of a print of the screen.
 
 ## Still to be checked
 

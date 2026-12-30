@@ -27,6 +27,10 @@ describe('the list of a deck', () => {
     expect(mainRole(['ramp', 'draw'])).toBe('ramp');
     expect(mainRole([])).toBeUndefined();
   });
+  it('puts a card where the user wants it, and own categories first', () => {
+    const tagged = [row('Boss', {}, 1, 'commander'), row('Owl', { slot: { ...row('Owl').slot, tag: 'role:ramp' } }), row('Ring', { slot: { ...row('Ring').slot, tag: 'Fun' } }), row('Boom')];
+    expect(arrange(tagged, facts, { group: 'role', order: { by: 'name', desc: false } }).map((p) => [p.id, p.rows.map((r) => r.slot.name)])).toEqual([['commander', ['Boss']], ['own:Fun', ['Ring']], ['ramp', ['Owl']], ['wipe', ['Boom']]]);
+  });
   it('groups by mana value and colour, with lands on their own', () => {
     expect(ids('mv')).toEqual(['commander', '1', '2', '4', '7', 'lands', 'others', 'maybe']);
     expect(ids('color')).toEqual(['commander', 'W', 'U', 'multi', 'none', 'lands', 'others', 'maybe']);

@@ -3,7 +3,7 @@ import type { Book, How } from '../domain/combos.ts';
 import type { Facts } from '../domain/decks.ts';
 import type { Lookup, Resolved } from '../domain/import.ts';
 import type { Order, Sort } from '../domain/order.ts';
-import type { Info } from '../domain/doctor.ts';
+import type { Idea, Info } from '../domain/doctor.ts';
 import type { Precon } from '../domain/precons.ts';
 import type { Browse, Card, DeckFound, Found, Line, OwnedFound, OwnedRow, OwnedTile, PrintInfo, Row } from './catalog.ts';
 import type { Call, Reply, Status } from './worker.ts';
@@ -86,6 +86,8 @@ export function combos(version: string): Promise<Book | null> {
 export const how = (id: string) => call<How | null>('how', id);
 export const forgetCatalog = () => call<boolean>('forget');
 export const infos = (names: string[] | null, prefer: string) => call<Info[]>('infos', names, prefer);
+/** Commanders of the collection, best supported first. */
+export const ideas = (busy: string[], prefer: string) => call<Idea[]>('ideas', busy, prefer);
 export type Offer = Row & { owned: number };
 export const offers = (list: { name: string; set?: string; cn?: string }[], prefer: string) => call<Offer[]>('offers', list, prefer);
 export const lines = (prefer: string) => call<Line[]>('lines', prefer);

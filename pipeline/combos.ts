@@ -12,7 +12,7 @@ export const COMBOS_URL = 'https://json.commanderspellbook.com/variants.json.gz'
 /** So rarely played that nobody would miss them; with two cards all count, because the brackets ask for those. */
 const PLAYED = 60;
 
-export interface RawCombo { id: string; status: string; spoiler?: boolean; popularity?: number | null; legalities: { commander?: boolean };
+export interface RawCombo { id: string; status: string; spoiler?: boolean; popularity?: number | null; bracket?: number | null; legalities: { commander?: boolean };
   uses: { card: { name: string; oracleId: string }; quantity: number; mustBeCommander: boolean; zoneLocations?: string[]; battlefieldCardState?: string; exileCardState?: string; graveyardCardState?: string; libraryCardState?: string }[]; requires: { template: { name: string } }[]; produces: { feature: { name: string; status: string } }[];
   description?: string; easyPrerequisites?: string; notablePrerequisites?: string; manaNeeded?: string }
 
@@ -61,7 +61,10 @@ const howOf = (v: RawCombo): Guide[string] => [
 export async function condense(raw: AsyncIterable<RawCombo>, known: (oracleId: string) => { name: string; ci: number } | undefined, at: string): Promise<{ book: Book; guide: Guide }> {
   const book: Book = { at, cards: [], needs: [], combos: [] }, cards = new Map<string, number>(), needs = new Map<string, number>(), all: { played: number; c: Book['combos'][0] }[] = [], guide: Guide = {};
   for await (const v of raw) {
-    const results = v.produces.filter((p) => p.feature.status === 'S').map((p) => OUTCOMES.indexOf(outcomeOf(p.feature.name))), pair = v.uses.length === 2 && !v.requires.length;
+    const pair = v.uses.length === 2 && !v.requires.length;
+    // The site marks as "standalone" what wins or nearly does. For two cards, endless triggers and locks matter to the brackets as well.
+    const ends = (f: (name: string, status: string) => boolean) => v.produces.filter((p) => f(p.feature.name, p.feature.status)).map((p) => outcomeOf(p.feature.name)), main = ends((_, s) => s === 'S');
+    const results = [...main, ...(!pair ? [] : [...(main.length ? [] : ends((n) => /infinite/i.test(n))), ...ends((n) => ['lock', 'lands'].includes(outcomeOf(n)))])].map((o) => OUTCOMES.indexOf(o));
     if (v.status !== 'OK' || v.spoiler || !v.legalities.commander || !results.length || v.uses.length < 2 || v.uses.length > 5 || v.uses.some((u) => u.quantity > 1)) continue;
     if (!pair && (v.popularity ?? 0) < PLAYED) continue;
     const found = v.uses.map((u) => ({ u, k: known(u.card.oracleId) }));
@@ -69,7 +72,7 @@ export async function condense(raw: AsyncIterable<RawCombo>, known: (oracleId: s
     const place = <K>(m: Map<K, number>, k: K, add: () => void) => { let n = m.get(k); if (n === undefined) { m.set(k, n = m.size); add(); } return n; };
     const ids = found.map(({ k }) => place(cards, k!.name, () => book.cards.push([k!.name, k!.ci])));
     guide[v.id] = howOf(v);
-    all.push({ played: v.popularity ?? 0, c: [v.id, ids, results.reduce((m, r) => m | (1 << r), 0), v.requires.map((r) => place(needs, r.template.name, () => book.needs.push(r.template.name))), ids.filter((_, i) => v.uses[i]!.mustBeCommander)] });
+    all.push({ played: v.popularity ?? 0, c: [v.id, ids, results.reduce((m, r) => m | (1 << r), 0), v.requires.map((r) => place(needs, r.template.name, () => book.needs.push(r.template.name))), ids.filter((_, i) => v.uses[i]!.mustBeCommander), ...(pair && v.bracket != null ? [v.bracket] as [number] : [] as [])] });
   }
   book.combos = all.sort((a, b) => b.played - a.played || (a.c[0] < b.c[0] ? -1 : 1)).map((x) => x.c);
   return { book, guide };

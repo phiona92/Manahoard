@@ -8,13 +8,26 @@ import type { Location, Stack, StackKey } from './stock.ts';
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe';
 export const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe'];
-export interface Slot { id: string; deck: string; name: string; qty: number; board: Board; /** Printing the list asked for; any other will do as well. */ pin?: { set: string; cn: string }; at: string; deleted?: boolean; /** Wish list only: highest price in euro, and whether only the pinned printing will do. */ max?: number; exact?: boolean }
+export interface Slot { id: string; deck: string; name: string; qty: number; board: Board; /** Printing the list asked for; any other will do as well. */ pin?: { set: string; cn: string }; at: string; deleted?: boolean; /** Wish list only: highest price in euro, and whether only the pinned printing will do. */ max?: number; exact?: boolean;
+  /** Something to remember about the card in this deck. */ note?: string; /** Chosen category, goes before what its text tells: one of ROLE_TAGS, or a word of the user's own. */ tag?: string;
+  /** Only for a list that was put aside, see saves.ts. */ lines?: [name: string, qty: number, board: Board, set?: string, cn?: string][] }
 export type SlotDraft = Omit<Slot, 'at'>;
 
 /** The same card on the same board of a deck is one entry, on every device. */
 export const slotId = (deck: string, board: Board, name: string) => [deck, board, name].join('|');
 export const slot = (deck: string, board: Board, name: string, qty: number, pin?: Slot['pin']): SlotDraft =>
   ({ id: slotId(deck, board, name), deck, board, name, qty, ...(pin ? { pin } : {}), ...(qty > 0 ? {} : { deleted: true }) });
+
+/** Roles that can be chosen by hand. The colon keeps them apart from words of one's own. */
+export const ROLE_TAGS = ['role:ramp', 'role:draw', 'role:removal', 'role:wipe'] as const;
+export const roleOfTag = (tag: string | undefined): Role | undefined => ((ROLE_TAGS as readonly string[]).includes(tag ?? '') ? (tag!.slice(5) as Role) : undefined);
+type Words = Pick<Slot, 'note' | 'tag'>;
+/** What somebody wrote about a card stays with it, whoever changes the number of copies. Empty words take it away. The first entry that says something counts. */
+export function keepWords(x: SlotDraft, ...from: (Words & { deleted?: boolean } | null | undefined)[]): SlotDraft {
+  const { note, tag, ...rest } = x, old = x.deleted ? [] : from.filter((o) => o && !o.deleted);
+  const said = { note: note ?? old.find((o) => o!.note)?.note, tag: tag ?? old.find((o) => o!.tag)?.tag };
+  return { ...rest, ...(said.note ? { note: said.note } : {}), ...(said.tag ? { tag: said.tag } : {}) };
+}
 
 const BASIC = /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/;
 export const isBasic = (name: string) => BASIC.test(name);
@@ -186,6 +199,8 @@ const RULEBREAKERS: Record<string, (c: Kind) => boolean> = {
 };
 /** May have instants and sorceries of one more colour. */
 const ONE_MORE = 'Tolabow, Loch Rascal';
+/** Take on one colour of the owner's choice. The app does not ask for it but reads it from the deck. */
+const CHOOSES = ['The Prismatic Piper', 'Faceless One', 'Clara Oswald'];
 /** Has no maximum deck size. */
 const NO_LIMIT = 'Whtz, the Bibliophile';
 /** Whether a commander lets this card into the deck although its colours do not fit. */
@@ -216,6 +231,11 @@ export function checkCommander(slots: Pick<Slot, 'name' | 'qty' | 'board'>[], fa
       // One more colour at most; if there are several, the least used ones are the odd ones out.
       const spells = off.map((n) => facts.get(n)!).filter((x) => /\b(Instant|Sorcery)\b/.test(x.type)), most = [1, 2, 4, 8, 16].map((c) => spells.filter((x) => (x.ci & ~ci) === c).map((x) => x.name)).sort((x, y) => y.length - x.length)[0]!;
       off = off.filter((n) => !most.includes(n));
+    }
+    const free = who.filter((n) => CHOOSES.includes(n)).length;
+    if (free) {
+      const left = (m: number) => off.filter((n) => (facts.get(n)!.ci & ~ci & ~m) !== 0), some = Array.from({ length: 32 }, (_, m) => m).filter((m) => [1, 2, 4, 8, 16].filter((b) => m & b).length <= free);
+      off = some.map(left).reduce((a, b) => (b.length < a.length ? b : a));
     }
     add('identity', off);
   }

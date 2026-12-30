@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Grid2x2, Layers, List, Table2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Grid2x2, Layers, List, StickyNote, Table2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { ownedRows, useCatalog } from '../data/client.ts';
@@ -6,7 +6,7 @@ import type { OwnedRow } from '../data/catalog.ts';
 import { useCollection } from '../data/db.ts';
 import { groupOf, nameOf } from '../domain/decks.ts';
 import type { Facts, Row } from '../domain/decks.ts';
-import { GROUPINGS, LOOKS, MOST, arrange, stateOf } from '../domain/deckview.ts';
+import { GROUPINGS, LOOKS, MOST, OWN, arrange, stateOf } from '../domain/deckview.ts';
 import type { DeckPrefs, DeckSort, Grouping, Part } from '../domain/deckview.ts';
 import { orderBy } from '../domain/order.ts';
 import type { CatalogSort } from '../domain/order.ts';
@@ -18,6 +18,7 @@ import { usePrefs } from '../store.ts';
 import { CardArt } from './CardArt.tsx';
 import { Mana } from './controls.tsx';
 import { Status } from './DeckView.tsx';
+import { tagName } from './Words.tsx';
 import { usePick } from './Picks.tsx';
 import { OrderPick } from './OrderPick.tsx';
 
@@ -38,6 +39,7 @@ export function DeckBar() {
 }
 
 function title(id: string): ReactNode {
+  if (id.startsWith(OWN)) return id.slice(OWN.length);
   if (id === 'main') return t('mainDeck');
   if (id === 'commander') return t('commanderCard');
   if (id === 'side') return t('sideboard');
@@ -91,6 +93,7 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
   const parts = useMemo(() => arrange(rows, facts, { group: deck.group, order: by }, (r) => cards.get(r.slot.id)!.eur), [rows, facts, cards, deck.group, by.by, by.desc]);
   useEffect(() => setNear(null), [deck.look, rows]);
 
+  const noted = (x: Shown) => x.r.slot.note && <small className="note" title={x.r.slot.note}>{x.r.slot.note}</small>;
   const goes = (x: Shown) => leaving.has(`${x.r.slot.board} ${x.r.slot.name}`), leaves = (x: Shown) => goes(x) && <em className="state" data-k="out">{t('upLeaves')}</em>;
   /** Most cards are where they belong, so only the others say where they are. The table has room for all. */
   const todo = (x: Shown) => stateOf(x.r) !== 'here' && <Status r={x.r} places={places} />;
@@ -104,7 +107,7 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
   const sum = (p: Part) => <>{p.mv !== null && <em title={t('avgMvLong')}>{t('avgMv', { n: num(Math.round(p.mv * 10) / 10) })}</em>}{prices && p.eur > 0 && <em className="eur">{euro(p.eur)}</em>}<b>{num(p.qty)}</b></>;
   const head = (p: Part) => <h3 className="part-head"><button aria-expanded={!shut.includes(p.id)} onClick={() => flip(p.id)}><ChevronDown aria-hidden /><span>{title(p.id)}</span>{sum(p)}</button></h3>;
   const of = (p: Part) => (shut.includes(p.id) ? [] : p.rows.map((r) => cards.get(r.slot.id)!));
-  const roles = (x: Shown) => (x.f && groupOf(x.f.type) !== 'lands' ? x.f.roles.map((r) => t(`role_${r}`)).join(', ') : '');
+  const roles = (x: Shown) => (x.r.slot.tag ? tagName(x.r.slot.tag) : x.f && groupOf(x.f.type) !== 'lands' ? x.f.roles.map((r) => t(`role_${r}`)).join(', ') : '');
 
   const sortHead = (s: DeckSort, label: string) => { const on = by.by === s; return <button onClick={() => setDeck({ order: (on ? { by: s, desc: !by.desc } : orderBy(s)) as DeckPrefs['order'] })}>{label}{on && (by.desc ? <ArrowDown aria-hidden /> : <ArrowUp aria-hidden />)}</button>; };
   const way = (s: DeckSort) => (by.by === s ? (by.desc ? 'descending' : 'ascending') : undefined);
@@ -117,7 +120,7 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
         {parts.map((p) => <tbody key={p.id}>
           <tr className="part"><th colSpan={wide} scope="rowgroup">{head(p)}</th></tr>
           {of(p).map((x) => <Entry key={x.r.slot.id} id={x.r.slot.id}>{(p) => { const { 'aria-pressed': on, ...press } = p.press; return <tr data-picked={on} {...press} {...peek(x)}>
-            <td className="num">{num(x.r.slot.qty)}</td><td className="who"><button aria-pressed={on}>{box(p)}{x.name}</button></td>
+            <td className="num">{num(x.r.slot.qty)}</td><td className="who"><button aria-pressed={on}>{box(p)}<span>{x.name}{noted(x)}</span></button></td>
             <td className="pays">{x.f && <Mana text={x.f.mana} />}</td><td className="num">{x.f && groupOf(x.f.type) !== 'lands' ? num(x.f.mv) : ''}</td>
             <td className="kind">{x.f?.localType ?? x.f?.type}</td><td className="role">{roles(x)}</td><td className="where">{leaves(x) || <Status r={x.r} places={places} />}</td>{prices && <td className="num eur">{x.eur === null ? '–' : euro(x.eur)}</td>}
           </tr>; }}</Entry>)}
@@ -126,8 +129,8 @@ export function DeckCards({ rows, facts, places, leaving }: { rows: Row[]; facts
     ) : <div className={`parts as-${deck.look}`}>{parts.map((p) => <section key={p.id} className={deck.look === 'text' ? 'panel part' : 'part'}>{head(p)}
       <ul>{of(p).map((x) => <Entry key={x.r.slot.id} id={x.r.slot.id}>{(pick) => <li data-out={goes(x) || undefined} data-state={x.r.slot.board === 'maybe' ? undefined : stateOf(x.r)}>
         <button {...pick.press} aria-label={deck.look === 'text' ? undefined : says(x)} {...(deck.look === 'grid' ? {} : peek(x))}>
-          {deck.look === 'text' ? <>{box(pick)}<b className="n">{num(x.r.slot.qty)}</b><span className="who">{x.name}</span>{leaves(x) || todo(x)}{x.f?.mana && <span className="pays"><Mana text={x.f.mana.split(' // ')[0]!} /></span>}</>
-            : <>{art(x)}{count(x)}{box(pick)}</>}
+          {deck.look === 'text' ? <>{box(pick)}<b className="n">{num(x.r.slot.qty)}</b><span className="who">{x.name}{noted(x)}</span>{leaves(x) || todo(x)}{x.f?.mana && <span className="pays"><Mana text={x.f.mana.split(' // ')[0]!} /></span>}</>
+            : <>{art(x)}{count(x)}{x.r.slot.note && <i className="noted" title={x.r.slot.note} aria-hidden><StickyNote /></i>}{box(pick)}</>}
         </button>
         {deck.look === 'grid' && <span className="card-foot">{leaves(x) || todo(x)}{prices && x.eur !== null && <span>{euro(x.eur)}</span>}</span>}
       </li>}</Entry>)}</ul></section>)}</div>}

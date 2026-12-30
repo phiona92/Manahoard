@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import { commit, useCollection } from '../data/db.ts';
-import { rowsOf, slot, unlisted } from '../domain/decks.ts';
+import { keepWords, rowsOf, slot, unlisted } from '../domain/decks.ts';
 import type { Pull, Slot, SlotDraft } from '../domain/decks.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
@@ -73,7 +73,7 @@ export function PickBar({ l, shown }: { l: Location; /** Every entry on screen, 
     const old = new Map(list.map((s) => [s.id, s])), out = new Map<string, SlotDraft>();
     for (const s of cards) if (s.board !== 'maybe') {
       const x = slot(l.id, 'maybe', s.name, s.qty, s.pin), n = out.get(x.id)?.qty ?? old.get(x.id)?.qty ?? 0;
-      out.set(s.id, slot(l.id, s.board, s.name, 0, s.pin)).set(x.id, { ...x, qty: x.qty + n });
+      out.set(s.id, slot(l.id, s.board, s.name, 0, s.pin)).set(x.id, keepWords({ ...x, qty: x.qty + n }, out.get(x.id), old.get(x.id), s));
     }
     done();
     await commit('edit', cardsText(count(cards)), [], { slots: [...out.values()] });
@@ -87,7 +87,8 @@ export function PickBar({ l, shown }: { l: Location; /** Every entry on screen, 
       <button className="btn" disabled={!copies.cards} onClick={() => open({ type: 'move', to: 'folder', many: true })}>{t('moveIt')}</button>
       <button className="btn" disabled={!copies.cards} onClick={() => open({ type: 'editMany' })}>{t('edit')}</button>
       {list.length > 0 && <><button className="btn" disabled={!cards.length} onClick={() => { void planPicked(l, cards).then(() => { done(); /* What was just planned may take a moment to arrive, so an empty plan means nothing here. */ open({ type: 'upgrade', id: l.id, paste: false }); }); }}>{t('toUpgrade')}</button>
-      <button className="btn" disabled={!cards.some((s) => s.board !== 'maybe')} onClick={() => void toMaybe()}>{t('maybeboard')}</button></>}
+      <button className="btn" disabled={!cards.some((s) => s.board !== 'maybe')} onClick={() => void toMaybe()}>{t('maybeboard')}</button>
+      <button className="btn" disabled={!cards.length} onClick={() => open({ type: 'tag', id: l.id, slots: cards.map((s) => s.id) })}>{t('category')}</button></>}
       <button className="btn danger" disabled={!cards.length} onClick={() => (list.length ? askTakeOut(l.id, cards.map((s) => s.id)) : open({ type: 'takeOut', id: l.id, extra: copies.piles.map((p) => p.stack.key) }))}>{t('takeOut')}</button>
       <button className="btn primary" onClick={done}>{t('done')}</button>
     </footer>
