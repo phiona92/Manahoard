@@ -72,7 +72,7 @@ export function PickBar({ l }: { l: Location }) {
     toast(t('onMaybe', { c: cardsText(count(cards)) }), true);
   };
   return (
-    <footer className="actions bulk" role="toolbar" aria-label={t('markIt')}>
+    <footer className="actions bulk picks" role="toolbar" aria-label={t('markIt')}>
       <strong role="status">{cards.length ? cardsText(count(cards)) : t('pickHint')}</strong>
       <span className="gap" />
       <button className="btn" disabled={!cards.length} onClick={() => { void planPicked(l, cards).then(() => { done(); open({ type: 'upgrade', id: l.id }); }); }}>{t('toUpgrade')}</button>

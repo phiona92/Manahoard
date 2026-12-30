@@ -126,7 +126,7 @@ function Pick({ side, list, ins, outs, onPick }: { side: 'in' | 'out'; list: Slo
   return <>
     <form className="find big" onSubmit={(e) => { e.preventDefault(); enter.current(); }}><Search aria-hidden /><input ref={field} autoFocus type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} value={text} placeholder={t('placeholder')} aria-label={t('placeholder')} onChange={(e) => setText(e.target.value)} /></form>
     {side === 'in' && q ? <Any q={q} list={`${IN}${list[0]?.deck}`} enter={enter} onPick={(r) => { onPick({ name: r.name, board: 'main' }, r.local ?? r.name); setText(''); field.current?.focus(); }} /> : <>
-      <p className="soft">{side === 'out' ? (mine.length ? t('upOutTap') : t('none')) : t(mine.length ? 'upFromMaybe' : 'addHint')}</p>
+      <p className="soft spaced">{side === 'out' ? (mine.length ? t('upOutTap') : t('none')) : t(mine.length ? 'upFromMaybe' : 'addHint')}</p>
       <ul className="hits">{mine.map((s) => { const x = facts.get(s.name); return (
         <li key={s.id}><button onClick={() => go(s)}><CardArt sid={x?.sid ?? ''} name={name(s)} type="" size="thumb" img={!!x} /><span><b>{side === 'out' && times(left(s))}{name(s)}</b><span>{x?.localType || x?.type}</span></span></button></li>); })}</ul></>}
   </>;
