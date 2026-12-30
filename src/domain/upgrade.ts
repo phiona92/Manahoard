@@ -60,7 +60,11 @@ export function splitUpgrade(text: string): Parts {
   const arrow = /\s*(?:-+>|=+>|→|⇒|➜)\s*/;
   // A dash alone may just be how a list is written, a plus is not.
   const signed = lines.some((l) => /^\s*\+/.test(l) || /^\s*[-−–]\s*\d/.test(l));
+  // An empty line below the commander ends that part, see `readList`; here for both halves.
+  let leads = false, led = false;
   for (const l of lines) {
+    if (!l.trim() && led) { for (const x of [out.in, out.out, out.rest]) x.push('Deck'); leads = led = false; }
+    if (BOARD.test(l)) { leads = /^\W*commander/i.test(l); led = false; } else if (l.trim()) led = leads;
     const [from, to] = l.split(arrow), sign = signed ? /^\s*([-−–+])\s*/.exec(l) : null;
     if (from?.trim() && to?.trim()) { out.out.push(bare(from)); out.in.push(to); }
     else if (sign) out[sign[1] === '+' ? 'in' : 'out'].push(l.slice(sign[0].length));

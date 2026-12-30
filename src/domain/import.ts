@@ -94,7 +94,7 @@ export function boardOf(s: string): Board | null {
 /** "1 Sol Ring (C21) 263 *F*" and its relatives, as deck sites and apps export them. */
 export function readList(text: string): Table {
   const rows: Wanted[] = [];
-  let board: Board = 'main';
+  let board: Board = 'main', /** A commander stands above, and no other heading since. */ led = false;
   const push = (line: number, raw: string, name: string, qty: number, b: Board, set = '', cn = '', finish: Finish = 'nonfoil') =>
     rows.push({ line, raw: [raw], name, set: set.toLowerCase(), setName: '', cn, sid: '', lang: '', finish, cond: 'NM', traits: [], qty, place: '', placeKind: 'binder', board: b });
   // Files with <Cards> elements.
@@ -108,9 +108,10 @@ export function readList(text: string): Table {
   }
   text.split(/\r?\n/).forEach((raw, i) => {
     let s = raw.trim();
-    if (!s) return;
+    // Some lists name only the commander and go on with the deck after an empty line.
+    if (!s) { if (led) board = 'main'; led = false; return; }
     const heading = /^(?:\/\/|#)?\s*(deck|commanders?|companion|sideboard|side|maybeboard|considering|mainboard|main|about|tokens?|creatures?|lands?|artifacts?|enchantments?|instants?|sorcer(?:y|ies)|planeswalkers?|battles?|spells?|name\s.*)\s*(\(\d+\)|\[\d+\]|\d+)?\s*:?$/i.exec(s);
-    if (heading) { board = boardOf(heading[1]!) ?? (/^(about|name|tokens?)/i.test(heading[1]!) ? board : board === 'commander' ? 'main' : board); return; }
+    if (heading) { board = boardOf(heading[1]!) ?? (/^(about|name|tokens?)/i.test(heading[1]!) ? board : board === 'commander' ? 'main' : board); led = false; return; }
     if (/^(\/\/|#)/.test(s)) return;
     let b = board;
     if (/^SB:\s*/i.test(s)) { b = 'side'; s = s.replace(/^SB:\s*/i, ''); }
@@ -125,6 +126,7 @@ export function readList(text: string): Table {
     s = s.replace(/\*[A-Z]+\*|\(foil\)|\[foil\]|[([](foil )?etched[)\]]/gi, '').replace(/(\d\S*)\s+etched$/i, '$1').replace(/\s+[\[{^#].*$/, '').trim();
     const p = /\s+\(([A-Za-z0-9_]{2,6})\)(?:\s+(\S+))?\s*$/.exec(s);
     const name = (p ? s.slice(0, p.index) : s).trim();
+    if (name && b === 'commander' && board === 'commander') led = true;
     if (name) push(i + 1, raw, name, n ? Number(n[1]) : 1, b, p?.[1], p?.[2], finish);
   });
   return { format: 'Text', header: [], rows, hasPlaces: false };
