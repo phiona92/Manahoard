@@ -589,6 +589,8 @@ details.add[open] { padding-bottom: 16px; }
 .add-what span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .add-what em { flex: none; font-style: normal; color: var(--soft); font-size: 13px; }
 .add-bar .primary { min-width: 220px; }
+.modal-foot:has(> .add-bar:empty) { display: none; }
+.add-another { display: flex; align-items: center; gap: 6px; min-height: 44px; } .add-another svg { width: 16px; height: 16px; }
 .modal-body:has(+ .modal-foot) { padding-bottom: 20px; }
 
 /* ---- to Overboard ---- */
