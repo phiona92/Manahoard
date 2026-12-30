@@ -98,14 +98,15 @@ function AddBox({ print, all, name, label, lang, adding, foot, into }: { into?: 
   // Whoever owns the card in another printing does own it.
   const have = count([print]), total = count(all);
   useEffect(() => { if (!done) return; const id = setTimeout(() => setDone(false), 1600); return () => clearTimeout(id); }, [done, have]);
-  const go = async () => { await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
+  const [busy, setBusy] = useState(false);
+  const go = async () => { if (busy) return; setBusy(true); await add({ set: print.set, cn: print.cn, ...v, loc }, n, name, label).finally(() => setBusy(false)); setN(1); if (adding) open({ type: 'add', text: '', place: into, from: 'new' }); else setDone(true); };
   return <>
     {foot && createPortal(<>
       {more && <div className="add-more"><CopyFields {...v} finishes={finishes.length ? finishes : undefined} onChange={(p) => set({ ...v, ...p })} />
         <div className="fields"><label className="wide">{t('place')}<select value={loc} onChange={(e) => { setTo(e.target.value); usePrefs.setState({ target: e.target.value }); }}>{[...places.values()].filter((l) => l.kind !== 'lent').map((l) => <option key={l.id} value={l.id}>{placeName(l)}</option>)}</select></label></div></div>}
       <button className="add-what" aria-expanded={more} onClick={() => setMore(!more)}><ChevronUp aria-hidden /><span>{[v.lang.toUpperCase(), v.cond, t(v.finish), ...v.traits.map((x) => t(x))].join(' · ')} → {placeName(places.get(loc))}</span><em>{!total ? t('notOwned') : have === total ? t('owned', { n: num(have) }) : have ? t('ownedSome', { n: num(total), m: num(have) }) : t('ownedOther', { n: num(total) })}</em></button>
       <span className="stepper"><button className="btn icon" disabled={n < 2} onClick={() => setN(n - 1)} aria-label={t('minus1')}>−</button><output aria-label={t('copies')}>{n}</output><button className="btn icon" onClick={() => setN(n + 1)} aria-label={t('plus1')}>+</button></span>
-      <button className="btn primary" onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
+      <button className="btn primary" disabled={busy} onClick={() => void go()}>{done ? <><Check />{t('addedShort')}</> : t('addShort')}</button>
     </>, foot)}
   </>;
 }

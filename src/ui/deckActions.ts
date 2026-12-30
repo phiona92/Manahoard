@@ -1,4 +1,4 @@
-import { commit, useCollection } from '../data/db.ts';
+import { commit, inTurn, useCollection } from '../data/db.ts';
 import { formatOf, slot, slotId } from '../domain/decks.ts';
 import type { Allocation, Board, Pull, Slot, SlotDraft } from '../domain/decks.ts';
 import { change } from '../domain/stock.ts';
@@ -11,13 +11,15 @@ import { placeName } from './actions.ts';
 export const listOf = (deck: string) => useCollection.getState().slots.filter((s) => s.deck === deck);
 const entry = (deck: string, board: Board, name: string) => useCollection.getState().slots.find((s) => s.id === slotId(deck, board, name));
 
-export async function addToList(deck: string, name: string, label: string, n = 1, board: Board = 'main') {
+export const addToList = (deck: string, name: string, label: string, n = 1, board: Board = 'main') => inTurn(async () => {
   const old = entry(deck, board, name);
   await commit('edit', label, [], { slots: [slot(deck, board, name, (old?.qty ?? 0) + n, old?.pin)] });
-}
-export async function setQty(s: Slot, qty: number, label: string) {
-  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, qty, s.pin)] });
-}
+});
+/** `s` is the entry as it was shown. What counts is the difference, so quick taps add up. */
+export const setQty = (s: Slot, qty: number, label: string) => inTurn(async () => {
+  const now = useCollection.getState().slots.find((x) => x.id === s.id) ?? { ...s, qty: 0 };
+  await commit('edit', label, [], { slots: [slot(s.deck, s.board, s.name, Math.max(0, now.qty + qty - s.qty), now.pin)] });
+});
 /** To another board; two entries of the same card there become one. */
 export async function setBoard(s: Slot, board: Board, label: string) {
   if (board === s.board) return;
@@ -27,7 +29,8 @@ export async function setBoard(s: Slot, board: Board, label: string) {
 /** Puts cards where the pull list wants them. */
 export async function fetchCards(items: { pull: Pull; deck: string }[], label: string) {
   const drafts = items.flatMap(({ pull, deck }) => change(pull.stack, pull.qty, { loc: deck }));
-  await commit('move', label, drafts);
+  const step = await commit('move', label, drafts);
+  if (!step) return;
   const n = drafts.reduce((k, d) => k + d.qty, 0), decks = new Set(items.map((i) => i.deck));
   const to = decks.size === 1 ? placeName(useCollection.getState().places.get([...decks][0]!)) : t('decks');
   toast(t('moved', { n: num(n), c: label, p: to }), true);
@@ -47,7 +50,7 @@ export async function listContents(deck: Location, only?: Pull[]) {
 export async function dismantle(deck: Location, to: string) {
   const { stock, places } = useCollection.getState();
   const drafts = [...stock.values()].filter((s) => s.loc === deck.id && s.qty > 0).flatMap((s) => change(s, s.qty, { loc: to }));
-  await commit('move', deck.name, drafts);
+  if (!await commit('move', deck.name, drafts)) return;
   toast(t('dismantled', { n: num(drafts.reduce((k, d) => k + d.qty, 0)), p: placeName(places.get(to)) }), true);
 }
 

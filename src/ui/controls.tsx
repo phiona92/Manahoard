@@ -9,7 +9,14 @@ import { usePull } from './gestures.ts';
 /** What has just been done, and the way back. An open dialog blocks everything behind it, so it shows this itself. */
 export function Toast() {
   const toast = useUi((s) => s.toast);
-  return toast && <div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.undo && <button onClick={() => void (toast.undo === 'redo' ? redo() : undo())}>{t(toast.undo)}</button>}</div>;
+  if (!toast) return null;
+  const { undo: way, id } = toast, hide = () => useUi.setState({ toast: null });
+  // The second half of a double tap must not hit what the first one has just brought up.
+  return <Note key={id} act={way && { text: t(way), go: () => { if (Date.now() - id < 350) return; hide(); void (way === 'redo' ? redo() : undo()); } }} onClose={hide}>{toast.text}</Note>;
+}
+/** A message that lies over the page. It always can be closed. */
+export function Note({ act, onClose, children }: { act?: { text: string; go: () => void }; onClose: () => void; children: ReactNode }) {
+  return <div className="toast" role="status"><span>{children}</span>{act && <button onClick={act.go}>{act.text}</button>}<button className="shut" onClick={onClose} aria-label={t('dismiss')}><X aria-hidden /></button></div>;
 }
 
 /** When the last dialog went. One that follows at once takes its place instead of coming up again. */
@@ -79,6 +86,12 @@ export function useHold(onHold: () => void) {
       onContextMenu: (e: MouseEvent) => { if (s.touch) e.preventDefault(); },
     },
   };
+}
+/** Whether the screen is like this, and stays informed. */
+export function useMedia(q: string) {
+  const [on, set] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
+  return on;
 }
 export function useDebounced<T>(v: T, ms: number): T {
   const [d, set] = useState(v);

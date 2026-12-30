@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { resolve, useCatalog } from '../data/client.ts';
-import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
+import { commit, rankDecks, locationOf, useCollection } from '../data/db.ts';
 import { byRank, nameOf, printOf, slot, slotId, unlisted } from '../domain/decks.ts';
 import type { Board, Slot } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
@@ -108,7 +108,7 @@ export function DeckMenu({ id }: { id: string }) {
 export function DeckOrder() {
   const places = useCollection((s) => s.places);
   const decks = [...places.values()].filter((l) => l.kind === 'deck').sort(byRank);
-  const move = (i: number, by: number) => { const ids = decks.map((d) => d.id); [ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!]; void rankDecks(ids); };
+  const move = (i: number, by: number) => { const ids = decks.map((d) => d.id); [ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!]; void rankDecks(ids, t('deckOrder')); };
   return (
     <Modal title={t('deckOrder')} onClose={close}><p className="soft">{t('deckOrderHint')}</p>
       <ol className="order">{decks.map((d, i) => <li key={d.id}><DeckMark l={d} /><span>{d.name}</span><button className="btn icon" disabled={!i} onClick={() => move(i, -1)} aria-label={`${d.name}: ${t('up')}`}><ArrowUp /></button><button className="btn icon" disabled={i === decks.length - 1} onClick={() => move(i, 1)} aria-label={`${d.name}: ${t('down')}`}><ArrowDown /></button></li>)}</ol>
@@ -167,12 +167,12 @@ export function DeckImport({ id, sold }: { id?: string; sold?: boolean }) {
   const total = lines.reduce((n, l) => n + l.row.qty, 0);
   const go = async () => {
     setState('busy');
-    const deckId = deck?.id ?? await saveLocation({ kind: 'deck', name: name.trim() || t('newDeck') });
+    const made = deck ? undefined : locationOf({ kind: 'deck', name: name.trim() || t('newDeck') }), deckId = deck?.id ?? made!.id;
     const fixed = lines.map((l) => (!leads && lead && l.match.name === lead ? { ...l, row: { ...l.row, board: 'commander' as const } } : l));
     const next = deckSlots(deckId, fixed), kept = new Set(next.map((s) => s.id));
     const drafts = have === 'cards' ? fixed.filter((l) => l.row.board !== 'maybe').map(({ row, match }) => ({ qty: row.qty, from: null, to: keyOf({ set: match.set, cn: match.cn, lang: row.lang || lang, finish: row.finish, cond: row.cond, traits: row.traits, loc: deckId }), name: match.name })) : [];
     // A new list takes the place of the old one.
-    await commit(drafts.length ? 'add' : 'edit', name.trim() || deck?.name || t('newDeck'), drafts, { slots: [...next, ...old.filter((s) => !kept.has(s.id)).map((s) => ({ ...s, deleted: true }))] });
+    await commit(drafts.length ? 'add' : 'edit', name.trim() || deck?.name || t('newDeck'), drafts, { slots: [...next, ...old.filter((s) => !kept.has(s.id)).map((s) => ({ ...s, deleted: true }))], locations: made && [made] }).finally(() => setState('idle'));
     useUi.setState({ deckTab: 'list' });
     show({ kind: 'place', id: deckId });
     toast(t('listRead', { n: num(total) }), true);

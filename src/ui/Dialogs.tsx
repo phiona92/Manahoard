@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { deleteLocation, saveLocation, useCollection } from '../data/db.ts';
+import { useEffect, useRef, useState } from 'react';
+import { deleteLocation, locationOf, saveLocation, useCollection } from '../data/db.ts';
 import { deckCode } from '../domain/import.ts';
 import { CONDITIONS, FINISHES, TRAITS } from '../domain/stock.ts';
 import type { Condition, Finish, Location, LocationKind, Trait } from '../domain/stock.ts';
-import { close, locale, open, show, up, usePrefs, useUi } from '../store.ts';
+import { close, locale, open, show, toast, up, usePrefs, useUi } from '../store.ts';
 import type { Dialog } from '../store.ts';
 import { num, t } from '../i18n.ts';
 import { edit, editMany, marked, moveMany, moveTo, placeName, removeMany } from './actions.ts';
+import type { Goal } from './actions.ts';
 import { useChosen } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -22,12 +23,18 @@ function HowMany({ n, of }: { n: number; of: number }) {
   const set = (x: number) => useUi.setState({ scope: x >= of ? 'all' : x });
   return <div className="fields"><label>{t('howMany')}<span className="stepper"><button type="button" className="btn icon" disabled={n < 2} onClick={() => set(n - 1)} aria-label={t('minus1')}>−</button><output>{t('nOfM', { n: num(n), m: num(of) })}</output><button type="button" className="btn icon" disabled={n >= of} onClick={() => set(n + 1)} aria-label={t('plus1')}>+</button></span></label></div>;
 }
+/** The pile a dialog was opened for. Should it go meanwhile, in another tab or on another device, another one must not take its place. */
+function useHeld(on: boolean, back?: Dialog) {
+  const c = useChosen(), key = useRef(c?.pile.key), lost = on && !!key.current && c?.pile.key !== key.current;
+  useEffect(() => { if (!lost) return; leave(back); toast(t('pileGone')); }, [lost]);
+  return lost ? null : c;
+}
 /** Back to where the dialog was opened from. */
 const leave = (back?: Dialog) => { if (back) open(back); else close(); };
 
 /** Where to put the chosen copies. On phones one dialog offers all kinds of places. */
 export function MoveDialog({ to, many, back }: { to: 'folder' | 'deck' | 'lent'; many?: boolean; back?: Dialog }) {
-  const c = useChosen();
+  const c = useHeld(!many, back);
   useUi((x) => x.marks ?? x.picks);
   const places = useCollection((x) => x.places);
   const [kind, setKind] = useState(to);
@@ -37,10 +44,10 @@ export function MoveDialog({ to, many, back }: { to: 'folder' | 'deck' | 'lent';
   const now = many ? (view.kind === 'place' ? view.id : null) : c!.pile.loc;
   const fits = (l: Location) => (kind === 'deck' ? l.kind === 'deck' : kind === 'lent' ? l.kind === 'lent' : ['box', 'binder', 'unsorted'].includes(l.kind));
   const list = [...places.values()].filter(fits).sort((a, b) => placeName(a).localeCompare(placeName(b)));
-  const go = async (id: string, place: string) => { leave(back); await (many ? moveMany(id, place) : moveTo(c!.pile, c!.n, id, place, c!.label)); };
+  const go = async (id: Goal, place: string) => { leave(back); await (many ? moveMany(id, place) : moveTo(c!.pile, c!.n, id, place, c!.label)); };
   const make = async () => {
     const twin = list.find((l) => l.name.toLowerCase() === name.trim().toLowerCase());
-    await go(twin?.id ?? await saveLocation({ kind: kind === 'folder' ? 'box' : kind, name }), name.trim());
+    await go(twin?.id ?? locationOf({ kind: kind === 'folder' ? 'box' : kind, name }), name.trim());
   };
   const title = kind === 'lent' ? (n === 1 ? t('lend1') : t('lendN', { n: num(n) })) : n === 1 ? t('move1') : t('moveN', { n: num(n) });
   return (
@@ -70,7 +77,7 @@ export function CopyFields({ lang, finish, cond, traits, finishes, onChange }: {
 }
 
 export function EditDialog({ back }: { back?: Dialog }) {
-  const c = useChosen();
+  const c = useHeld(true, back);
   const [patch, setPatch] = useState<{ lang?: string; finish?: Finish; cond?: Condition; traits?: Trait[] }>({});
   if (!c) return null;
   const now = { lang: c.pile.lang, finish: c.pile.finish, cond: c.pile.cond, traits: c.pile.traits, ...patch };
@@ -112,13 +119,23 @@ export function LocationDialog({ id, kind: initial = 'box' }: { id?: string; kin
   const deck = kind === 'deck';
   const inside = [...stock.values()].filter((s) => s.loc === id).reduce((n, s) => n + s.qty, 0);
   const taken = [...places.values()].filter((l) => l.kind === 'deck' && l.id !== id).map((l) => l.code ?? '');
-  const save = async () => { const x = await saveLocation({ id, kind, name, code, color, ...(kind === 'deck' ? { proxies } : {}) }); close(); if (!id) show({ kind: 'place', id: x }); };
-  const remove = async (cards: 'keep' | 'remove') => { close(); const { view } = useUi.getState(); if (view.kind === 'place' && view.id === id) up(); await deleteLocation(old!, cards); };
+  const saving = useRef(false);
+  const save = async () => {
+    // Tapped twice, there would be two of them.
+    if (saving.current) return;
+    saving.current = true;
+    const x = await saveLocation({ id, kind, name, code, color, ...(kind === 'deck' ? { proxies } : {}) }).finally(() => { saving.current = false; });
+    close();
+    if (!id) show({ kind: 'place', id: x });
+  };
+  const twin = [...places.values()].some((l) => l.id !== id && l.kind !== 'unsorted' && l.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const remove = async (cards: 'keep' | 'remove') => { close(); const { view } = useUi.getState(); if (view.kind === 'place' && view.id === id) up(); if (await deleteLocation(old!, cards)) toast(t('delDone', { c: old!.name }), true); };
   const title = old ? t(old.kind === 'deck' ? 'editDeck' : 'editFolder') : t(deck ? 'newDeck' : 'newFolder');
   return (
     <Modal title={title} onClose={close}>
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void save(); }}>
         <div className="fields"><label className="wide">{t(kind === 'lent' ? 'person' : 'name')}<input className="text" autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label></div>
+        {twin && <p className="soft" role="status">{t('sameName')}</p>}
         {deck && <>
           <div className="fields"><label>{t('code')}<input className="text" value={code} maxLength={2} placeholder={name.trim() ? deckCode(name, taken) : ''} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label></div>
           <fieldset className="seg"><legend>{t('tabColour')}</legend><div className="swatches">{COLOURS.map((x) => <label key={x}><input type="radio" name="colour" checked={color === x} onChange={() => setColor(x)} aria-label={x} /><span style={{ background: x }}>{code || (name.trim() ? deckCode(name, taken) : '')}</span></label>)}</div></fieldset>

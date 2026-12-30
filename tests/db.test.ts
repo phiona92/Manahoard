@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { slot } from '../src/domain/decks.ts';
-import { absorb, adopt, applyPlan, commit, db, deleteCollection, deleteLocation, openCollection, readSnapshot, redo, restore, saveLocation, snapshot, undo, useCollection } from '../src/data/db.ts';
+import { absorb, adopt, applyPlan, commit, db, deleteCollection, deleteLocation, inTurn, openCollection, rankDecks, readSnapshot, redo, restore, saveLocation, snapshot, undo, useCollection } from '../src/data/db.ts';
 
 const key = (loc = 'unsorted', cn = '1') => `aaa|${cn}|en|nonfoil|NM||${loc}`;
 const cards = () => [...useCollection.getState().stock.values()].map((s) => `${s.qty} ${s.key}`).sort();
@@ -23,6 +23,67 @@ describe('stored collection', () => {
     await undo(); await until([]);
     await redo(); await until([`2 ${key()}`]);
     await redo(); await until([`1 ${key('unsorted', '2')}`, `2 ${key()}`]);
+  });
+  it('never takes the same step back twice, however fast it is asked', async () => {
+    await add(5);
+    await add(3, 'unsorted', '2');
+    await until([`3 ${key('unsorted', '2')}`, `5 ${key()}`]);
+    await commit('remove', 'all', [{ qty: 3, from: key('unsorted', '2'), to: null }]);
+    await until([`5 ${key()}`]);
+    await Promise.all([undo(), undo()]);
+    await until([`5 ${key()}`]);
+    await Promise.all([undo(), undo(), undo()]);
+    await until([]);
+    await Promise.all([redo(), redo(), redo(), redo()]);
+    await until([`5 ${key()}`]);
+  });
+  it('takes back what was just done, not what is on screen', async () => {
+    await add(1); await until([`1 ${key()}`]);
+    await add(1, 'unsorted', '2');
+    expect((await undo())?.label).toBe('Fox');
+    await until([`1 ${key()}`]);
+  });
+  it('makes no step of what changes nothing, but uses up what was scanned', async () => {
+    const deck = await saveLocation({ kind: 'deck', name: 'Elves' });
+    await vi.waitFor(() => expect(useCollection.getState().places.has(deck)).toBe(true));
+    await commit('edit', 'a', [], { slots: [slot(deck, 'main', 'Fox', 1)] });
+    const n = await db.batches.count();
+    expect(await commit('edit', 'a', [], { slots: [slot(deck, 'main', 'Fox', 1), slot(deck, 'main', 'Owl', 0)] })).toBeNull();
+    await saveLocation({ ...useCollection.getState().places.get(deck)! });
+    const scan = await db.scans.add({ name: 'Fox' } as never);
+    expect(await commit('move', 'b', [], { scans: [scan] })).toBeNull();
+    expect(await db.batches.count()).toBe(n);
+    expect(await db.scans.count()).toBe(0);
+  });
+  it('takes back a new folder, a new name and another order of decks', async () => {
+    const a = await saveLocation({ kind: 'deck', name: 'Elves' }), b = await saveLocation({ kind: 'deck', name: 'Birds' });
+    const see = (want: string[]) => vi.waitFor(() => expect([...useCollection.getState().places.values()].slice(1).map((l) => `${l.name} ${l.rank ?? '-'}`).sort()).toEqual(want));
+    await see(['Birds -', 'Elves -']);
+    await rankDecks([b, a], 'order'); await see(['Birds 0', 'Elves 1']);
+    await saveLocation({ id: a, kind: 'deck', name: 'Goblins' }); await see(['Birds 0', 'Goblins 1']);
+    await undo(); await see(['Birds 0', 'Elves 1']);
+    await undo(); await see(['Birds -', 'Elves -']);
+    await undo(); await see(['Elves -']);
+  });
+  it('lets quick taps count from one another', async () => {
+    const see = () => useCollection.getState().tiles.reduce((n, x) => n + x.qty, 0);
+    await add(1); await until([`1 ${key()}`]);
+    const more = () => inTurn(async () => { await add(see()); });
+    await Promise.all([more(), more(), more()]);
+    await until([`8 ${key()}`]);
+  });
+  it('keeps the day a card came through undo', async () => {
+    await add(1); await until([`1 ${key()}`]);
+    const [before] = useCollection.getState().tiles;
+    await commit('remove', 'x', [{ qty: 1, from: key(), to: null }]); await until([]);
+    await undo(); await until([`1 ${key()}`]);
+    expect(useCollection.getState().tiles[0]!.added).toBe(before!.added);
+  });
+  it('saves a backup before cards go, even if as many come', async () => {
+    await add(2); await until([`2 ${key()}`]);
+    const m = (n: number) => ({ id: `x${n}/0`, batch: `x${n}`, at: `zzzzzzzzz-000${n}-b`, qty: 1, from: null, to: key('unsorted', `1${n}`) });
+    await absorb({ moves: [m(1), m(2), m(3)], batches: [1, 2, 3].map((n) => ({ id: `x${n}`, at: `zzzzzzzzz-000${n}-b`, kind: 'add' as const, label: '' })), locations: [], slots: [], resetAt: 'zzzzzzzzz-0000-b' });
+    expect((await db.backups.toArray()).map((b) => b.cards)).toEqual([2]);
   });
   it('gives the same file the same import on every device, and a new one after taking it back', async () => {
     const plan = { moves: [{ qty: 3, from: null, to: key() }], locations: [], slots: [], plus: 3, minus: 0, same: 0 };
@@ -86,7 +147,11 @@ describe('stored collection', () => {
   it('uses up scanned entries together with the change', async () => {
     const scan = await db.scans.add({ at: 1 } as never);
     await commit('add', 'Fox', [{ qty: 1, from: null, to: key() }], { scans: [scan] });
-    expect(await db.scans.count()).toBe(0);
+    const pile = async () => (await db.scans.toArray()).filter((x) => !x.used).length;
+    expect(await pile()).toBe(0);
+    await undo(); expect(await pile()).toBe(1);
+    await redo(); expect(await pile()).toBe(0);
+    await db.scans.clear();
   });
   it('knows cards by their plain name, also from before they were renamed', async () => {
     const deck = await saveLocation({ kind: 'deck', name: 'Elves' });

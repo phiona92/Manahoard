@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { resolve, useCatalog } from '../data/client.ts';
 import { applyPlan, useCollection } from '../data/db.ts';
 import { toCsv } from '../domain/csv.ts';
@@ -35,6 +35,7 @@ export function ImportDialog({ file }: { file?: File }) {
     setState('idle');
   };
   const pick = async (f?: File) => { if (f) { if (f.size > LIMIT) setState('big'); else await load(f.name, await f.text()); } };
+  const going = useRef(false);
   const [started, setStarted] = useState(false);
   if (file && ready && !started) { setStarted(true); void pick(file); }
 
@@ -64,8 +65,11 @@ export function ImportDialog({ file }: { file?: File }) {
   const folders = [...places.values()].filter((l) => l.kind !== 'lent');
   const total = result.plus + result.minus;
   const go = async () => {
+    if (going.current) return;
+    going.current = true;
+    // Closes only once it is saved, so nothing that was sorted out here is lost if it cannot be.
+    await applyPlan(result, data.file, `${o.mode}\n${data.text}`).finally(() => { going.current = false; });
     close();
-    await applyPlan(result, data.file, `${o.mode}\n${data.text}`);
     show({ kind: 'all' });
     toast(t('imported', { n: num(result.plus) }), true);
   };

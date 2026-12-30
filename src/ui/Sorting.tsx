@@ -33,10 +33,12 @@ export function SortDialog({ items, scanned, onClose, onDone }: { items: Loose[]
   const total = kept.flat().reduce((n, s) => n + s.qty, 0), stay = scanned ? 0 : items.reduce((n, x) => n + x.qty, 0) - [...groups.values()].reduce((n, g) => n + g.qty, 0);
   const go = async () => {
     setBusy(true);
-    await commit(plan.fresh ? 'add' : 'move', t('sortLabel', { c: cardsText(total) }), plan.drafts, { scans: scanned });
+    const booked = plan.drafts.reduce((n, d) => n + d.qty, 0);
+    // Nothing recorded means nothing to take back: undo would hit whatever was done before.
+    const step = await commit(plan.fresh ? 'add' : 'move', t('sortLabel', { c: cardsText(booked) }), plan.drafts, { scans: scanned }).finally(() => setBusy(false));
     await onDone?.();
     close();
-    toast(t('sorted', { n: num(total) }), true);
+    toast(!step ? t('sortedAll') : t(booked < total ? 'sortedSome' : 'sorted', { n: num(booked) }), !!step);
   };
   return (
     <Modal title={t('sortTitle')} onClose={onClose}>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { commit, saveLocation, useCollection } from '../data/db.ts';
+import { commit, locationOf, useCollection } from '../data/db.ts';
 import { slot } from '../domain/decks.ts';
 import { ideas } from '../domain/doctor.ts';
 import type { Info } from '../domain/doctor.ts';
@@ -17,8 +17,8 @@ export function IdeasPage() {
   const list = useMemo(() => (pool ? ideas(pool, new Set(slots.filter((s) => s.board === 'commander').map((s) => s.name))) : []), [pool, slots]);
   const page = list.slice(0, shown), art = useRows(page.map((x) => x.c));
   const begin = async (c: Info) => {
-    const id = await saveLocation({ kind: 'deck', name: c.local ?? c.name });
-    await commit('edit', c.local ?? c.name, [], { slots: [slot(id, 'commander', c.name, 1)] });
+    const made = locationOf({ kind: 'deck', name: c.local ?? c.name }), { id } = made;
+    await commit('edit', c.local ?? c.name, [], { locations: [made], slots: [slot(id, 'commander', c.name, 1)] });
     useUi.setState({ deckTab: 'list' });
     show({ kind: 'place', id });
     open({ type: 'doctor', id });

@@ -11,6 +11,7 @@ export interface ScanItem {
   /** Place chosen by hand while sorting. */ to?: string;
   /** Belongs to the check of this deck, not to the pile of new cards. */ check?: string;
   /** Seen, but not recognised: the likeliest cards. Such an entry counts for nothing until somebody names it, and `line` shows the whole card. */ doubt?: Guess[];
+  /** Recorded with this step, so no longer in the pile, but kept for a while in case it is undone. */ step?: string; used?: boolean;
   /** Kept test photo, whose answer follows from what becomes of this entry. */ shot?: number;
 }
 /** A card somebody may choose for a place nobody could name. */
@@ -48,6 +49,8 @@ export function startFinish(flags: number, wantFoil: boolean): Finish {
   const has = { nonfoil: !!(flags & 1), foil: !!(flags & 2), etched: !!(flags & 4) };
   return wantFoil && has.foil ? 'foil' : has.nonfoil ? 'nonfoil' : has.foil ? 'foil' : has.etched ? 'etched' : 'nonfoil';
 }
+/** The version of another printing: the same if it exists there, or the closest that does. */
+export const fitFinish = (flags: number, now: Finish): Finish => (flags & { nonfoil: 1, foil: 2, etched: 4 }[now] ? now : startFinish(flags, now !== 'nonfoil'));
 /** What still needs a person, cards without a name first. */
 export const unsettled = <T extends Pick<ScanItem, 'open' | 'doubt'>>(pile: T[]): T[] => [...pile.filter((x) => x.doubt), ...pile.filter((x) => !x.doubt && x.open)];
 export const priceOf = (x: Pick<ScanItem, 'finish' | 'eur' | 'eurFoil'>) => (x.finish === 'nonfoil' ? x.eur : x.finish === 'foil' ? x.eurFoil : null);

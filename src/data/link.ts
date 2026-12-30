@@ -2,9 +2,9 @@ import { create } from 'zustand';
 import { join, split } from '../domain/frames.ts';
 import { fromCode, gather, keysOf, learn, news, newSecret, seal, slices, toCode, unseal } from '../domain/link.ts';
 import type { Keys, Known } from '../domain/link.ts';
-import { merge, print, strangers } from '../domain/sync.ts';
+import { print, strangers } from '../domain/sync.ts';
 import type { State } from '../domain/sync.ts';
-import { absorb, db, useCollection } from './db.ts';
+import { absorb, db, united, useCollection } from './db.ts';
 import { cardsIn, local, pairing, useSync } from './sync.ts';
 
 /**
@@ -80,8 +80,8 @@ async function round(answered: boolean): Promise<void> {
       if (got.parts.length) {
         const there = gather(await Promise.all(got.parts.map((p) => unseal(p, k))));
         known = got.full ? learn(new Map(), there) : known && learn(known, there);
-        if (!row.mark && !answered && strangers(before, there)) return void useSync.setState({ choice: { file: there, here: cardsIn(before), there: cardsIn(there), both: cardsIn(merge(before, there)), via: 'link' } });
-        await absorb(there);
+        if (!row.mark && !answered && strangers(before, there)) return void useSync.setState({ choice: { file: there, here: cardsIn(before), there: cardsIn(there), both: cardsIn(united(before, there)), via: 'link' } });
+        await absorb(there, quiet);
       }
     } catch (e) {
       // Cleared after a year without a visit. Everything is still here, so it goes back.

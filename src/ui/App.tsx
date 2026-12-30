@@ -21,7 +21,7 @@ import { placeName, redo, undo } from './actions.ts';
 import { UNSORTED, copiesOf, mergeTiles, steady } from '../domain/stock.ts';
 import type { Tile } from '../domain/stock.ts';
 import { ActionBar, ActionSheet, BulkBar } from './Bar.tsx';
-import { Modal, Toast, useDebounced } from './controls.tsx';
+import { Modal, Note, Toast, useDebounced, useMedia } from './controls.tsx';
 import { Detail } from './Detail.tsx';
 import { DeckImport, DeckMenu, DeckOrder, SlotDialog } from './DeckDialogs.tsx';
 import { ComboDialog } from './Combo.tsx';
@@ -84,11 +84,6 @@ function useIcon() {
     }
   }, [icon]);
 }
-function useMedia(q: string) {
-  const [on, set] = useState(() => matchMedia(q).matches);
-  useEffect(() => { const m = matchMedia(q); const f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
-  return on;
-}
 
 /** What the page underneath shows while another one slides over it. */
 const below = (v: View) => (v.kind === 'places' ? <PlacesPage /> : v.kind === 'catalog' ? <SetsPage find="" /> : v.kind === 'lists' ? <ListsPage /> : v.kind === 'ideas' ? <IdeasPage /> : v.kind === 'stats' ? <StatsPage /> : v.kind === 'wishes' ? <WishesPage /> : null);
@@ -119,6 +114,7 @@ export function App() {
   const [own, setOwn] = useState<Own | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
+  const [later, setLater] = useState(false);
   const version = status.state === 'ready' ? status.version : null;
   const lang = locale();
   const catalog = view.kind === 'catalog', ownSet = view.kind === 'set' ? view.code : null, inSet = view.kind === 'catalog' ? view.set ?? null : null;
@@ -272,6 +268,8 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   if (view.kind === 'table') return <TableView key={view.hash} hash={view.hash} back={view.back} />;
   if (view.kind === 'scan') return <><Suspense fallback={<div className="app scan" />}><Scan key={view.check} check={view.check} /></Suspense>{cardDialogs}</>;
 
+  // Right above whatever is at the bottom: there it covers neither the search nor any button.
+  const note = <div className="toasts">{toast ? !d && <Toast /> : fresh && !later && <Note act={{ text: t('reload'), go: () => void updateServiceWorker(true) }} onClose={() => setLater(true)}>{t('update')}</Note>}</div>;
   const bottom = picking ? <PickBar l={deck} shown={[...inDeck!.rows.map((r) => r.slot.id)]} /> : !catalog && !collectionEmpty && !listing && (marking ? <BulkBar shown={own?.f.tiles ?? []} /> : phone ? <ActionSheet /> : <ActionBar />);
   return (
     <div className="app">
@@ -323,8 +321,9 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
             : catalog ? shown && (shown.ids.length ? <CatalogGrid key={`${query}|${inSet}|${tokens}|${alone}|${catWay}|${cards}`} at={`${query}|${tokens}|${alone}|${catWay}|${cards}`} found={shown} prefer={cards} alone={alone} owned={ownedOf} onOpen={(o, p) => open({ type: 'card', o, p })} /> : <Nothing />)
               : collectionEmpty ? <Empty />
                 : mineHere && (mineHere.f.tiles.length ? <OwnedGrid key={mineHere.asked} at={mineHere.asked} found={mineHere.f} tiles={mineHere.tiles} place={mineHere.place} /> : typed ? <Nothing find={text} /> : <div className="empty"><p>{t('emptyPlace')}</p>{place && <button className="btn primary" onClick={addHere}><Plus />{t('addCards')}</button>}</div>)}
-        </Pages>{!phone && bottom}</div>
+        </Pages>{!phone && note}{!phone && bottom}</div>
       </div>
+      {phone && note}
       {phone && bottom}
       {phone && <nav className="tabbar" aria-label="Manahoard">
         <button aria-current={inFolders ? 'page' : undefined} onClick={() => tab({ kind: 'places' })}><FolderOpen />{t('placesTab')}</button>
@@ -333,8 +332,6 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
         <button aria-current={catalog ? 'page' : undefined} onClick={() => tab({ kind: 'catalog' })}><Search />{t('catalogTab')}</button>
         <button onClick={() => open({ type: 'settings' })}><Gear />{t('moreTab')}</button>
       </nav>}
-      {toast ? !d && <Toast />
-        : fresh && <div className="toast" role="status"><span>{t('update')}</span><button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></div>}
       {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
       {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : deck ? inDeck?.found?.n ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}

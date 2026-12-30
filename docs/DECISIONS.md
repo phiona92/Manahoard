@@ -288,6 +288,23 @@ Requested on 27 December 2026 as a second mode; the scanner for single cards sta
 - **Sync is always in sight at the bottom of the navigation,** level with the bar of actions, which now begins beside the navigation. It is not part of that bar, because the bar is missing in the catalogue and on lists. Below 1100 pixels, the entry is called “Sync” in German, too.
 - **A double click opens the details of an own card** on large screens (requested on 27 December 2026). A single click still selects at once, without waiting for a second one. The card stays selected. While marking and on the phone, nothing changes.
 
+### After the big test of 30 December 2026
+
+A test of the whole app with a collection of 3,236 cards found the following. Every fix has a test or was repeated in the browser.
+
+- **Undo asks the database, not the screen.** What was done last is looked up in the same transaction that takes it back. Before, two quick taps or a second tab took the same step back twice, and an undo right after a change hit the change before it.
+- **Steps that count from what is there wait for one another** (`inTurn`). “One more on the list” tapped twice is two more, not the same number twice.
+- **What changes nothing is no step.** `commit` drops entries of lists and places that say the same as before and returns null if nothing is left. Undo is only offered for what was really recorded.
+- **New folders, new names, settings of decks and their order are steps, too.** Putting cards into a new folder is one step together with the folder.
+- **A card that comes back through undo keeps the day it came,** and an import taken back leaves no price behind.
+- **Two devices that meet for the first time keep everything.** “Empty the collection” and “Restore” only ever applied to the devices that shared the collection then. If one of two had been emptied before, pairing used to empty the other as well. Now such a reset takes nothing away at the first meeting; what is older than the reset of the other side gets new times (`meet`). If both sides hold cards and one of them was reset, the user is asked, as with two different collections. A backup is saved before every first meeting.
+- **A backup is saved whenever a move of this device goes,** not only if there are fewer than before.
+- **If the browser cannot save, the app says so,** and dialogs stay open with what was typed.
+- **The pile of the scanner comes back with undo.** Its entries are set aside for a day without their photos instead of being deleted. Entries taken out by hand have an undo as well.
+- **The turbo scanner stays loaded while the camera sleeps or changes.** It knows the cards on the table. Before, it started counting at one again, so new cards were taken for old ones. After opening the scanner, cards that were scanned within the last ten minutes and still lie there are not counted again; the app says how many. In the normal mode, it asks.
+- **Only printed versions can be chosen.** With another printing, foil stays only if that printing exists in foil.
+- **Lying on its side, the panel of the scanner stands beside the picture,** so the whole card can be seen on tablets and phones.
+
 ## Still to be checked
 
 - Swiping on the real iPhone, in the browser and installed: do the system gesture at the edge and our own gesture work cleanly side by side? Does nothing move twice when going back at the edge?

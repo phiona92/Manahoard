@@ -74,7 +74,8 @@ export function sortDrafts(items: Loose[], shares: Share[][], stock: Iterable<St
         p.left -= n;
         left -= n;
         r.moved += n;
-        r.drafts.push(...change(p.s, n, { loc: to }));
+        // NM is what the scanner writes by itself; anything else was said by a person.
+        r.drafts.push(...change(p.s, n, { loc: to, ...(x.cond !== 'NM' ? { cond: x.cond } : {}) }));
       }
       if (left > 0) { r.fresh += left; r.drafts.push({ qty: left, from: null, to: keyOf({ set: x.set, cn: x.cn, lang: x.lang, finish: x.finish, cond: x.cond, traits: [], loc: to }), name: x.name }); }
     }

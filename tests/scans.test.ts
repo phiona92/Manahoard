@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choose, priceOf, startFinish, sumUp, tierOf } from '../src/domain/scans.ts';
+import { choose, priceOf, fitFinish, startFinish, sumUp, tierOf } from '../src/domain/scans.ts';
 import type { ScanItem } from '../src/domain/scans.ts';
 import { Steady } from '../src/domain/steady.ts';
 
@@ -46,4 +46,9 @@ describe('the same card twice', () => {
     s.next();
     expect([run(a, a), s.repeat]).toEqual([true, false]);
   });
+});
+
+it('gives another printing only a version it was printed in', () => {
+  // Regular 1, foil 2, etched 4.
+  expect([fitFinish(1, 'foil'), fitFinish(2, 'nonfoil'), fitFinish(3, 'foil'), fitFinish(3, 'etched'), fitFinish(4, 'nonfoil')]).toEqual(['nonfoil', 'foil', 'foil', 'foil', 'etched']);
 });

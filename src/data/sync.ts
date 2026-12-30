@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { FILE, isNumbered, isSyncFile, merge, newest, print, same, strangers } from '../domain/sync.ts';
 import type { State } from '../domain/sync.ts';
 import { stockOf } from '../domain/stock.ts';
-import { absorb, adopt, db, readSnapshot, restore, snapshot, useCollection } from './db.ts';
+import { absorb, adopt, db, readSnapshot, restore, snapshot, united, useCollection } from './db.ts';
 
 /**
  * Sync through one file in a folder that OneDrive, Google Drive, iCloud Drive or any other service keeps the same
@@ -89,8 +89,8 @@ async function folderRound(h: Handle): Promise<void> {
     const there = [main, ...others.values()].filter((x) => !!x).reduce<State | null>((a, b) => (a ? merge(a, b) : b), null);
     if (there) {
       const here = await local();
-      if (!useSync.getState().mark && strangers(here, there)) return set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(merge(here, there)), via: 'folder' } });
-      await absorb(there);
+      if (!useSync.getState().mark && strangers(here, there)) return set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(united(here, there)), via: 'folder' } });
+      await absorb(there, !useSync.getState().mark);
     }
     const now = await local();
     if (!main || !same(now, main)) {
@@ -154,7 +154,7 @@ export async function openFiles(files: File[]): Promise<'even' | 'ahead' | null>
     for (const f of files) all.push(parse(await f.text()));
     const there = all.reduce((a, b) => merge(a, b));
     const here = await local();
-    if (!useSync.getState().mark && strangers(here, there)) { set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(merge(here, there)), via: 'file', files: all } }); return null; }
+    if (!useSync.getState().mark && strangers(here, there)) { set({ choice: { file: there, here: cardsIn(here), there: cardsIn(there), both: cardsIn(united(here, there)), via: 'file', files: all } }); return null; }
     return await take(there, all);
   } catch (e) {
     set({ trouble: e instanceof Unreadable ? e.why : 'failed' });
@@ -162,7 +162,7 @@ export async function openFiles(files: File[]): Promise<'even' | 'ahead' | null>
   } finally { set({ busy: false }); }
 }
 async function take(there: State, files: State[]): Promise<'even' | 'ahead'> {
-  await absorb(there);
+  await absorb(there, !useSync.getState().mark);
   await useFile();
   const now = await local();
   // One file that knows everything is enough, whatever lies next to it.
@@ -192,7 +192,7 @@ export async function choose(how: 'both' | 'file'): Promise<'even' | 'ahead' | n
   if (!c) return null;
   const via = c.via, elsewhere = via === 'link' ? useSync.getState().mode !== 'off' : pairing.on();
   // Another way still holds the cards given up here and would bring them back. As a restored state the new one wins there, too.
-  if (how === 'both') await absorb(c.file); else if (elsewhere) await restore({ app: 'manahoard', v: 1, at: '', ...c.file }); else await adopt(c.file);
+  if (how === 'both') await absorb(c.file, true); else if (elsewhere) await restore({ app: 'manahoard', v: 1, at: '', ...c.file }); else await adopt(c.file);
   // Any mark but none: the question has been answered.
   if (via === 'link') { set({ choice: null }); await pairing.answered(); return null; }
   set({ choice: null, mark: '-' });

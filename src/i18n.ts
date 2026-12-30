@@ -122,6 +122,9 @@ const en = {
   localPair: 'Everything stays in this browser and, if you sync, in your own cloud folder or encrypted on the pairing server. No account, no tracking.',
   privacyPair: 'If you pair devices, your collection also lies on a server of this app, hosted by Cloudflare, Inc. (USA) and stored in the EU. It is encrypted with a key that only your devices have. The server sees your IP address and when and how much is transferred, and stores no IP addresses except, for one day, a scrambled one when a pairing begins. It counts only sums, such as active pairings per day. Ending the pairing deletes your data there at once; without use it is deleted after a year.',
   privacyText3: 'If you sync, the file lies in the cloud folder you choose, under the terms of that provider. Decks and wish lists you share are inside the link or code itself and pass through no server of this app. You can delete everything above under "Delete".',
+  notSaved: 'Not saved. The browser has no room left or does not let Manahoard store anything.', sortedAll: 'All cards are where they belong already, nothing had to be recorded', sortedSome: '{n} cards sorted, the others were in place already', dismiss: 'Close message', delDone: '{c} deleted', sameName: 'There already is a folder or deck with this name.',
+  pileGone: 'These cards are no longer where they were. Nothing was changed.',
+  camLost: 'The camera is gone. It may have been unplugged, or another app is using it.', stillThere: '{n} cards were already in the pile and are not counted again', stillThere1: '1 card was already in the pile and is not counted again', outOfPile: '{n} entries taken out of the pile', outOfPile1: '{c} taken out of the pile',
 };
 export type Key = keyof typeof en;
 const de: Record<Key, string> = {
@@ -246,6 +249,9 @@ const de: Record<Key, string> = {
   localPair: 'Alles bleibt in diesem Browser und, wenn du synchronisierst, in deinem eigenen Cloud-Ordner oder verschlüsselt auf dem Kopplungsserver. Kein Konto, kein Tracking.',
   privacyPair: 'Koppelst du Geräte, liegt deine Sammlung zusätzlich auf einem Server dieser App, betrieben bei Cloudflare, Inc. (USA) und gespeichert in der EU. Sie ist mit einem Schlüssel verschlüsselt, den nur deine Geräte haben. Der Server sieht deine IP-Adresse und wann wie viel übertragen wird. Er speichert keine IP-Adressen, außer für einen Tag eine unkenntlich gemachte, wenn eine Kopplung beginnt. Gezählt werden nur Summen, etwa aktive Kopplungen pro Tag. Beendest du die Kopplung, werden deine Daten dort sofort gelöscht, ohne Nutzung nach einem Jahr.',
   privacyText3: 'Bei der Synchronisation liegt die Datei in dem Cloud-Ordner, den du aussuchst, nach den Bedingungen des Anbieters. Geteilte Decks und Wunschlisten stecken im Link oder Code selbst und laufen über keinen Server dieser App. Alles löschen kannst du oben unter „Löschen“.',
+  notSaved: 'Nicht gespeichert. Der Browser hat keinen Platz mehr oder lässt Manahoard nichts speichern.', sortedAll: 'Alle Karten liegen schon richtig, es gab nichts zu buchen', sortedSome: '{n} Karten einsortiert, die anderen lagen schon richtig', dismiss: 'Meldung schließen', delDone: '{c} gelöscht', sameName: 'Einen Ordner oder ein Deck mit diesem Namen gibt es schon.',
+  pileGone: 'Diese Karten liegen nicht mehr dort. Es wurde nichts geändert.',
+  camLost: 'Die Kamera ist weg. Vielleicht wurde sie abgezogen oder eine andere App benutzt sie.', stillThere: '{n} Karten lagen schon im Stapel und zählen nicht noch einmal', stillThere1: '1 Karte lag schon im Stapel und zählt nicht noch einmal', outOfPile: '{n} Einträge aus dem Stapel genommen', outOfPile1: '{c} aus dem Stapel genommen',
 };
 export function t(k: Key, v: Record<string, string | number> = {}): string {
   return (locale() === 'de' ? de : en)[k].replace(/\{(\w)\}/g, (_, x: string) => String(v[x] ?? ''));

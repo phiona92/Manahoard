@@ -307,12 +307,13 @@ details.add[open] { padding-bottom: 16px; }
 .price { color: var(--ink) !important; font-variant-numeric: tabular-nums; }
 .toast span { overflow: hidden; text-overflow: ellipsis; }
 .toast { max-width: calc(100vw - 32px); z-index: 20; min-height: 52px; padding-right: 18px; }
-.toast:has(button) { padding-right: 6px; }
-@media (min-width: 701px) { .toast { bottom: 82px; } }
+.toast { padding-right: 4px; gap: 4px; } .toast span { margin-right: 8px; }
+.toast .shut { display: grid; place-items: center; flex: none; width: 44px; padding: 0; opacity: .75; } .toast .shut svg { width: 18px; height: 18px; }
+/* Floats right above the bar at the bottom, whatever its height, over nothing but cards. */
+.toasts { position: relative; z-index: 20; flex: none; height: 0; } .toasts .toast { position: absolute; bottom: 12px; }
 
 @media (max-width: 700px) {
-  /* At the top, because the buttons for the next step are at the bottom. */
-  .toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); width: calc(100vw - 32px); justify-content: space-between; }
+  .toast { width: calc(100vw - 32px); white-space: normal; } .toast span { flex: 1; padding: 6px 0; line-height: 1.3; } .toasts .toast { bottom: 8px; }
   .bar { margin-bottom: 0; flex-wrap: nowrap; }
   main > .count { margin: 10px 16px 4px; }
   .scroll { padding-bottom: 12px; }
@@ -369,6 +370,7 @@ details.add[open] { padding-bottom: 16px; }
 .asleep span { opacity: .8; }
 @media (max-width: 700px) { .stage { bottom: calc(var(--dock, 16px) - 16px); transition: bottom .26s cubic-bezier(.32,.72,0,1); } }
 @media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+@media (min-width: 700.02px) and (orientation: portrait) { .stage { bottom: calc(var(--dock, 16px) - 16px); } }
 .flash { position: absolute; inset: 0; border: 6px solid #5fd394; animation: flash .5s ease-out forwards; pointer-events: none; }
 @keyframes flash { to { opacity: 0; } }
 .scan-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 0; }
@@ -400,6 +402,16 @@ details.add[open] { padding-bottom: 16px; }
 .dockbar:empty { display: none; }
 .dockbar > * { flex: none; }
 .dockbar[data-size='list'] { height: 78%; }
+/* Lying on its side, there is little height and much width: the panel stands beside the picture. See SIDE in Scan.tsx. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .scan { --side: clamp(320px, 34vw, 400px); padding-right: var(--side); }
+  .stage { right: var(--side); bottom: 0; }
+  .dockbar, .dockbar[data-size='list'] { position: absolute; top: 0; right: 0; bottom: 0; width: var(--side); height: auto; max-width: none; border-radius: 0; overflow-y: auto; padding: calc(12px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 12px; touch-action: auto; }
+  .dockbar::after { display: none; }
+  .dockbar:empty { display: block; }
+  .scan-top .turbo-bar { padding: 0 12px; }
+  .scan .toasts { margin-top: auto; } .scan .toasts .toast { max-width: calc(100% - 24px); }
+}
 .grip { position: relative; height: 20px; margin: 0 -12px -8px; touch-action: none; }
 .grip::before { content: ''; position: absolute; top: 7px; left: 50%; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: var(--edge); }
 .slim { min-height: 46px; display: flex; align-items: center; gap: 10px; text-align: left; }
@@ -825,7 +837,7 @@ svg.alarm-icon { color: #c98a10; }
 .modal:has(.hand) .modal-body { min-height: min(68dvh, 620px); }
 .modal-foot .foot p { flex: 1 1 150px; }
 /* Within a dialog the message stays clear of its title and its buttons. */
-.modal .toast { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+.modal .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
 .modal:has(.modal-foot) .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
 /* ---- analysis of a deck, opening hands, trading ---- */
 .alerts { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-style: normal; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }

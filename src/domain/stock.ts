@@ -54,7 +54,21 @@ export const plainName = (name: string) => { const x = name.split(' // '); retur
 
 export interface Stack extends Copy { key: StackKey; qty: number; /** Time of the last arrival. */ added: string; name?: string; price?: number; currency?: string }
 
-export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
+/** The steps that are taken back at present. What undoes or redoes something is no step of its own. */
+function undone(batches: Batch[]): Set<string> {
+  const byId = new Map(batches.map((b) => [b.id, b])), turns = new Map<string, number>();
+  for (const b of batches) {
+    if (!b.undoes) continue;
+    let root: Batch | undefined = b;
+    for (let i = 0; root?.undoes && i <= batches.length; i++) root = byId.get(root.undoes);
+    if (root) turns.set(root.id, (turns.get(root.id) ?? 0) + 1);
+  }
+  return new Set([...turns].flatMap(([id, n]) => (n % 2 ? [id] : [])));
+}
+
+/** With the batches given, a card brought back by undo keeps the day it came, and one that never came leaves no price behind. */
+export function stockOf(moves: Iterable<Move>, batches: Batch[] = []): Map<StackKey, Stack> {
+  const back = new Set(batches.flatMap((b) => (b.undoes ? [b.id] : []))), off = undone(batches);
   const all = new Map<StackKey, Stack>();
   const get = (key: StackKey) => {
     let s = all.get(key);
@@ -67,6 +81,7 @@ export function stockOf(moves: Iterable<Move>): Map<StackKey, Stack> {
     const s = get(m.to);
     s.qty += m.qty;
     if (m.name) s.name = plainName(m.name);
+    if (back.has(m.batch) || off.has(m.batch)) continue;
     if (m.at > s.added) s.added = m.at;
     if (m.price !== undefined) { s.price = m.price; s.currency = m.currency; }
   }

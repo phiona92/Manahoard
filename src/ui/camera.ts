@@ -15,7 +15,7 @@ const WORK = 480;
 const GLANCE = 200;
 /** Milliseconds without a new card or a touch until the camera goes off. */
 const STANDBY = 60_000;
-export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'scanNoIndex';
+export type Trouble = 'camDenied' | 'camNone' | 'camBusy' | 'camLost' | 'scanNoIndex';
 export interface Photo { seen: Seen; quad: Quad; frames: number; ms: number; line: ArrayBuffer; card: ArrayBuffer | null; frame: ArrayBuffer | null; video: [number, number]; camera: string; strip: Strip }
 export type Read = (s: Strip, options: Imprint[], old: OldImprint[], type: string, langs: string[]) => Promise<Pick<Answer, 'read' | 'tongue'>>;
 
@@ -74,9 +74,11 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
   const now = useRef({ paused, photos, onCard });
   now.current = { paused, photos, onCard };
   const stream = useRef<MediaStream | null>(null);
-  const alive = useRef(true);
+  const alive = useRef(true), runs = useRef(0);
 
   const start = useCallback(async (id: string | null, relight = false) => {
+    // Switched again before this one was ready, only the latest counts. The others are let go at once, or their cameras would stay on.
+    const run = ++runs.current, over = () => !alive.current || run !== runs.current;
     setTrouble(null);
     setState('starting');
     stream.current?.getTracks().forEach((x) => x.stop());
@@ -88,25 +90,30 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
       // A remembered camera may be gone, for example after the browser renamed them.
       s = await ask(id).catch((e: Error) => { if (id && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) return ask(null); throw e; });
     } catch (e) {
+      if (over()) return;
       const name = (e as Error).name;
       return fail(name === 'NotAllowedError' || name === 'SecurityError' ? 'camDenied' : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'camNone' : 'camBusy');
     }
-    if (!alive.current) return s.getTracks().forEach((x) => x.stop());
+    if (over()) return s.getTracks().forEach((x) => x.stop());
     stream.current = s;
     const track = s.getVideoTracks()[0]!;
+    // Unplugged, or taken by another app. In the background phones do that, too; then coming back starts it again, see below.
+    track.onended = () => { if (stream.current === s && document.visibilityState === 'visible') lost.current(); };
     const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    if (over()) return;
     setLight(false);
     setCam({ stream: s, list, id: track.getSettings().deviceId ?? '', torch: !!(track.getCapabilities?.() as { torch?: boolean } | undefined)?.torch });
     const v = video.current;
     if (!v) return;
     v.srcObject = s;
     await v.play().catch(() => undefined);
+    if (over()) return;
     if (relight) await track.applyConstraints({ advanced: [{ torch: true } as MediaTrackConstraintSet] }).then(() => setLight(true), () => undefined);
     if (!worker.current) {
       setState('loading');
       // On a first visit the catalogue may still be on its way.
       const ix = await catalogReady().then(scanIndex).catch(() => null);
-      if (!alive.current) return;
+      if (over()) return;
       if (!ix) { s.getTracks().forEach((x) => x.stop()); return fail('scanNoIndex'); }
       cards.current = new Int32Array(ix.cards);
       const w = new Worker(new URL('../data/scanWorker.ts', import.meta.url), { type: 'module' });
@@ -116,6 +123,14 @@ export function useScanner({ camera, paused, photos, onCard }: { camera: string 
     began.current = performance.now();
     setState('on');
   }, []);
+  const lost = useRef(() => undefined as void);
+  lost.current = () => { setSeen(null); setIdle(0); setTrouble('camLost'); setState('off'); };
+  useEffect(() => {
+    if (state !== 'on') return;
+    const back = () => { if (document.visibilityState === 'visible' && stream.current?.getVideoTracks()[0]?.readyState === 'ended') void start(cam?.id || null, light); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [state, cam, light, start]);
   useEffect(() => {
     alive.current = true;
     void start(camera);
