@@ -32,10 +32,14 @@ const imageOf = (c: SfCard) => (c.image_status === 'highres_scan' ? 2 : c.image_
 
 const numbers = (f: SfFace) => f.power !== undefined ? `${f.power}/${f.toughness}` : f.loyalty ?? f.defense ?? '';
 const canLead = (c: SfCard) => {
+  // The big half of two melded cards only exists on the battlefield.
+  if (c.layout === 'meld' && c.all_parts?.some((p) => p.id === c.id && p.component === 'meld_result')) return false;
   const front = faces(c)[0]!;
   const type = front.type_line ?? c.type_line ?? '';
   return (/Legendary/.test(type) && (/Creature/.test(type) || (/Vehicle|Spacecraft/.test(type) && !!front.power)))
-    || faces(c).some((f) => /can be your commander/.test(f.oracle_text ?? '')) || /Background/.test(type);
+    || faces(c).some((f) => /can be your commander/.test(f.oracle_text ?? '')) || /Background/.test(type)
+    // Grist is a creature wherever it matters.
+    || (/Legendary/.test(type) && faces(c).some((f) => /isn['’]t on the battlefield, it['’]s an? [^.]*creature/i.test(f.oracle_text ?? '')));
 };
 
 /** Plain, readable versions first: they represent the card until someone picks another print. */

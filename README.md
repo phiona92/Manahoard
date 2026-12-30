@@ -65,11 +65,12 @@ If you prefer to type, the search field also understands these commands, and a l
 | --- | --- |
 | Type, text | `t:elemental`, `o:"draw a card"` |
 | Colour, colour identity | `c:wu`, `c:m`, `id:simic` |
-| Mana value | `mv<=3` |
-| Set, rarity, artist | `set:mh2`, `r>=rare`, `a:guay` |
-| Format, language | `f:commander`, `lang:de` |
+| Mana value, power, toughness | `mv<=3`, `pow>=5`, `tou<2` |
+| Set, rarity, artist, year | `set:mh2`, `r>=rare`, `a:guay`, `year>=2020` |
+| Format, language | `f:commander`, `banned:modern`, `lang:de` |
 | Traits | `is:gamechanger`, `is:commander`, `is:foil`, `is:token` |
 | Price in euros | `eur<=5` |
+| Either of two | `t:elf or t:goblin` |
 
 In your own collection also:
 

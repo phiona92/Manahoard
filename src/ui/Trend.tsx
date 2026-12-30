@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { db, useCollection } from '../data/db.ts';
 import { before, movers, ticks } from '../domain/history.ts';
 import { euro, t } from '../i18n.ts';
-import { locale } from '../store.ts';
+import { locale, region } from '../store.ts';
 import { useLiveQuery } from './live.ts';
 
 const W = 640, H = 200, L = 58, R = 14, T = 12, B = 26;
@@ -11,9 +11,9 @@ export function Trend({ names }: { names: Map<string, string> }) {
   const days = useLiveQuery(() => db.history.orderBy('day').toArray(), []), tiles = useCollection((s) => s.tiles);
   const [at, setAt] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const week = useMemo(() => { const now = days?.at(-1), then = days ? before(days, 7) : null; return now?.prices && then?.prices ? { since: then.day, ...movers(now.prices, then.prices, new Map(tiles.map((x) => [x.id, x.qty]))) } : null; }, [days, tiles]);
+  const week = useMemo(() => { const now = days?.at(-1), then = days ? before(days, 7) : null; return now?.prices && then?.prices ? { since: then.day, ...movers(now.prices, then.prices, new Map(tiles.map((x) => [x.id, x.stacks.reduce((n, s) => n + (s.traits.includes('proxy') ? 0 : s.qty), 0)]))) } : null; }, [days, tiles]);
   if (!days) return null;
-  const date = (d: string, long = false) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), long ? { dateStyle: 'medium' } : { day: 'numeric', month: 'short' });
+  const date = (d: string, long = false) => new Date(`${d}T12:00:00`).toLocaleDateString(region(), long ? { dateStyle: 'medium' } : { day: 'numeric', month: 'short' });
   if (days.length < 2) return <section className="panel trend"><h3>{t('trend')}</h3><p className="soft">{t('trendStart')}</p></section>;
   const min = Math.min(...days.map((d) => d.value)), max = Math.max(...days.map((d) => d.value)), axis = ticks(min, max), lo = axis[0]!, hi = axis.at(-1)!;
   const t0 = Date.parse(days[0]!.day), t1 = Date.parse(days.at(-1)!.day);

@@ -9,7 +9,7 @@ import { deckSlots, read, readList } from '../domain/import.ts';
 import type { Wanted } from '../domain/import.ts';
 import { UNSORTED } from '../domain/stock.ts';
 import type { Location } from '../domain/stock.ts';
-import { GONE, IN, STAY, arriving, difference, dropped, guess, halves, lacking, listAfter, outcome, planned, rowOf, sendOff, sizeOf, splitUpgrade, upgradeOf } from '../domain/upgrade.ts';
+import { GONE, IN, STAY, WANTED, arriving, difference, dropped, guess, halves, lacking, listAfter, outcome, planned, rowOf, sendOff, sizeOf, splitUpgrade, upgradeOf } from '../domain/upgrade.ts';
 import type { Halves, Item, Meaning } from '../domain/upgrade.ts';
 import { decode } from '../domain/text.ts';
 import { change } from '../domain/stock.ts';
@@ -25,13 +25,13 @@ import { Status } from './DeckView.tsx';
 import { useFactsOf } from './useFacts.ts';
 
 /** Where cards go that leave a deck. */
-export function WherePick({ value, stay = true, onChange }: { value: string; /** Whether leaving them there makes sense, because something else changes. */ stay?: boolean; onChange: (to: string) => void }) {
+export function WherePick({ value, stay = true, wanted, onChange }: { /** Other decks want some of them. */ wanted?: boolean; value: string; /** Whether leaving them there makes sense, because something else changes. */ stay?: boolean; onChange: (to: string) => void }) {
   const places = useCollection((s) => s.places);
   const folders = [...places.values()].filter((p) => p.kind === 'box' || p.kind === 'binder').sort((a, b) => a.name.localeCompare(b.name));
   return (
     <label className="stack">{t('cardsGoTo')}<select value={value} onChange={(e) => onChange(e.target.value)}>
       {[UNSORTED, ...folders].map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}
-      {stay && <option value={STAY}>{t('staysThere')}</option>}<option value={GONE}>{t('leavesAll')}</option>
+      {wanted && <option value={WANTED}>{t('toWanting')}</option>}{stay && <option value={STAY}>{t('staysThere')}</option>}<option value={GONE}>{t('leavesAll')}</option>
     </select></label>);
 }
 
@@ -174,7 +174,7 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
   const drop = (s: Slot) => void commit('edit', name(s.name), [], { slots: [slot(s.deck, s.board, s.name, 0, s.pin)] });
   const go = async () => {
     setBusy(true);
-    const moves = [...sendOff(then.leaving, to), ...(fetch_ ? coming.flatMap((p) => change(p.stack, p.qty, { loc: l.id })) : [])];
+    const moves = [...sendOff(then.leaving, to, then.wanted), ...(fetch_ ? coming.flatMap((p) => change(p.stack, p.qty, { loc: l.id })) : [])];
     await commit(moves.length ? 'move' : 'edit', t('upgradeFor', { d: l.name }), moves, { slots: [...changed, ...dropped({ ins: goIn, outs: goOut })] });
     useUi.setState({ deckTab: 'list' });
     close();
@@ -214,7 +214,7 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
         <button className="btn small" onClick={() => void copyText(buy.map((x) => `${x.qty} ${x.name}`).join('\n'), t('copied'))}><Copy />{t('copyCardmarket')}</button>
         <button className="btn small" onClick={() => flip(lackingIds, lackingIds.some((x) => !later.includes(x)))}>{t(lackingIds.every((x) => later.includes(x)) ? 'upAllAgain' : 'upOnlyOwn')}</button></span></div>}
       {(then.leaving.length > 0 || coming.length > 0) && <section className="panel up-cards"><h3>{t('upCards')}</h3>
-        {then.leaving.length > 0 && <div><p>{many('upLeaving', sum(then.leaving))}</p><WherePick value={to} onChange={setTo} /></div>}
+        {then.leaving.length > 0 && <div><p>{many('upLeaving', sum(then.leaving))}</p><WherePick value={to} wanted={then.wanted.size > 0} onChange={setTo} /></div>}
         {coming.length > 0 && <label className="check"><input type="checkbox" checked={fetch_} onChange={(e) => setFetch(e.target.checked)} /><span>{many('upComing', sum(coming))}</span></label>}</section>}
     </Modal>
   );

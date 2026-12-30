@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS, active, toQuery } from '../src/domain/filters.ts';
+import { readNumber } from '../src/domain/number.ts';
 import { dissimilar, distance, parse } from '../src/domain/query.ts';
 
 describe('filter pane', () => {
@@ -19,6 +20,13 @@ describe('filter pane', () => {
     const all = f({ colors: ['r'], colorMode: 'exact', types: ['land', 'battle'], text: 'x', set: 'aaa', rarity: ['common', 'rare'], format: 'modern', mvMin: '1', mvMax: '2', eurMin: '1', eurMax: '2', gameChanger: true, commander: true, finish: 'etched', lang: 'ja', cond: 'PO', place: 'decks', copies: '2' });
     expect(parse(toQuery(all, true), ['de'], true).unknown).toEqual([]);
   });
+});
+
+describe('numbers', () => {
+  it('reads commas, dots and thousands', () => {
+    expect(['1.000', '1,000', '2,5', '2.5', '1.234,50', '1,234.5', ' 3 € ', '-1', 'drei', '', '1.2.3'].map(readNumber)).toEqual([1000, 1000, 2.5, 2.5, 1234.5, 1234.5, 3, -1, null, null, null]);
+  });
+  it('does not count a filter that says nothing', () => expect(active({ ...NO_FILTERS, mvMin: 'drei' }, true)).toBe(0));
 });
 
 describe('similarity', () => {

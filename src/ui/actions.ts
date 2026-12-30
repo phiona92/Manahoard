@@ -1,7 +1,7 @@
 import { UNSORTED, change, copyOf, keyOf, mergeTiles, tileId } from '../domain/stock.ts';
 import type { Copy, Draft, Location, Stack, Tile } from '../domain/stock.ts';
-import { nameOf, rowsOf, slot } from '../domain/decks.ts';
-import type { SlotDraft } from '../domain/decks.ts';
+import { rowsOf, slot } from '../domain/decks.ts';
+import type { Pull, SlotDraft } from '../domain/decks.ts';
 import { commit, inTurn, locationOf, redo as dbRedo, undo as dbUndo, useCollection } from '../data/db.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { ownedRows } from '../data/client.ts';
@@ -19,10 +19,12 @@ export function tileOf(id: string | null): Tile | null {
 }
 
 export function chosen(): { tile: Tile; piles: Stack[]; pile: Stack; n: number } | null {
-  const { tile: id, pile: key, scope, view } = useUi.getState();
+  const { tile: id, pile: key, scope, view, piles: only } = useUi.getState();
   const tile = tileOf(id);
   if (!tile) return null;
-  const piles = view.kind === 'place' ? tile.stacks.filter((s) => s.loc === view.id) : tile.stacks;
+  const here = view.kind === 'place' ? tile.stacks.filter((s) => s.loc === view.id) : tile.stacks, fits = only && here.filter((s) => only.has(s.key));
+  // What was just changed may no longer match, but it stays chosen.
+  const piles = fits?.length ? [...fits, ...here.filter((s) => s.key === key && !only!.has(key))] : here;
   const pile = piles.find((s) => s.key === key) ?? piles[0];
   if (!pile) return null;
   return { tile, piles, pile, n: scope === 'all' ? Math.max(0, pile.qty) : Math.min(scope, Math.max(0, pile.qty)) };
@@ -73,18 +75,20 @@ export const bringIn = (s: Stack, n: number, loc: string, label: string) => inTu
 
 /* ---------- several cards at once ---------- */
 
-/** All copies in a deck of the entries chosen on its list. */
-function picked(deck: string, picks: string[]): Stack[] {
-  const { decks, stock } = useCollection.getState(), names = new Set(rowsOf(deck, decks.decks.get(deck), stock.values()).filter((r) => picks.includes(r.slot.id) && r.slot.board !== 'maybe').map((r) => r.slot.name));
-  return [...stock.values()].filter((s) => s.loc === deck && s.qty > 0 && names.has(nameOf(s)));
+/** The copies in a deck that stand for the entries chosen on its list. The same card on another board keeps its own. */
+function picked(deck: string, picks: string[]): Pull[] {
+  const { decks, stock } = useCollection.getState(), out = new Map<string, Pull>();
+  for (const r of rowsOf(deck, decks.decks.get(deck), stock.values())) if (picks.includes(r.slot.id)) for (const { stack, qty } of r.lies) out.set(stack.key, { stack, qty: qty + (out.get(stack.key)?.qty ?? 0) });
+  return [...out.values()];
 }
 /** The copies behind the marked tiles: those in the open folder, or everywhere but in decks unless asked for. */
-export function marked(): { piles: Stack[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
-  const { marks, picks, view, markAll } = useUi.getState(), { places } = useCollection.getState();
+export function marked(): { piles: Pull[]; cards: number; /** Copies left out because they are in decks or lent. */ bound: number } {
+  const { marks, picks, view, markAll, piles: only } = useUi.getState(), { places } = useCollection.getState();
   if (picks && view.kind === 'place') { const piles = picked(view.id, picks); return { piles, cards: piles.reduce((n, s) => n + s.qty, 0), bound: 0 }; }
-  const all = (marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id));
-  const isBound = (s: Stack) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
-  const sum = (l: Stack[]) => l.reduce((n, s) => n + s.qty, 0);
+  // Marked one by one and then as a pile of all versions, a card would be there twice. Of a filtered tile, only what matches is meant.
+  const all = [...new Map((marks ?? []).flatMap((id) => tileOf(id)?.stacks ?? []).map((s) => [s.key, s])).values()].filter((s) => s.qty > 0 && (view.kind !== 'place' || s.loc === view.id) && (!only || only.has(s.key))).map((stack): Pull => ({ stack, qty: stack.qty }));
+  const isBound = ({ stack: s }: Pull) => view.kind !== 'place' && ['deck', 'lent'].includes(places.get(s.loc)?.kind ?? '');
+  const sum = (l: Pull[]) => l.reduce((n, s) => n + s.qty, 0);
   const piles = markAll ? all : all.filter((s) => !isBound(s));
   return { piles, cards: sum(piles), bound: sum(all.filter(isBound)) };
 }
@@ -94,9 +98,9 @@ async function many(kind: 'move' | 'edit' | 'remove', drafts: Draft[], text: (n:
   if (!n) return;
   if (await commit(kind, cardsText(n), drafts, { locations })) toast(text(num(n)), true);
 }
-export const moveMany = (goal: Goal, place: string) => { const { loc, locations } = goalOf(goal); return many('move', marked().piles.flatMap((s) => change(s, s.qty, { loc })), (n) => t('manyMoved', { n, p: place }), locations); };
-export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((s) => change(s, s.qty, patch)), (n) => t('manyChanged', { n }));
-export const removeMany = () => many('remove', marked().piles.map((s) => ({ qty: s.qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
+export const moveMany = (goal: Goal, place: string) => { const { loc, locations } = goalOf(goal); return many('move', marked().piles.flatMap((p) => change(p.stack, p.qty, { loc })), (n) => t('manyMoved', { n, p: place }), locations); };
+export const editMany = (patch: Partial<Copy>) => many('edit', marked().piles.flatMap((p) => change(p.stack, p.qty, patch)), (n) => t('manyChanged', { n }));
+export const removeMany = () => many('remove', marked().piles.map(({ stack: s, qty }) => ({ qty, from: s.key, to: null, name: s.name })), (n) => t('manyRemoved', { n }));
 
 export const add = (c: Copy, n: number, name: string, label: string) => inTurn(async () => {
   await commit('add', label, [{ qty: n, from: null, to: keyOf(c), name }], { slots: grown(c.loc, name, n) });

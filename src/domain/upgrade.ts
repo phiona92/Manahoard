@@ -5,7 +5,7 @@
  */
 import { allocate, deckText, formatOf, slot, slotId } from './decks.ts';
 import type { Board, DeckState, Pull, Row, Slot, SlotDraft } from './decks.ts';
-import { change } from './stock.ts';
+import { UNSORTED, change } from './stock.ts';
 import type { Draft, Location, Stack } from './stock.ts';
 import { plainLine } from './text.ts';
 
@@ -32,7 +32,7 @@ const inDeck = (l: Slot[]) => l.filter((s) => s.board !== 'maybe');
 
 const INTO = new Set(['in', 'ins', 'rein', 'hinein', 'dazu', 'hinzu', 'hinzufügen', 'add', 'adds', 'added', 'adding', 'additions', 'include', 'includes', 'including', 'zugänge', 'neu', 'neue', 'new', 'einbauen', 'aufnehmen', 'reinnehmen', 'upgrades']);
 const AWAY = new Set(['out', 'outs', 'raus', 'heraus', 'cut', 'cuts', 'cutting', 'remove', 'removes', 'removed', 'removing', 'removals', 'entfernen', 'streichen', 'abgänge', 'weg', 'ausbauen', 'rausnehmen', 'drop', 'drops']);
-const FILLER = new Set(['card', 'cards', 'karte', 'karten', 'to', 'zu', 'kommt', 'kommen', 'geht', 'gehen', 'x', 'the', 'these', 'die', 'diese', 'das', 'was', 'soll', 'sollen', 'suggested', 'recommended', 'empfohlene', 'vorschläge', 'suggestions', 'for', 'für', 'from', 'aus', 'dem', 'deck', 'list', 'liste']);
+const FILLER = new Set(['card', 'cards', 'karte', 'karten', 'to', 'zu', 'kommt', 'kommen', 'geht', 'gehen', 'x', 'the', 'these', 'die', 'diese', 'das', 'was', 'soll', 'sollen', 'suggested', 'recommended', 'empfohlene', 'vorschläge', 'suggestions', 'for', 'für', 'from', 'aus', 'dem', 'deck', 'list', 'liste', 'take', 'put', 'nimm']);
 /** "Out (10):", "Cards to add" or "Kommt rein", but no card whose name merely holds such a word. */
 function heading(line: string): 'in' | 'out' | null {
   // "1 Cut" counts a card, "10 cards out:" does not.
@@ -58,7 +58,8 @@ export function splitUpgrade(text: string): Parts {
   const cells = (l: string) => l.split(/\s*[\t|;]\s*/);
   const named = blocks.map((b) => (b.above && !b.lines.some(heading) ? [b.above, ...b.lines] : b.lines)), both = named.findLast((b) => says(b, 'in') && says(b, 'out'));
   const halfIn = named.findLast((b) => says(b, 'in')), halfOut = named.findLast((b) => says(b, 'out'));
-  const lines = both ?? (halfIn || halfOut ? [...(halfIn ?? []), ...(halfOut ?? [])] : all.filter((l) => !/^\s*```/.test(l)).map(plainLine)), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
+  const inline = (l: string) => { const m = /^([^:\d]{2,30}):\s*(\S.*)$/.exec(l), h = m && heading(m[1]!); return h ? [m![1]!, ...m![2]!.split(/\s*;\s*/)] : [l]; };
+  const lines = (both ?? (halfIn || halfOut ? [...(halfIn ?? []), ...(halfOut ?? [])] : all.filter((l) => !/^\s*```/.test(l)).map(plainLine))).flatMap(inline), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
   const done = (): Parts => ({ in: out.in.join('\n'), out: out.out.join('\n'), rest: out.rest.join('\n') });
   const bare = (l: string) => l.replace(/^\s*(?:[-−–+*]\s+|[-−–+](?=\d)|•\s*)/, '');
 
@@ -175,17 +176,19 @@ export function listAfter(deck: string, list: Slot[], ins: Item[], outs: Item[])
   return [...next.values()].filter((s) => s.qty !== (now.get(s.id)?.qty ?? 0));
 }
 
-export interface Outcome { /** Copies in the deck that the new list has no use for. */ leaving: Pull[]; state: DeckState }
+export interface Outcome { /** Copies in the deck that the new list has no use for. */ leaving: Pull[]; state: DeckState; /** Which other decks would like to have those, by pile. */ wanted: Wanting }
+export type Wanting = Map<string, { deck: string; qty: number }[]>;
 /** The deck as it would be with another list. Every deck is served anew, so nothing is promised twice. */
 export function outcome(deck: string, changed: SlotDraft[], slots: Slot[], stock: Iterable<Stack>, places: Map<string, Location>, o: { basics: boolean }): Outcome {
   const cards = [...stock], ids = new Set(changed.map((s) => s.id));
   // Decks without any list are left alone by `allocate`. This one keeps an entry, so that its last card can be taken out as well.
   const base: Slot = { ...slot(deck, 'maybe', '', 1), at: '' };
-  const run = (s: Slot[]) => allocate([...s, base], cards, places, o).decks.get(deck);
-  const before = run(slots), after = run([...slots.filter((s) => !ids.has(s.id)), ...changed.filter((s) => !s.deleted).map((s) => ({ ...s, at: '' }))]);
+  const run = (s: Slot[]) => allocate([...s, base], cards, places, o);
+  const before = run(slots).decks.get(deck), all = run([...slots.filter((s) => !ids.has(s.id)), ...changed.filter((s) => !s.deleted).map((s) => ({ ...s, at: '' }))]), after = all.decks.get(deck);
   const was = new Map((before?.extra ?? []).map((x) => [x.stack.key, x.qty]));
   const leaving = (after?.extra ?? []).flatMap((x) => { const qty = x.qty - (was.get(x.stack.key) ?? 0); return qty > 0 ? [{ stack: x.stack, qty }] : []; });
-  return { leaving, state: after ?? { rows: [], extra: [], want: 0, here: 0, basic: 0, free: 0, busy: 0, missing: 0 } };
+  const wanted: Wanting = new Map(leaving.flatMap(({ stack: { key } }) => { const l = (all.planned.get(key) ?? []).filter((x) => x.deck !== deck); return l.length ? [[key, l] as const] : []; }));
+  return { leaving, wanted, state: after ?? { rows: [], extra: [], want: 0, here: 0, basic: 0, free: 0, busy: 0, missing: 0 } };
 }
 export const rowOf = (o: Outcome, x: Pick<Slot, 'board' | 'name'>): Row | undefined => o.state.rows.find((r) => r.slot.board === x.board && r.slot.name === x.name);
 /** Free copies of the new cards. What the deck was waiting for before is not part of the upgrade. */
@@ -199,8 +202,14 @@ export function arriving(o: Outcome, ins: Item[]): Pull[] {
 export const lacking = (o: Outcome, x: Item) => Math.min(x.qty, rowOf(o, x)?.missing ?? 0);
 
 /** Where cards go that leave a deck, besides any folder. */
-export const STAY = 'stay', GONE = 'gone';
-export const sendOff = (cards: Pull[], to: string): Draft[] => cards.flatMap(({ stack: s, qty }): Draft[] => (to === STAY ? [] : to === GONE ? [{ qty, from: s.key, to: null, name: s.name }] : change(s, qty, { loc: to })));
+export const STAY = 'stay', GONE = 'gone', WANTED = 'wanted';
+/** With `WANTED`, cards go to the decks that want them, and the others are unsorted. */
+export const sendOff = (cards: Pull[], to: string, wanted: Wanting = new Map()): Draft[] => cards.flatMap(({ stack: s, qty }): Draft[] => {
+  if (to !== WANTED) return to === STAY ? [] : to === GONE ? [{ qty, from: s.key, to: null, name: s.name }] : change(s, qty, { loc: to });
+  let left = qty;
+  const out = (wanted.get(s.key) ?? []).flatMap((x) => { const n = Math.min(left, x.qty); left -= n; return n > 0 ? change(s, n, { loc: x.deck }) : []; });
+  return left > 0 ? [...out, ...change(s, left, { loc: UNSORTED.id })] : out;
+});
 
 /** The size that counts for the format, and whether it is right. */
 export function sizeOf(l: Pick<Location, 'format' | 'loose'>, list: Pick<Slot, 'qty' | 'board'>[]): { n: number; good: boolean | null } {

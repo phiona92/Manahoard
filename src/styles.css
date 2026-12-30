@@ -1026,3 +1026,6 @@ svg.alarm-icon { color: #c98a10; }
 .deck-table .pick-box { margin-right: 8px; }
 .parts.as-stack [data-out] .art, .parts.as-grid [data-out] .art { filter: grayscale(1) opacity(.72); }
 .parts.as-stack li[data-out]::before { --k: var(--bad); content: ''; position: absolute; left: -7px; top: 1.5%; width: 5px; height: 11%; border-radius: 3px; background: var(--k); }
+
+/* A number nobody can read. */
+[aria-invalid] { border-color: var(--bad) !important; }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ownedRows } from '../data/client.ts';
+import { ownedRows, useCatalog } from '../data/client.ts';
 import type { OwnedRow } from '../data/catalog.ts';
 import { commit, useCollection } from '../data/db.ts';
 import { WISH } from '../domain/decks.ts';
@@ -53,7 +53,7 @@ interface Version { row: OwnedRow; finish: string; lang: string; stacks: { s: St
 
 /** The friend's wishes against the own free cards. Each copy shows its own price, not that of the cheapest there is. */
 function Offer({ wants, onBack }: { wants: Wants; onBack: () => void }) {
-  const { tiles, places, decks } = useCollection(), prices = usePrefs((s) => s.prices), who = wants.name || t('yourFriend');
+  const { tiles, places, decks } = useCollection(), prices = usePrefs((s) => s.prices), ready = useCatalog((s) => s.state === 'ready'), who = wants.name || t('yourFriend');
   const [rows, setRows] = useState<Map<string, OwnedRow> | null>(null);
   /** Chosen version for each card that is given away. */
   const [gone, setGone] = useState<Record<string, string | undefined>>({});
@@ -69,7 +69,8 @@ function Offer({ wants, onBack }: { wants: Wants; onBack: () => void }) {
     });
   }, [wants, tiles, places, decks]);
   const key = mine.map((m) => m.x.id).join('\n');
-  useEffect(() => { let live = true; void ownedRows(key ? key.split('\n') : []).then((r) => { if (live) setRows(new Map(r.flatMap((x) => (x ? [[x.id, x] as const] : [])))); }); return () => { live = false; }; }, [key]);
+  // Opened by a link, this may be here before the catalogue is.
+  useEffect(() => { if (!ready) return; let live = true; void ownedRows(key ? key.split('\n') : []).then((r) => { if (live) setRows(new Map(r.flatMap((x) => (x ? [[x.id, x] as const] : [])))); }); return () => { live = false; }; }, [key, ready]);
   const list = useMemo(() => {
     const m = new Map<string, Version[]>();
     for (const { x, stacks } of mine) { const row = rows?.get(x.id); if (row) m.set(x.name!, [...(m.get(x.name!) ?? []), { row, finish: x.finish, lang: x.lang, stacks, free: stacks.reduce((n, y) => n + y.free, 0) }]); }

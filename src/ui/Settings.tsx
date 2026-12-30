@@ -5,7 +5,7 @@ import { useSync } from '../data/sync.ts';
 import { db, deleteCollection, deleteEverything, readSnapshot, restore, snapshot, useCollection } from '../data/db.ts';
 import type { Backup, Snapshot } from '../data/db.ts';
 import { toList, toCollectionCsv } from '../domain/export.ts';
-import { close, locale, open, show, toast, usePrefs } from '../store.ts';
+import { close, locale, open, show, toast, usePrefs, region } from '../store.ts';
 import type { Lang, Theme } from '../store.ts';
 import { cardsText, num, t } from '../i18n.ts';
 import { ICONS } from '../icons.ts';
@@ -20,7 +20,7 @@ export function Settings() {
   const p = usePrefs();
   const c = useCatalog();
   const names = new Intl.DisplayNames(locale(), { type: 'language' });
-  const day = (s: string) => new Date(s).toLocaleDateString(locale());
+  const day = (s: string) => new Date(s).toLocaleDateString(region());
   return (
     <Modal title={t('settings')} onClose={close}>
       <Seg<Theme> label={t('look')} value={p.theme} options={[['system', t('system')], ['light', t('light')], ['dark', t('dark')], ['oled', t('oled')]]} onChange={(theme) => usePrefs.setState({ theme })} />
@@ -68,7 +68,7 @@ function IconChoice() {
 function MoreLanguages() {
   const { langs } = usePrefs(), c = useCatalog();
   const set = (l: string, on: boolean) => {
-    usePrefs.setState((s) => ({ langs: MORE_LANGUAGES.filter((x) => (x === l ? on : s.langs.includes(x))), ...(!on && s.cards === l ? { cards: 'en' } : {}), ...(!on && s.scan.lang === l ? { scan: { ...s.scan, lang: 'en' } } : {}) }));
+    usePrefs.setState((s) => ({ langs: MORE_LANGUAGES.filter((x) => (x === l ? on : s.langs.includes(x))), ...(!on && s.cards === l ? { cards: locale() === 'de' && l !== 'de' && s.langs.includes('de') ? 'de' : 'en' } : {}), ...(!on && s.scan.lang === l ? { scan: { ...s.scan, lang: 'en' } } : {}) }));
     void loadCatalog();
   };
   const ready = c.state === 'ready' ? c : null;
@@ -91,7 +91,7 @@ function Data() {
     void navigator.storage?.persisted?.().then(setSafe);
     void db.backups.orderBy('id').reverse().toArray().then(setBackups);
   }, [stock]);
-  const when = (n: number) => new Date(n).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (n: number) => new Date(n).toLocaleString(region(), { dateStyle: 'medium', timeStyle: 'short' });
   const stacks = [...stock.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
   const out = async (kind: 'csv' | 'txt') => {
     const info = await printInfo(stacks.map((s) => [s.set, s.cn]));

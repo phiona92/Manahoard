@@ -1,3 +1,5 @@
+import { readNumber } from './number.ts';
+
 /**
  * What the filter pane is set to. It is kept apart from the typed text and only turned into the search
  * language on the way to the catalogue, so nobody has to see or know that language.
@@ -5,25 +7,25 @@
 export interface Filters {
   colors: string[]; /** How the chosen colours count. */ colorMode: 'any' | 'exact' | 'identity';
   types: string[]; text: string; set: string; rarity: string[]; format: string;
-  mvMin: string; mvMax: string; eurMin: string; eurMax: string;
+  mvMin: string; mvMax: string; eurMin: string; eurMax: string; yearMin: string; yearMax: string; powMin: string; powMax: string; touMin: string; touMax: string;
   gameChanger: boolean; commander: boolean; /** Plain versions, special ones, or one kind of them. */ version: string;
   /** Only for the own collection. */
   finish: string; lang: string; cond: string; place: '' | 'free' | 'decks'; copies: string;
 }
 export const NO_FILTERS: Filters = {
-  colors: [], colorMode: 'any', types: [], text: '', set: '', rarity: [], format: '', mvMin: '', mvMax: '', eurMin: '', eurMax: '',
+  colors: [], colorMode: 'any', types: [], text: '', set: '', rarity: [], format: '', mvMin: '', mvMax: '', eurMin: '', eurMax: '', yearMin: '', yearMax: '', powMin: '', powMax: '', touMin: '', touMax: '',
   gameChanger: false, commander: false, version: '', finish: '', lang: '', cond: '', place: '', copies: '',
 };
 const OWN = ['finish', 'lang', 'cond', 'place', 'copies'] as const;
 
 /** How many settings differ from "everything", for the number on the button. */
 export function active(f: Filters, own: boolean): number {
-  const range = (a: string, b: string) => (a || b ? 1 : 0);
+  const range = (a: string, b: string) => (number(a) !== null || number(b) !== null ? 1 : 0);
   return (f.colors.length ? 1 : 0) + (f.types.length ? 1 : 0) + (f.text.trim() ? 1 : 0) + (f.set ? 1 : 0) + (f.rarity.length ? 1 : 0) + (f.format ? 1 : 0)
-    + range(f.mvMin, f.mvMax) + range(f.eurMin, f.eurMax) + (f.gameChanger ? 1 : 0) + (f.commander ? 1 : 0) + (f.version ? 1 : 0) + (own ? OWN.filter((k) => f[k]).length : 0);
+    + range(f.mvMin, f.mvMax) + range(f.eurMin, f.eurMax) + range(f.yearMin, f.yearMax) + range(f.powMin, f.powMax) + range(f.touMin, f.touMax) + (f.gameChanger ? 1 : 0) + (f.commander ? 1 : 0) + (f.version ? 1 : 0) + (own ? OWN.filter((k) => (k === 'copies' ? number(f[k]) !== null : f[k])).length : 0);
 }
 
-const number = (s: string) => { const n = Number(s.replace(',', '.')); return s.trim() && Number.isFinite(n) ? n : null; };
+const number = readNumber;
 
 /** Several values of one kind mean "one of these". */
 export function toQuery(f: Filters, own: boolean): string {
@@ -38,7 +40,7 @@ export function toQuery(f: Filters, own: boolean): string {
   several('r', f.rarity);
   if (f.version) out.push(`is:${f.version}`);
   if (f.format) out.push(`f:${f.format}`);
-  for (const [key, a, b] of [['mv', f.mvMin, f.mvMax], ['eur', f.eurMin, f.eurMax]] as const) {
+  for (const [key, a, b] of [['mv', f.mvMin, f.mvMax], ['eur', f.eurMin, f.eurMax], ['year', f.yearMin, f.yearMax], ['pow', f.powMin, f.powMax], ['tou', f.touMin, f.touMax]] as const) {
     const lo = number(a), hi = number(b);
     if (lo !== null) out.push(`${key}>=${lo}`);
     if (hi !== null) out.push(`${key}<=${hi}`);

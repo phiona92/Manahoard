@@ -158,7 +158,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   // The worker keeps a copy of the tiles, so one search language works for both lists.
   const { tiles, places, slots, decks: { planned } } = mine;
   useEffect(() => {
-    void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty, planned: (planned.get(s.key) ?? []).reduce((n, x) => n + x.qty, 0) }; }) })));
+    void setOwned(tiles.map((x) => ({ ...x, stacks: x.stacks.map((s) => { const l = places.get(s.loc); return { key: s.key, loc: s.loc, place: placeName(l), kind: l?.kind ?? 'unsorted', code: l?.code ?? '', cond: s.cond, traits: s.traits.join(), qty: s.qty, planned: (planned.get(s.key) ?? []).reduce((n, x) => n + x.qty, 0) }; }) })));
   }, [tiles, places, planned, lang]);
   // Searching and filtering mean the cards, so the analysis gives way to them.
   useEffect(() => { if (now) useUi.setState((s) => (s.view.kind === 'place' && s.deckTab !== 'list' ? { deckTab: 'list' } : {})); }, [now]);
@@ -167,17 +167,18 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const answers = useMemo(() => new Map<string, Own>(), [version, tiles, places, planned, lang]);
   const asked = JSON.stringify([here, query, place, sort, cards, grouped]);
   const groupsOf = (f: OwnedFound) => Object.fromEntries(Object.entries(f.groups ?? {}).map(([id, g]) => [id, g.tiles]));
+  const pilesOf = (f: OwnedFound) => f.piles && new Set(f.piles);
   useEffect(() => {
     if (!version || !cardsShown || !mine.ready) return;
     const hit = answers.get(asked);
-    if (hit) { useUi.setState({ groups: groupsOf(hit.f) }); setOwn(hit); return; }
+    if (hit) { useUi.setState({ groups: groupsOf(hit.f), piles: pilesOf(hit.f) }); setOwn(hit); return; }
     let live = true;
     void searchOwned(query, place, sort, cards, grouped).then((f) => {
       if (!live) return;
       // While a tile is chosen, a changed number must not move it away under the finger.
       const all = new Map(tiles.map((x) => [x.id, x]));
       if (f.groups) for (const [id, g] of Object.entries(f.groups)) { const m = mergeTiles(id, g.tiles.flatMap((x) => all.get(x) ?? []), places); if (m) all.set(id, m); }
-      useUi.setState({ groups: groupsOf(f) });
+      useUi.setState({ groups: groupsOf(f), piles: pilesOf(f) });
       const next = (old: Own | null): Own => ({ f: old?.asked === asked && useUi.getState().tile ? { ...f, tiles: steady(old.f.tiles, f.tiles) } : f, tiles: all, place, asked, here });
       if (answers.size > 11) answers.delete(answers.keys().next().value!);
       answers.set(asked, next(null));
@@ -229,7 +230,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   const collectionEmpty = mine.ready && !tiles.length && !deck && !listing;
 
   const filterButtons = <>
-    <button className="btn icon filterer" aria-pressed={set > 0 || pane} aria-expanded={phone ? undefined : pane} onClick={() => (phone ? open({ type: 'filters' }) : useUi.setState({ pane: !pane }))} aria-label={set ? t('filtersOn', { n: set }) : t('filters')} title={t('filters')}><SlidersHorizontal />{set > 0 && <span className="dot">{set}</span>}</button>
+    <button className="btn icon filterer" aria-pressed={set > 0 || pane} aria-expanded={phone ? undefined : pane} onClick={() => { const away = listing && !deck && view.kind !== 'places'; if (away) show({ kind: 'all' }); if (phone) open({ type: 'filters' }); else useUi.setState({ pane: away || !pane }); }} aria-label={set ? t('filtersOn', { n: set }) : t('filters')} title={t('filters')}><SlidersHorizontal />{set > 0 && <span className="dot">{set}</span>}</button>
     {(set > 0 || (text && !phone)) && <button className="btn icon" onClick={() => { resetFilters(); setText(''); }} aria-label={t('reset')} title={t('reset')}><FilterX /></button>}
   </>;
 
@@ -290,7 +291,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
       <div className="cols">
         {!phone && <Nav />}
         <div className="beside"><Pages phone={phone} below={below}>
-          {pane && !phone && !shelf && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
+          {pane && !phone && !shelf && (!listing || deck) && <section className="pane-box" aria-label={t('filters')}><FilterPane own={!catalog} /></section>}
           {deck && <DeckHead l={deck} st={mine.decks.decks.get(deck.id)} phone={phone} found={inDeck?.found ?? null} />}
           {!listing && <div className="bar">
             {(inSet || (phone && view.kind !== 'all' && !catalog)) && <BackButton />}
@@ -333,7 +334,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
         <button onClick={() => open({ type: 'settings' })}><Gear />{t('moreTab')}</button>
       </nav>}
       {d?.type === 'add' && <AddDialog key={`${d.place} ${d.from} ${d.wish}`} text={d.text} place={d.place} from={d.from} wish={d.wish} />}
-      {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set} onClick={resetFilters}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : deck ? inDeck?.found?.n ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
+      {d?.type === 'filters' && <Modal title={t('filters')} onClose={close}><FilterPane own={!catalog} /><div className="foot sticky"><button className="btn" disabled={!set && !text} onClick={() => { resetFilters(); setText(''); }}>{t('reset')}</button><button className="btn primary" onClick={close}>{t('showN', { n: num(catalog ? shown?.ids.length ?? 0 : deck ? inDeck?.found?.n ?? 0 : own?.f.cards ?? 0) })}</button></div></Modal>}
       {d?.type === 'settings' && <Settings />}
       {d?.type === 'sync' && <SyncDialog code={d.code} />}
       {d?.type === 'import' && <ImportDialog file={d.file} />}
@@ -360,7 +361,7 @@ void search(query, cards, { ...(inSet ? { set: inSet, tokens } : {}), each: alon
   );
 }
 
-const Nothing = ({ find }: { find?: string }) => <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p>{find?.trim() && <button className="btn" onClick={() => open({ type: 'add', text: find })}>{t('findToAdd', { q: find.trim() })}</button>}</div>;
+const Nothing = ({ find }: { find?: string }) => <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p><button className="btn" onClick={() => { resetFilters(); useUi.setState({ text: '' }); }}><FilterX aria-hidden />{t('reset')}</button>{find?.trim() && <button className="btn" onClick={() => open({ type: 'add', text: find })}>{t('findToAdd', { q: find.trim() })}</button>}</div>;
 const Empty = () => (
   <div className="empty">
     <p><b>{t('emptyTitle')}</b></p><p>{t('emptyText')}</p>

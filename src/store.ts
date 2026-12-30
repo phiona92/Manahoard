@@ -38,6 +38,8 @@ function read(): Prefs {
 export const usePrefs = create<Prefs>(read);
 usePrefs.subscribe((p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } });
 
+/** For dates, which even one language writes in several ways. */
+export const region = (): string => { const own = typeof navigator === 'undefined' ? '' : navigator.language, l = locale(); return own.startsWith(l) && own !== 'en' ? own : l === 'en' ? 'en-GB' : l; };
 export const locale = (): 'de' | 'en' => { const { lang } = usePrefs.getState(); return lang === 'system' ? browserLang() : lang; };
 
 /* ---------- what is on screen ---------- */
@@ -68,8 +70,10 @@ interface Ui {
   addText: string;
   /** Which tiles are shown as one, by the id of the common tile. */
   groups: Record<string, string[]>;
+  /** Piles that match the search, if it asks for certain ones, such as a condition. Null if all of a tile count. */
+  piles: ReadonlySet<string> | null;
 }
-export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, over: [], text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, picks: null, toast: null, addText: '', deckTab: 'list', groups: {} }));
+export const useUi = create<Ui>(() => ({ view: { kind: 'all' }, stack: [{ kind: 'all' }], quiet: false, dialog: null, over: [], text: '', filters: NO_FILTERS, pane: false, tile: null, pile: null, scope: 'all', marks: null, pivot: null, markAll: false, picks: null, toast: null, addText: '', deckTab: 'list', groups: {}, piles: null }));
 export const open = (dialog: Dialog) => useUi.setState({ dialog, over: [] });
 export const close = () => useUi.setState({ dialog: null, over: [] });
 /** Shows a card in front of the open dialog. Another printing of the card on top takes its place. */

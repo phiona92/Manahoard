@@ -311,6 +311,12 @@ A test of the whole app with a collection of 3,236 cards found the following. Ev
 - **A list without headings can still have parts:** 99 and 1, 98 and 2 cards make a commander, 60 or more and up to 15 a sideboard. Anything else stays one list.
 - **Answers of assistants come in many shapes.** `plainLine` takes off bold print, links, numbers and boxes. The halves of an upgrade may stand in separate code blocks or in a table below some talk. A remark after a dash is cut off only if the whole line is no card. A dash before the names makes a list, not a minus.
 - **Every entry of a backup is checked before anything makes way for it.** Backups before big steps are counted apart from the daily ones and cannot push them out.
+- **One pile has to meet every wish of a search.** “Foil, German, in the red box” used to find cards of which one copy was foil and another German. Editing, pulling and taking out now only touch the piles that match, and the count says so.
+- **“or” joins its two neighbours.** Written small it only counts between two filters, because it is also part of card names. Year, power, toughness and `banned:` can be searched as well.
+- **An unknown word before a colon is looked for as a name first.** “Circle of Protection: Red” is a card, not a filter.
+- **Numbers are read as people write them:** 1.234,50 and 1,234.50 are the same. What is no number is marked instead of ignored.
+- **Taking cards out says which other decks want them** and can send them there. Every copy above the list counts as left over, even if another deck lacks it.
+- **Proxies have no price** on tiles, in the statistics or in the trend.
 
 ## Still to be checked
 

@@ -3,7 +3,7 @@ import type { Board, Facts, Row } from '../src/domain/decks.ts';
 import { arrange, mainRole, stateOf } from '../src/domain/deckview.ts';
 import type { DeckSort, Grouping } from '../src/domain/deckview.ts';
 
-const row = (name: string, x: Partial<Row> = {}, qty = 1, board: Board = 'main'): Row => ({ slot: { id: `${board}|${name}`, deck: 'd', name, qty, board, at: '' }, here: 0, basic: 0, pulls: [], busy: [], missing: 0, ...x });
+const row = (name: string, x: Partial<Row> = {}, qty = 1, board: Board = 'main'): Row => ({ slot: { id: `${board}|${name}`, deck: 'd', name, qty, board, at: '' }, here: 0, lies: [], basic: 0, pulls: [], busy: [], missing: 0, ...x });
 const fact = (name: string, type: string, mv: number, x: Partial<Facts> = {}) => [name, { name, local: null, type, mv, colors: 0, roles: [], eur: null, ...x }] as unknown as [string, Facts];
 const facts = new Map([
   fact('Boss', 'Legendary Creature — Fox', 4, { colors: 16 }), fact('Owl', 'Creature — Bird', 2, { colors: 2, roles: ['draw'], eur: 3 }), fact('Fox', 'Creature — Fox', 9, { colors: 24, local: 'Ein Fuchs' }),

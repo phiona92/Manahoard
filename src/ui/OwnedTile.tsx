@@ -49,7 +49,7 @@ const seen = new Map<string, OwnedRow>();
 
 export interface Group { tiles: string[]; low: number | null; high: number | null }
 
-export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /** All tiles as shown, to mark a range. */ order: string[]; tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
+export function OwnedTile({ tile, row: fresh, place, piles, cell, group, order }: { /** Those that match the search; null for all. */ piles: ReadonlySet<string> | null; /** All tiles as shown, to mark a range. */ order: string[]; tile: Tile; row?: OwnedRow; place: string | null; cell: Cell; group?: Group }) {
   if (fresh) seen.set(tile.id, fresh);
   const row = fresh ?? seen.get(tile.id);
   const places = useCollection((s) => s.places);
@@ -61,11 +61,12 @@ export function OwnedTile({ tile, row: fresh, place, cell, group, order }: { /**
   const scope = useUi((s) => (s.tile === tile.id ? s.scope : 'all'));
   useUi((s) => (s.tile === tile.id ? s.pile : null));
   const name = row ? row.local ?? row.name : tile.name ?? '';
-  const stacks = place ? tile.stacks.filter((s) => s.loc === place) : tile.stacks;
+  const stacks = tile.stacks.filter((s) => (!place || s.loc === place) && (!piles || piles.has(s.key)));
   const qty = stacks.reduce((n, s) => n + s.qty, 0);
   const pick = on ? chosen() : null;
   const several = group && group.tiles.length > 1 ? group : null;
-  const price = several ? several.low === null ? null : several.low === several.high ? euro(several.low) : t('fromPrice', { p: euro(several.low) }) : row?.eur != null ? euro(row.eur) : null;
+  // A proxy is worth nothing, whatever the real card costs.
+  const price = stacks.length && stacks.every((s) => s.traits.includes('proxy')) ? t('proxy') : several ? several.low === null ? null : several.low === several.high ? euro(several.low) : t('fromPrice', { p: euro(several.low) }) : row?.eur != null ? euro(row.eur) : null;
   const w = cell.phone ? cell.w - 18 : Math.min(cell.w - 72, 160);
   const style = !several && row ? stylesOf(row.flags)[0] : undefined;
   const extra = !several && tile.finish !== 'nonfoil' ? t(tile.finish) : style ? t(`style_${style}`) : '';
