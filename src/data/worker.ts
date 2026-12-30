@@ -218,6 +218,7 @@ const api: Record<string, (...a: never[]) => unknown> = {
   how: async (id: string): Promise<How | null> => { const x = current?.steps && (await guideOf(current.steps))[id]; return x ? { steps: x[0], before: x[1], mana: x[2], zones: x[3] } : null; },
   setOwned: (tiles: OwnedTile[]) => { owned = tiles; open?.setOwned(tiles); },
   searchOwned: (text: string, place: string | null, order: Order<Sort>, prefer: string, group: boolean) => open!.searchOwned(text, place, order, prefer, group),
+  searchDeck: (text: string, place: string, away: string[]) => open!.searchDeck(text, place, away),
   ownedRows: (ids: string[]) => open!.ownedRows(ids),
   facts: (names: string[], prefer: string) => open!.facts(names, prefer),
   printInfo: (prints: [string, string][]) => open!.printInfo(prints),

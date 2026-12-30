@@ -24,13 +24,13 @@ import { Status } from './DeckView.tsx';
 import { useFactsOf } from './useFacts.ts';
 
 /** Where cards go that leave a deck. */
-export function WherePick({ value, onChange }: { value: string; onChange: (to: string) => void }) {
+export function WherePick({ value, stay = true, onChange }: { value: string; /** Whether leaving them there makes sense, because something else changes. */ stay?: boolean; onChange: (to: string) => void }) {
   const places = useCollection((s) => s.places);
   const folders = [...places.values()].filter((p) => p.kind === 'box' || p.kind === 'binder').sort((a, b) => a.name.localeCompare(b.name));
   return (
     <label className="stack">{t('cardsGoTo')}<select value={value} onChange={(e) => onChange(e.target.value)}>
       {[UNSORTED, ...folders].map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}
-      <option value={STAY}>{t('staysThere')}</option><option value={GONE}>{t('leavesAll')}</option>
+      {stay && <option value={STAY}>{t('staysThere')}</option>}<option value={GONE}>{t('leavesAll')}</option>
     </select></label>);
 }
 

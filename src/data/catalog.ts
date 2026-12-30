@@ -1,6 +1,6 @@
 /** Read access to the card catalogue. Runs inside the worker and, for tests, in Node. */
 import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
-import { dissimilar, fold, parse, trigrams } from '../domain/query.ts';
+import { asksCopies, dissimilar, fold, parse, trigrams } from '../domain/query.ts';
 import type { Cond, Param } from '../domain/query.ts';
 import { deniesLands, givesTurns } from '../domain/bracket.ts';
 import { sharing } from '../domain/decks.ts';
@@ -34,6 +34,8 @@ export interface OwnedFound {
   /** With `group`: the tiles behind each entry, the one to show first, and their cheapest and dearest price. */
   groups: Record<string, { tiles: string[]; low: number | null; high: number | null }> | null;
   unknown: string[]; cards: number; value: number }
+/** Which cards of a deck match: tiles with a copy in it, and names of cards that are only on its list. */
+export interface DeckFound { tiles: string[]; names: string[]; unknown: string[] }
 export interface OwnedRow { id: string; o: number | null; p: number | null; name: string; local: string | null; type: string; sid: string; img: boolean; eur: number | null; flags: number }
 export interface PrintInfo { p: number; o: number; name: string; setName: string; sid: string; rarity: string }
 
@@ -286,6 +288,25 @@ export class Catalog {
       groups[id] = { tiles: shown.map((h) => h[0]), low: eur.length ? Math.min(...eur) : null, high: eur.length ? Math.max(...eur) : null };
     }
     return { tiles: entries.map(([id]) => id), groups, unknown: q.unknown, cards, value };
+  }
+
+  /** Cards of a deck that match. Copies lying in it are looked at as they are; for cards that are not there, by name in `away`, any printing will do. */
+  searchDeck(text: string, place: string, away: string[]): DeckFound {
+    const own = parse(text, this.langs, true), ids = this.exactly(away), at = new Map(away.flatMap((n): [number, string][] => { const o = ids(n); return o === null ? [] : [[o, n]]; }));
+    const run = (words: string, near?: number[]) => {
+      const mine = join([...parse(words, this.langs, true).card, { sql: 'EXISTS (SELECT 1 FROM own.stack y WHERE y.i = x.i AND y.loc = ?)', args: [place] }, ...(near ? [{ sql: `x.o IN (${near.join()})`, args: [] }] : [])]);
+      const tiles = this.db.selectValues(`SELECT x.id FROM own.tile x LEFT JOIN main.print p ON p.id = x.p LEFT JOIN main.oracle o ON o.id = x.o WHERE ${mine.sql}`, mine.args.length ? mine.args : undefined) as string[];
+      const some = asksCopies(words) ? [] : [...at.keys()].filter((o) => !near || near.includes(o));
+      if (!some.length) return { tiles, names: [] };
+      const q = parse(words, this.langs), print = join(q.print), card = join([...q.card, { sql: `o.id IN (${some.join()})`, args: [] }, ...(print.sql ? [{ sql: `EXISTS (SELECT 1 FROM main.print p WHERE p.o = o.id AND ${print.sql})`, args: print.args }] : [])]);
+      return { tiles, names: (this.db.selectValues(`SELECT o.id FROM main.oracle o WHERE ${card.sql}`, card.args.length ? card.args : undefined) as number[]).map((o) => at.get(o)!) };
+    };
+    let hits = run(text);
+    if (!hits.tiles.length && !hits.names.length && own.name.length > 2) {
+      const near = this.near(own.name, 60);
+      if (near.length) hits = run(this.withoutNames(text), near.map((x) => x.o));
+    }
+    return { ...hits, unknown: own.unknown };
   }
 
   /** Names and pictures in the language of the actual card, not of the interface. */

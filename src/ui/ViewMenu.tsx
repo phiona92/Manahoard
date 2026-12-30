@@ -18,7 +18,7 @@ export function ViewMenu({ title, order, sorts, setOrder, place }: { title: stri
       <OrderFields value={order} options={sorts.map(([v, k]) => [v, t(k)])} onChange={setOrder} />
       <label className="check"><input type="checkbox" checked={grouped} onChange={() => { usePrefs.setState({ byName: !grouped }); useUi.setState({ tile: null, pile: null }); }} />{t('byName')}</label>
       <div className="menu-list apart">
-        {place && place.id !== UNSORTED.id && place.kind !== 'deck' && <button className="btn" onClick={() => open({ type: 'location', id: place.id })}><Pencil aria-hidden />{t('editFolder')}</button>}
+        {place && place.id !== UNSORTED.id && <button className="btn" onClick={() => open({ type: 'location', id: place.id })}><Pencil aria-hidden />{t('editFolder')}</button>}
         <button className="btn" disabled={!u} onClick={() => { close(); void undo(); }}><Undo2 aria-hidden /><span className="ellipsis">{t('undo')}{u && `: ${u.label}`}</span></button>
         <button className="btn" disabled={!r} onClick={() => { close(); void redo(); }}><Redo2 aria-hidden /><span className="ellipsis">{t('redo')}{r && `: ${r.label}`}</span></button>
       </div>

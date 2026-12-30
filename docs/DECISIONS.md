@@ -212,6 +212,12 @@ Requested on 27 December 2026 as a second mode; the scanner for single cards sta
   - **Not offered:** rarity and set, because lists remember names and not printings.
   - **Pictures and prices** are those of the copy in the deck, else of one set aside for it, else of any other copy. Only cards one does not own show the usual printing and the lowest price.
   - **Only what is not in the deck is marked,** except in the table. Before, nearly every line said “in deck”. Groups show all their cards and can be folded up instead of ending after eight.
+- **A deck has no page of its own for the cards that lie in it any more** (decided on 30 December 2026). The list does what the tab “Cards” was for:
+  - **The dialog of a card** names every copy in the deck with printing, language, condition and finish, and can edit, move or lend it. Cards that are not on the list have the same dialog.
+  - **Adding to the collection** stands out in that dialog only if the deck lacks the card, and then the copy goes into the deck. Otherwise it is a plain link, because whoever looks at a card of a deck rarely wants another one.
+  - **Search and filters** apply to the list. A copy in the deck has to match as it is; for a card that is not there, any printing will do. Whoever asks for something only real copies have, such as a language, a condition or foil, sees none of the missing ones.
+  - **Decks without a list** show what lies in them in the same four views. These lines are made up on the spot and never stored.
+  - **Not carried over:** sorting by date added, by set or by number of copies.
 - **Allocation in three steps:** What lies in the deck belongs to the deck. Free cards go in the order of the decks, as do cards that lie in another deck but are not on its list. The rest is needed elsewhere or missing. None of this is stored.
 - **Decks without a list** are not offered as a source, otherwise the app would suggest plundering them. Decks newly created by an import automatically get their list from their contents.
 - **Basic lands** are taken as given and shown separately. Can be switched off.

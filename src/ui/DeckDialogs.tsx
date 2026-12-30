@@ -1,19 +1,21 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { resolve, useCatalog } from '../data/client.ts';
 import { commit, rankDecks, saveLocation, useCollection } from '../data/db.ts';
-import { byRank, printOf, slotId } from '../domain/decks.ts';
-import type { Board } from '../domain/decks.ts';
+import { byRank, nameOf, printOf, slot, slotId, unlisted } from '../domain/decks.ts';
+import type { Board, Slot } from '../domain/decks.ts';
 import { deckSlots, read } from '../domain/import.ts';
 import { cameIn, isFirstHand } from '../domain/precons.ts';
 import type { Precon } from '../domain/precons.ts';
 import type { Match, Resolved, Table, Wanted } from '../domain/import.ts';
-import { UNSORTED, keyOf } from '../domain/stock.ts';
+import { UNSORTED, keyOf, tileId } from '../domain/stock.ts';
+import type { Stack } from '../domain/stock.ts';
 import { num, t } from '../i18n.ts';
 import { close, open, peek, show, toast, usePrefs, useUi } from '../store.ts';
-import { placeName } from './actions.ts';
+import { placeName, redo, undo } from './actions.ts';
+import { describe } from './Bar.tsx';
 import { Modal, Seg } from './controls.tsx';
-import { copyForAI, copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
+import { copyForAI, copyText, dismantle, fetchCards, listContents, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
 import { Detail } from './Detail.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -22,34 +24,52 @@ import { askTakeOut } from './Picks.tsx';
 import { PreconList } from './Precons.tsx';
 import { useFactsOf } from './useFacts.ts';
 
-/** A card of a decklist: everything about the card, and on top what this deck has of it and what to do about that. */
+/** One pile in a deck, and what can be done with it. */
+function CopyLine({ s, id }: { s: Stack; id: string }) {
+  const act = (d: { type: 'edit' } | { type: 'move'; to: 'folder' | 'lent' }) => { useUi.setState({ tile: tileId(s), pile: s.key, scope: 'all' }); open({ ...d, back: { type: 'slot', id } }); };
+  return (
+    <li className="copy"><span>{t('s_here')}<em>{describe(s)}</em></span><b>×{num(s.qty)}</b>
+      <div className="wrap"><button className="btn" disabled={s.qty < 1} onClick={() => act({ type: 'edit' })}>{t('edit')}</button><button className="btn" disabled={s.qty < 1} onClick={() => act({ type: 'move', to: 'folder' })}>{t('moveIt')}</button><button className="btn" disabled={s.qty < 1} onClick={() => act({ type: 'move', to: 'lent' })}>{t('lend')}</button></div></li>);
+}
+
+/** A card of a decklist, or one that only lies in the deck: everything about the card, and on top what this deck has of it and what to do about that. */
 export function SlotDialog({ id }: { id: string }) {
   const { slots, decks, places, stock } = useCollection();
   const prefer = usePrefs((s) => s.cards);
-  const [first] = useState(() => slots.find((x) => x.id === id));
+  const [first] = useState((): Slot | undefined => {
+    const old = slots.find((x) => x.id === id);
+    if (old) return old;
+    const s = [...stock.values()].find((x) => slotId(x.loc, 'main', nameOf(x)) === id);
+    return s && (slots.find((x) => x.deck === s.loc && x.name === s.name) ?? { ...slot(s.loc, 'main', nameOf(s), s.qty), at: '' });
+  });
   const [board, setTo] = useState(first?.board);
   // Moved to another board it is another entry. Until that has arrived, or once it is undone, the old one is shown.
-  const s = first && (slots.find((x) => x.id === slotId(first.deck, board!, first.name)) ?? slots.find((x) => x.deck === first.deck && x.name === first.name));
+  const listed = first && (slots.find((x) => x.id === slotId(first.deck, board!, first.name)) ?? slots.find((x) => x.deck === first.deck && x.name === first.name));
+  const lying = first ? [...stock.values()].filter((x) => x.loc === first.deck && x.qty !== 0 && nameOf(x) === first.name) : [], s = listed ?? (lying.length ? first : undefined);
+  // The last copy has gone elsewhere.
+  useEffect(() => { if (!s) close(); }, [!s]);
   const [seen] = useState(() => first && printOf(first, stock.values()));
   const [print, setPrint] = useState<number | null>(null);
   const { map, ready } = useFactsOf(first ? [first.name] : []);
   if (!s) return null;
   const x = map.get(s.name), name = x?.local ?? s.name, l = places.get(s.deck);
-  const r = decks.decks.get(s.deck)?.rows.find((y) => y.slot.id === s.id);
+  const st = decks.decks.get(s.deck), r = listed && st?.rows.find((y) => y.slot.id === s.id), loose = unlisted(s.deck, st, stock.values()).filter((p) => nameOf(p.stack) === s.name);
   const box = (
     <section className="panel in-deck" aria-label={l?.name}>
-      <div className="in-deck-head">{l && <DeckMark l={l} />}<h3>{l?.name}</h3><button className="btn danger" onClick={() => askTakeOut(s.deck, [s.id], name)}>{t('takeOut')}</button></div>
-      {r && s.board !== 'maybe' && <ul className="where-list">
-        {r.here > 0 && <li><span>{t('s_here')}</span><b>×{r.here}</b></li>}
+      <div className="in-deck-head">{l && <DeckMark l={l} />}<h3>{l?.name}</h3><button className="btn danger" onClick={() => (listed ? askTakeOut(s.deck, [s.id], name) : open({ type: 'takeOut', id: s.deck, extra: loose.map((p) => p.stack.key), label: name }))}>{t('takeOut')}</button></div>
+      {(lying.length > 0 || (r && s.board !== 'maybe')) && <ul className="where-list">
+        {lying.map((x) => <CopyLine key={x.key} s={x} id={s.id} />)}
+        {r && s.board !== 'maybe' && <>
         {r.basic > 0 && <li><span>{t('basicTaken')}</span><b>×{r.basic}</b></li>}
         {r.pulls.map((p) => <li key={p.stack.key}><span>{placeName(places.get(p.stack.loc))}<em>{p.stack.set.toUpperCase()} {p.stack.lang.toUpperCase()} {p.stack.cond}</em></span><b>×{p.qty}</b><button className="btn" onClick={() => void fetchCards([{ pull: p, deck: s.deck }], name)}>{t('putIn')}</button></li>)}
         {r.busy.map((b) => <li key={b.loc}><span>{t('inPlace', { p: placeName(places.get(b.loc)) })}<em>{t('neededThere')}</em></span><b>×{b.qty}</b></li>)}
         {r.missing > 0 && <li><span className="miss">{t('s_missing')}</span><b>×{r.missing}</b></li>}
+        </>}
       </ul>}
-      <div className="fields">
+      {!listed ? !!st?.rows.length && l && <div className="in-deck-foot"><p className="soft">{t('notListed')}</p><button className="btn" onClick={() => void listContents(l, loose)}>{t('putItOn')}</button></div> : <div className="fields">
         <label>{t('onList')}<span className="stepper"><button className="btn icon" disabled={s.qty < 2} onClick={() => void setQty(s, s.qty - 1, name)} aria-label={t('minus1')}>−</button><output>{s.qty}</output><button className="btn icon" onClick={() => void setQty(s, s.qty + 1, name)} aria-label={t('plus1')}>+</button></span></label>
         <label>{t('boardOf')}<select value={s.board} onChange={(e) => { const to = e.target.value as Board; setTo(to); void setBoard(s, to, name); }}><option value="commander">{t('commanderCard')}</option><option value="main">{t('mainDeck')}</option><option value="side">{t('sideboard')}</option><option value="maybe">{t('maybeboard')}</option></select></label>
-      </div>
+      </div>}
     </section>);
   // A card the catalogue does not know can still be changed on the list.
   if (!x) return ready ? <Modal title={name} onClose={close}>{box}</Modal> : null;
@@ -57,7 +77,7 @@ export function SlotDialog({ id }: { id: string }) {
 }
 
 export function DeckMenu({ id }: { id: string }) {
-  const { places, slots, stock } = useCollection();
+  const { places, slots, stock, undo: u, redo: v } = useCollection();
   const l = places.get(id);
   const [to, setTo] = useState(UNSORTED.id);
   const [taking, setTaking] = useState(false);
@@ -76,6 +96,10 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" onClick={() => open({ type: 'deckOrder' })}>{t('deckOrder')}</button>
         <button className="btn" disabled={!inside} aria-expanded={taking} onClick={() => setTaking(!taking)}>{t('takeApart')}</button>
         {taking && <div className="panel"><p>{t('takeApartHint')}</p><label className="stack">{t('goalTo')}<select value={to} onChange={(e) => setTo(e.target.value)}>{[...places.values()].filter((p) => ['box', 'binder', 'unsorted'].includes(p.kind)).map((p) => <option key={p.id} value={p.id}>{placeName(p)}</option>)}</select></label><button className="btn primary" onClick={() => { close(); void dismantle(l, to); }}>{t('takeApart')}</button></div>}
+      </div>
+      <div className="menu-list apart">
+        <button className="btn" disabled={!u} onClick={() => { close(); void undo(); }}><Undo2 aria-hidden /><span className="ellipsis">{t('undo')}{u && `: ${u.label}`}</span></button>
+        <button className="btn" disabled={!v} onClick={() => { close(); void redo(); }}><Redo2 aria-hidden /><span className="ellipsis">{t('redo')}{v && `: ${v.label}`}</span></button>
       </div>
     </Modal>
   );

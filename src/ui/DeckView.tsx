@@ -1,50 +1,63 @@
 import { ArrowLeftRight, BotMessageSquare, Copy, Ellipsis, ListChecks, Plus, ScanLine, Sparkles, Swords, X } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { useCollection } from '../data/db.ts';
-import { deckText, formatOf } from '../domain/decks.ts';
+import { deckText, formatOf, nameOf, slotId } from '../domain/decks.ts';
 import type { DeckState, Row } from '../domain/decks.ts';
 import { upgradeOf } from '../domain/upgrade.ts';
 import { cardsText, many, num, t } from '../i18n.ts';
 import type { Location } from '../domain/stock.ts';
 import { open, show, useUi } from '../store.ts';
-import { openCard, placeName } from './actions.ts';
+import { placeName } from './actions.ts';
 import { copyForAI, copyText, listContents, toBuy } from './deckActions.ts';
 import { useRules } from './DeckCheck.tsx';
 import { DeckBar, DeckCards } from './DeckCards.tsx';
+import type { DeckShown } from './deckSearch.ts';
 import { DeckMark } from './Nav.tsx';
 import { BuyList, PullList } from './Lists.tsx';
 import { BackButton, Page } from './Pages.tsx';
 import { useFacts } from './useFacts.ts';
 
-export function DeckHead({ l, st, phone, count, children }: { l: Location; st?: DeckState; phone: boolean; /** What the cards say about themselves. */ count: string; /** Buttons for the cards, on phones beside the switch. */ children?: ReactNode }) {
+export function DeckHead({ l, st, phone, found }: { l: Location; st?: DeckState; phone: boolean; /** What a search has found. */ found: DeckShown['found'] }) {
   const tab = useUi((s) => s.deckTab);
   const stock = useCollection((s) => s.stock);
   const inside = [...stock.values()].filter((s) => s.loc === l.id).reduce((n, s) => n + s.qty, 0);
   const hasList = !!st?.rows.length;
   const alerts = useRules(l).issues?.length ?? 0;
-  const said = tab === 'cards' && phone ? count : `${hasList ? t('listOf', { n: num(st!.want) }) : t('noListYet')}, ${t('insideN', { n: cardsText(inside) })}`;
-  const picking = useUi((s) => !!s.picks), pick = tab === 'list' && hasList && <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={picking} aria-label={t('markIt')} onClick={() => useUi.setState({ picks: picking ? null : [] })}><ListChecks aria-hidden />{!phone && t('markIt')}</button>;
-  const sides = <div className="switch" role="tablist" aria-label={l.name}>{(['list', 'check', 'cards'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => useUi.setState({ deckTab: x, tile: null, pile: null, marks: null, picks: null })}>{t(x === 'list' ? 'tabList' : x === 'check' ? 'tabCheck' : 'tabCards')}{x === 'check' && alerts > 0 && <em className="alerts" aria-label={t('checkAlert', { n: num(alerts) })}>{num(alerts)}</em>}</button>)}</div>;
+  const said = found && tab === 'list' ? t('deckHits', { n: num(found.n), m: num(found.of) }) : `${hasList ? t('listOf', { n: num(st!.want) }) : t('noListYet')}, ${t('insideN', { n: cardsText(inside) })}`;
+  const picking = useUi((s) => !!s.picks), pick = tab === 'list' && (hasList || inside > 0) && <button className={phone ? 'btn icon' : 'btn pill'} aria-pressed={picking} aria-label={t('markIt')} onClick={() => useUi.setState({ picks: picking ? null : [] })}><ListChecks aria-hidden />{!phone && t('markIt')}</button>;
+  const sides = <div className="switch" role="tablist" aria-label={l.name}>{(['list', 'check'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => useUi.setState({ deckTab: x, tile: null, pile: null, marks: null, picks: null })}>{t(x === 'list' ? 'tabList' : 'tabCheck')}{x === 'check' && alerts > 0 && <em className="alerts" aria-label={t('checkAlert', { n: num(alerts) })}>{num(alerts)}</em>}</button>)}</div>;
   return (
     <header className="deck-head">
-      {phone && <BackButton />}<DeckMark l={l} /><div className="heading"><h2 className="title">{l.name}</h2><p className="count">{said}</p></div>
+      {phone && <BackButton />}<DeckMark l={l} /><div className="heading"><h2 className="title">{l.name}</h2><p className="count" role="status">{said}</p></div>
       {!phone && <>{pick}{sides}</>}
       <button className="btn icon" onClick={() => open({ type: 'deckMenu', id: l.id })} aria-label={t('more')}><Ellipsis /></button>
-      {phone && <div className="deck-sides">{sides}{pick}{children}</div>}
+      {phone && <div className="deck-sides">{sides}{pick}</div>}
     </header>
   );
 }
 
-/** The list against reality: what is in the deck, what waits elsewhere, what is missing. */
-export function DeckView({ l }: { l: Location }) {
+const NONE: ReadonlySet<string> = new Set();
+/** The list against reality: what is in the deck, what waits elsewhere, what is missing. Without a list, simply what lies in it. */
+export function DeckView({ l, shown: { rows, extra, found } }: { l: Location; shown: DeckShown }) {
   const { decks, places, slots, stock } = useCollection();
-  const st = decks.decks.get(l.id);
-  const rows = st?.rows ?? [];
-  const facts = useFacts([...rows.map((r) => r.slot.name), ...(st?.extra ?? []).map((x) => x.stack.name ?? '')]);
+  const st = decks.decks.get(l.id), hasList = !!st?.rows.length;
+  const facts = useFacts([...rows.map((r) => r.slot.name), ...extra.map((x) => nameOf(x.stack))]);
   const inside = [...stock.values()].some((s) => s.loc === l.id && s.qty > 0);
-  if (!st || !rows.length) return (
-    <Page><div className="empty"><p><b>{t('noListYet')}</b></p><p>{t(inside ? 'listFromCardsHint' : 'listEmptyHint')}</p>
-      <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button><button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}>{t('addCard')}</button></div></div></Page>);
+  const make = <div className="wrap">{inside && <button className="btn primary" onClick={() => void listContents(l)}>{t('listFromCards')}</button>}<button className={inside ? 'btn' : 'btn primary'} onClick={() => open({ type: 'deckImport', id: l.id })}>{t('pasteList')}</button>{!inside && <button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}>{t('addCard')}</button>}</div>;
+  if (!st || (!hasList && !inside)) return <Page><div className="empty"><p><b>{t('noListYet')}</b></p><p>{t('listEmptyHint')}</p>{make}</div></Page>;
+  const nothing = found && !found.n && <div className="empty"><p><b>{t('none')}</b></p><p>{t('noneHint')}</p></div>;
+  if (!hasList) return (
+    <Page className="deck">
+      <div className="deck-main">
+        {!found && <div className="hint flat fill"><p>{t('listFromCardsHint')}</p>{make}</div>}
+        <DeckBar />
+        {nothing || <DeckCards rows={rows} facts={facts} places={places} leaving={NONE} />}
+        <button className="btn" onClick={() => open({ type: 'add', place: l.id })}><Plus />{t('addCards')}</button>
+      </div>
+      <aside className="deck-side">
+        <button className="btn full" onClick={() => show({ kind: 'scan', check: l.id })}><ScanLine />{t('checkDeck')}</button>
+        <button className="btn full" onClick={() => open({ type: 'handoff', id: l.id })}><Swords />{t('toOverboard')}</button>
+      </aside>
+    </Page>);
 
   const list = slots.filter((s) => s.deck === l.id);
   const size = list.filter((s) => s.board === 'main' || s.board === 'commander').reduce((n, s) => n + s.qty, 0), short = formatOf(l, list) === 'commander' && list.some((s) => s.board === 'commander') ? 100 - size : 0;
@@ -53,17 +66,17 @@ export function DeckView({ l }: { l: Location }) {
   return (
     <Page className="deck">
       <div className="deck-main">
-        <section className="panel" aria-label={t('stateOf')}>
+        {!found && <section className="panel" aria-label={t('stateOf')}>
           <div className="state-head"><h3>{t('inDeckOf', { a: num(st.here), b: num(st.want - st.basic) })}</h3>{st.want - st.basic > st.here && <span className="soft">{t('stillMissing', { n: num(st.want - st.basic - st.here) })}</span>}</div>
           <div className="meter" aria-hidden>{(['here', 'free', 'busy', 'missing'] as const).map((k) => st[k] > 0 && <span key={k} data-k={k} style={{ flexGrow: st[k] }} />)}</div>
           <ul className="legend">{(['here', 'free', 'busy', 'missing'] as const).map((k) => st[k] > 0 && <li key={k}><i data-k={k} />{num(st[k])} {t(`s_${k}`)}</li>)}{st.basic > 0 && <li>{t('basicsAside', { n: num(st.basic) })}</li>}</ul>
           {short !== 0 && <div className="hint flat fill"><p>{many(short > 0 ? 'tooFew' : 'tooMany', Math.abs(short))}</p><button className="btn primary" onClick={() => open({ type: 'doctor', id: l.id, out: short < 0 })}><Sparkles />{t(short > 0 ? 'findCards' : 'cutCards')}</button></div>}
-        </section>
-        {plan.ins.length + plan.outs.length > 0 && <div className="hint flat fill"><p>{t('upWaits', { a: sum(plan.ins), b: sum(plan.outs) })}</p><button className="btn primary" onClick={() => open({ type: 'upgrade', id: l.id })}><ArrowLeftRight />{t('upSee')}</button></div>}
+        </section>}
+        {!found && plan.ins.length + plan.outs.length > 0 && <div className="hint flat fill"><p>{t('upWaits', { a: sum(plan.ins), b: sum(plan.outs) })}</p><button className="btn primary" onClick={() => open({ type: 'upgrade', id: l.id })}><ArrowLeftRight />{t('upSee')}</button></div>}
         <DeckBar />
-        <DeckCards rows={rows} facts={facts} places={places} leaving={leaving} />
-        {st.extra.length > 0 && <section className="panel group-box"><div className="group-head"><h3>{t('notOnList')}</h3><span>{num(st.extra.reduce((n, x) => n + x.qty, 0))}</span></div>
-            <ul>{st.extra.map((x) => <li key={x.stack.key} className="with-drop"><button onClick={() => void openCard(x.stack)}><span>{x.qty > 1 && `${x.qty}× `}{facts.get(x.stack.name ?? '')?.local ?? x.stack.name}</span></button><button className="drop" onClick={() => open({ type: 'takeOut', id: l.id, extra: [x.stack.key], label: facts.get(x.stack.name ?? '')?.local ?? x.stack.name })} aria-label={`${facts.get(x.stack.name ?? '')?.local ?? x.stack.name}: ${t('takeOut')}`} title={t('takeOut')}><X aria-hidden /></button></li>)}</ul><button className="link" onClick={() => void listContents(l, st.extra)}>{t('putOnList')}</button><button className="link" onClick={() => open({ type: 'takeOut', id: l.id, extra: st.extra.map((x) => x.stack.key) })}>{t('takeOut')}</button></section>}
+        {nothing || <DeckCards rows={rows} facts={facts} places={places} leaving={leaving} />}
+        {extra.length > 0 && <section className="panel group-box"><div className="group-head"><h3>{t('notOnList')}</h3><span>{num(extra.reduce((n, x) => n + x.qty, 0))}</span></div>
+            <ul>{extra.map((x) => { const name = nameOf(x.stack), label = facts.get(name)?.local ?? name; return <li key={x.stack.key} className="with-drop"><button onClick={() => open({ type: 'slot', id: slotId(l.id, 'main', name) })}><span>{x.qty > 1 && `${x.qty}× `}{label}</span></button><button className="drop" onClick={() => open({ type: 'takeOut', id: l.id, extra: [x.stack.key], label })} aria-label={`${label}: ${t('takeOut')}`} title={t('takeOut')}><X aria-hidden /></button></li>; })}</ul>{extra.some((x) => x.stack.name) && <button className="link" onClick={() => void listContents(l, extra)}>{t('putOnList')}</button>}<button className="link" onClick={() => open({ type: 'takeOut', id: l.id, extra: extra.map((x) => x.stack.key) })}>{t('takeOut')}</button></section>}
         <button className="btn" onClick={() => open({ type: 'add', place: l.id, from: 'list' })}><Plus />{t('addToList')}</button>
       </div>
       <aside className="deck-side">
