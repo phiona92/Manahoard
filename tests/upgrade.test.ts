@@ -31,6 +31,11 @@ describe('reading an upgrade', () => {
     expect(read('Commander\n1 Breena, the Demagogue\n\nDeck\n1 Cut // Ribbons\n1 Remove Soul')).toEqual({ in: [], out: [], rest: ['1 Breena, the Demagogue commander', '1 Cut // Ribbons', '1 Remove Soul'] });
     expect(read('- Sol Ring\n- Opt')).toEqual({ in: [], out: [], rest: ['1 Sol Ring', '1 Opt'] });
   });
+  it('ends the part of the commander at an empty line', () => {
+    expect(read('Commander\n1 Yennett\n\n+1 Opt\n-1 Shock')).toEqual({ in: ['1 Opt'], out: ['1 Shock'], rest: ['1 Yennett commander'] });
+    expect(read('In\nCommander\n1 Yennett\n\n1 Opt\nOut\n1 Shock')).toEqual({ in: ['1 Yennett commander', '1 Opt'], out: ['1 Shock'], rest: [] });
+    expect(read('Commander\n\n1 Tymna\n1 Thrasios\n\n1 Opt\n\n1 Shock').rest).toEqual(['1 Tymna commander', '1 Thrasios commander', '1 Opt', '1 Shock']);
+  });
   it('keeps what stands above the first heading apart', () => expect(read('1 Opt\nIn\n1 Sol Ring')).toEqual({ in: ['1 Sol Ring'], out: [], rest: ['1 Opt'] }));
   it('guesses what a plain list means', () => {
     const l = list('A', ['a'], ['b'], ['c'], ['d'], ['e']);

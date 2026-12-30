@@ -1,7 +1,7 @@
 import { ArrowRight, ClipboardPaste, Copy, Minus, Plus, Search, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { resolve, useCatalog } from '../data/client.ts';
+import { facts as factsOf, resolve, useCatalog } from '../data/client.ts';
 import { commit, useCollection } from '../data/db.ts';
 import { checkCommander, checkFormat, formatOf, slot } from '../domain/decks.ts';
 import type { Issue, Slot } from '../domain/decks.ts';
@@ -66,7 +66,11 @@ async function match(rows: Wanted[], n: Note): Promise<Read[]> {
   if (!rows.length) return [];
   const found = await resolve(rows);
   rows.forEach((r, i) => { const m = found[i]!; if (!m.match) n.lost.push(r.name); else if (m.problem === 'spelling') n.guessed.push(`${r.name} → ${m.match.name}`); });
-  return deckSlots('', rows.flatMap((row, i) => (found[i]!.match ? [{ row, match: found[i]!.match! }] : []))).map(({ name, qty, board, pin }) => ({ name, qty, board, pin }));
+  const cards = deckSlots('', rows.flatMap((row, i) => (found[i]!.match ? [{ row, match: found[i]!.match! }] : []))).map(({ name, qty, board, pin }) => ({ name, qty, board, pin }));
+  // A heading above the commander may not say where its part ends. What cannot lead belongs to the deck.
+  const first = cards.filter((c) => c.board === 'commander').map((c) => c.name);
+  const not = new Set(first.length ? (await factsOf(first, usePrefs.getState().cards)).filter((x) => !x.leads).map((x) => x.name) : []);
+  return cards.map((c) => (c.board === 'commander' && not.has(c.name) ? { ...c, board: 'main' as const } : c));
 }
 
 function Paste({ list, onRead, onPick }: { list: Slot[]; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
