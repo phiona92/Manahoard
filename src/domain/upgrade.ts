@@ -3,7 +3,7 @@
  * as a whole or card by card. Like the wish list, both halves are kept as decklists without a deck. So they sync,
  * restore and undo like one, and versions of the app that know nothing of upgrades do not count them.
  */
-import { allocate, formatOf, slot, slotId } from './decks.ts';
+import { allocate, deckText, formatOf, slot, slotId } from './decks.ts';
 import type { Board, DeckState, Pull, Row, Slot, SlotDraft } from './decks.ts';
 import { change } from './stock.ts';
 import type { Draft, Location, Stack } from './stock.ts';
@@ -43,7 +43,10 @@ const BOARD = /^\W*(deck|commanders?|companion|side ?board|maybe ?board|consider
 export interface Parts { in: string; out: string; /** What nothing says where it goes. All of it, if the text has no signs at all. */ rest: string }
 /** Tells apart what goes in and what goes out: by headings, by + and −, by "old -> new" or by two columns. The halves are lists as `read` takes them. */
 export function splitUpgrade(text: string): Parts {
-  const lines = text.split(/\r?\n/), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
+  // Answers of an AI put the lists into a code block and talk around it.
+  const fenced = [...text.matchAll(/^[ \t]*```.*\n([\s\S]*?)^[ \t]*```/gm)].map((m) => m[1]!).filter((b) => b.split(/\r?\n/).some(heading));
+  // The last one counts: whoever thinks aloud corrects earlier ones.
+  const lines = (fenced.at(-1) ?? text.replace(/^[ \t]*```.*$/gm, '')).split(/\r?\n/), out = { in: [] as string[], out: [] as string[], rest: [] as string[] };
   const done = (): Parts => ({ in: out.in.join('\n'), out: out.out.join('\n'), rest: out.rest.join('\n') });
   const cells = (l: string) => l.split(/\s*[\t|;]\s*/), bare = (l: string) => l.replace(/^\s*(?:[-−–+*]\s+|[-−–+](?=\d)|•\s*)/, '');
 
@@ -131,6 +134,17 @@ export function planned(deck: string, now: Upgrade, add: Pick<Halves, 'ins' | 'o
   return [...out.values()];
 }
 export const dropped = (u: Upgrade): SlotDraft[] => [...u.ins, ...u.outs].map((s) => ({ ...s, qty: 0, deleted: true }));
+
+/** The plan as a list that `splitUpgrade` reads. Cards that do not go into the main deck stand below the heading of their board. */
+export function planText(u: { ins: Item[]; outs: Item[] }): string {
+  const part = (title: string, items: Item[]) => {
+    const of = (b: Board) => items.filter((x) => x.board === b).map((x) => `${x.qty} ${x.name}`), side = of('side'), lead = of('commander');
+    return [title, ...of('main'), ...(side.length ? ['Sideboard', ...side] : []), ...(lead.length ? ['Commander', ...lead] : [])].join('\n');
+  };
+  return [...(u.ins.length ? [part('In', u.ins)] : []), ...(u.outs.length ? [part('Out', u.outs)] : [])].join('\n\n');
+}
+/** The list and what is planned for it, below words that tell an AI what it sees and how to answer. Nothing follows the plan, so the text itself can be pasted as an upgrade. */
+export const talkText = (about: string, list: Slot[], u: Upgrade) => [about, deckText(list).trim(), planText(u)].filter(Boolean).join('\n\n') + '\n';
 
 /* ---------- putting it into effect ---------- */
 

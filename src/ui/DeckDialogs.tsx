@@ -13,7 +13,7 @@ import { num, t } from '../i18n.ts';
 import { close, open, peek, show, toast, usePrefs, useUi } from '../store.ts';
 import { placeName } from './actions.ts';
 import { Modal, Seg } from './controls.tsx';
-import { copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
+import { copyForAI, copyText, dismantle, fetchCards, setBoard, setQty } from './deckActions.ts';
 import { deckText } from '../domain/decks.ts';
 import { Detail } from './Detail.tsx';
 import { DeckMark } from './Nav.tsx';
@@ -69,6 +69,7 @@ export function DeckMenu({ id }: { id: string }) {
         <button className="btn" onClick={() => open({ type: 'location', id })}>{t('editDeck')}</button>
         <button className="btn" onClick={() => open({ type: 'deckImport', id })}>{t('pasteList')}</button>
         <button className="btn" disabled={!list.length} onClick={() => { close(); void copyText(deckText(list), t('copied')); }}>{t('copyList')}</button>
+        <button className="btn" disabled={!list.length} onClick={() => { close(); void copyForAI(l); }}>{t('copyForAI')}</button>
         <button className="btn" disabled={!list.length} onClick={() => open({ type: 'upgrade', id })}>{t('upPlan')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => open({ type: 'handoff', id })}>{t('toOverboard')}</button>
         <button className="btn" disabled={!list.length && !inside} onClick={() => show({ kind: 'scan', check: id })}>{t('checkDeck')}</button>

@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardPaste, Copy, Minus, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, BotMessageSquare, ClipboardPaste, Copy, Minus, Plus, Search, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { facts as factsOf, resolve, useCatalog } from '../data/client.ts';
@@ -19,7 +19,7 @@ import { placeName } from './actions.ts';
 import { CardArt } from './CardArt.tsx';
 import { Modal, Seg, useDebounced } from './controls.tsx';
 import { say } from './DeckCheck.tsx';
-import { copyText } from './deckActions.ts';
+import { copyForAI, copyText } from './deckActions.ts';
 import { Status } from './DeckView.tsx';
 import { useFactsOf } from './useFacts.ts';
 
@@ -51,7 +51,7 @@ export function UpgradeDialog({ id, paste }: { id: string; paste?: boolean }) {
   const back = mode === 'plan' || (mode === 'paste' && !some) ? undefined : () => setMode(some ? 'plan' : 'paste');
   const save = (add: Pick<Halves, 'ins' | 'outs'>, fresh = false) => commit('edit', t('upgradeFor', { d: l.name }), [], { slots: planned(id, plan, add, fresh) });
   const title = <>{t(mode === 'in' ? 'upPickIn' : mode === 'out' ? 'upPickOut' : 'upgrade')}<small>{l.name}</small></>;
-  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste list={list} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent }); setMode('plan'); }} /></Modal>;
+  if (mode === 'paste') return <Modal title={title} back={back} onClose={close}><Paste list={list} planned={some} onPick={setMode} onRead={async (h, fresh, n) => { await save(h, fresh); setNote({ ...n, absent: h.absent }); setMode('plan'); }} /></Modal>;
   if (mode !== 'plan') return <Modal wide title={title} back={back} onClose={close}><Pick key={mode} side={mode} list={list} ins={plan.ins} outs={plan.outs} onPick={(x, name) => {
     const old = (mode === 'in' ? plan.ins : plan.outs).find((s) => s.name === x.name && s.board === x.board);
     void save({ ins: [], outs: [], [mode === 'in' ? 'ins' : 'outs']: [{ ...x, qty: (old?.qty ?? 0) + 1 }] }).then(() => toast(t(mode === 'in' ? 'upInAdded' : 'upOutAdded', { c: name }), true));
@@ -73,21 +73,23 @@ async function match(rows: Wanted[], n: Note): Promise<Read[]> {
   return cards.map((c) => (c.board === 'commander' && not.has(c.name) ? { ...c, board: 'main' as const } : c));
 }
 
-function Paste({ list, onRead, onPick }: { list: Slot[]; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
+function Paste({ list, planned, onRead, onPick }: { list: Slot[]; /** There is a plan already. */ planned: boolean; onRead: (h: Halves, fresh: boolean, n: Omit<Note, 'absent'>) => Promise<void>; onPick: (m: Mode) => void }) {
   const ready = useCatalog((s) => s.state === 'ready');
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'empty'>('idle');
   /** A list that does not say what it means. */
   const [open_, setOpen] = useState<{ cards: Read[]; note: Note } | null>(null);
-  const [as, setAs] = useState<Meaning>('in');
+  const [as, setAs] = useState<Meaning>('in'), [anew, setAnew] = useState(false);
   const load = async (s: string) => {
     setState('busy');
     const parts = splitUpgrade(s), note: Note = { lost: [], guessed: [], absent: [] }, signs = !!(parts.in.trim() || parts.out.trim());
     const ins = await match(readList(parts.in).rows, note), outs = await match(readList(parts.out).rows, note);
     if (signs) {
-      note.lost.push(...readList(parts.rest).rows.map((r) => r.name));
+      // The deck itself may stand above, as in the text copied for an AI. Lines without a number are talk.
+      const known = new Set(list.map((s) => s.name.toLowerCase()));
+      note.lost.push(...readList(parts.rest).rows.filter((r) => /^\s*\d/.test(r.raw[0] ?? '') && !known.has(r.name.toLowerCase())).map((r) => r.name));
       if (!ins.length && !outs.length) return setState('empty');
-      return onRead(halves(list, ins, outs), false, note);
+      return onRead(halves(list, ins, outs), anew, note);
     }
     const cards = await match(read(parts.rest).rows, note);
     if (!cards.length) return setState('empty');
@@ -95,7 +97,7 @@ function Paste({ list, onRead, onPick }: { list: Slot[]; onRead: (h: Halves, fre
     setOpen({ cards, note });
     setState('idle');
   };
-  const take = () => { setState('busy'); const { cards, note } = open_!; void onRead(as === 'whole' ? difference(list, cards) : as === 'out' ? halves(list, [], cards) : halves(list, cards, []), as === 'whole', note); };
+  const take = () => { setState('busy'); const { cards, note } = open_!; void onRead(as === 'whole' ? difference(list, cards) : as === 'out' ? halves(list, [], cards) : halves(list, cards, []), anew || as === 'whole', note); };
   if (open_) {
     const d = as === 'whole' ? difference(list, open_.cards) : null;
     return <>
@@ -109,6 +111,7 @@ function Paste({ list, onRead, onPick }: { list: Slot[]; onRead: (h: Halves, fre
     <p className="soft">{t('upIntro')}</p>
     <label className="paste">{t('upPaste')}<textarea rows={10} value={text} placeholder={t('upExample')} onChange={(e) => setText(e.target.value)} /></label>
     <p className="soft">{t('upPasteHint')}</p>
+    {planned && <label className="check"><input type="checkbox" checked={anew} onChange={(e) => setAnew(e.target.checked)} /><span>{t('upAnew')}</span></label>}
     {/^https?:\/\//.test(text.trim()) && <p className="hint warn flat">{t('noLinks')}</p>}
     {state === 'empty' && <p className="hint warn flat" role="alert">{t('unreadable')}</p>}
     <div className="foot"><label className="btn file"><input type="file" accept=".txt,.csv,.dek,.dec,text/plain,text/csv" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size < 5e6) void f.text().then(load); }} />{t('pick')}</label><button className="btn primary" disabled={!text.trim() || !ready || state === 'busy'} onClick={() => void load(text)}>{t(state === 'busy' ? 'reading' : 'readIt')}</button></div>
@@ -193,7 +196,7 @@ function Plan({ l, list, ins, outs, note, title, onMode }: { l: Location; list: 
       <button className="btn danger" onClick={() => { close(); void commit('edit', t('upgradeFor', { d: l.name }), [], { slots: dropped({ ins, outs }) }).then(() => toast(t('upDropped'), true)); }}>{t('upDiscard')}</button>
       <span className="gap" /><button className="btn primary" disabled={nothing || busy} onClick={() => void go()}>{t('upApply')}</button></div>}>
       <div className="up-top"><p className="up-size" role="status"><span>{num(now.n)}</span><ArrowRight aria-label="→" /><span className={size.good === null ? 'tag' : size.good ? 'tag good' : 'tag warn'}>{t('nCards', { n: num(size.n) })}</span></p>
-        <button className="btn" onClick={() => onMode('paste')}><ClipboardPaste />{t('upMore')}</button></div>
+        <span className="wrap"><button className="btn" onClick={() => void copyForAI(l)}><BotMessageSquare />{t('copyForAI')}</button><button className="btn" onClick={() => onMode('paste')}><ClipboardPaste />{t('upMore')}</button></span></div>
       {note && note.lost.length > 0 && <p className="hint warn flat"><span>{t('leftOut')}: <b>{note.lost.join(', ')}</b></span></p>}
       {note && note.absent.length > 0 && <p className="hint warn flat"><span>{t('upAbsent')}: <b>{note.absent.map(name).join(', ')}</b></span></p>}
       {note && note.guessed.length > 0 && <p className="soft">{t('upGuessed')}: {note.guessed.join(', ')}</p>}

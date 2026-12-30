@@ -10,7 +10,7 @@ Search, scan and organise your Magic: The Gathering collection. Everything stays
 - Your collection in folders, boxes and decks, one tile per printing or per card, with undo for everything
 - Decklists that show what is in the deck, what to fetch from where, what is missing, and whether it follows the rules of Commander or seven other formats
 - See a decklist as stacks, text, table or grid, grouped by category, card type, mana value, colour or where the cards are
-- Plan an upgrade: paste an in and out list or the whole new decklist, adjust it, and apply all of it or card by card
+- Plan an upgrade: paste an in and out list or the whole new decklist, adjust it, and apply all of it or card by card; copy deck and plan as a text an AI understands, and paste its answer back
 - Analysis of a deck: the lowest Commander bracket it can be in and why, combos it holds or that lack one card, and whether the lands give the right colours in time
 - Check a real deck by scanning it: what is missing, what does not belong
 - Deck doctor: suggests cards from your own folders, says what can go, or fills a whole Commander deck; deck ideas from the commanders you own
